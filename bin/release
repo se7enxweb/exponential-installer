@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   bin/release installer --out=build/installer.sh --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
  *   bin/release manifest --out=DIR --channel=C --base=URL --key=FILE --phar=FILE [--version=X] [--php-base=URL]
  *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig
+ *   bin/release resign <manifest.json> --key=FILE [--days=7]   new issued/expires, new signature (weekly timer)
  *   bin/release sign <file> --key=FILE --comment=TEXT
  *   bin/release verify <file> --pubkey=FILE
  *
@@ -202,6 +203,25 @@ switch ($cmd) {
         passthru(sprintf('tar -czf %s -C %s --sort=name --owner=0 --group=0 --numeric-owner exponential', escapeshellarg($out), escapeshellarg($work)), $rc);
         echo ($rc === 0 ? 'PASS: ' : 'FAIL: ') . "$out sha256 " . hash_file('sha256', $out) . " (work folder $work left for inspection)\n";
         exit($rc);
+
+    case 'resign':
+        // the weekly re-sign: same content, new issued and expires, a new signature (bin/release resign <manifest> --key=...)
+        $file = $pos[0] ?? '';
+        $manifest = json_decode((string) file_get_contents($file), true);
+        if (!is_array($manifest) || !isset($manifest['channel'], $manifest['version'])) {
+            fwrite(STDERR, "FAIL: $file is not a manifest\n");
+            exit(1);
+        }
+        $manifest['issued'] = gmdate('Y-m-d\TH:i:s\Z');
+        $manifest['expires'] = gmdate('Y-m-d\TH:i:s\Z', time() + (int) ($opts['days'] ?? 7) * 86400);
+        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        $sig = Minisign::sign($json, (string) file_get_contents(opt($opts, 'key')), "channel={$manifest['channel']} version={$manifest['version']} issued={$manifest['issued']}");
+        file_put_contents($file . '.part', $json);
+        file_put_contents($file . '.minisig.part', $sig);
+        rename($file . '.part', $file);
+        rename($file . '.minisig.part', $file . '.minisig');
+        echo "PASS: $file re-signed (expires {$manifest['expires']})\n";
+        exit(0);
 
     case 'sign':
         $file = $pos[0] ?? '';
