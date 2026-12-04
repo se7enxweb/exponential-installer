@@ -5,6 +5,10 @@ declare(strict_types=1);
 
 // Exponential Installer. GPL-2.0-or-later. https://install.exponential.earth/
 
+// deprecation notices of libraries (php-tui on PHP 8.4+) must never reach the screen: they would break the full
+// screen interface; real errors still show
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
 if (PHP_VERSION_ID < 80100) {
     fwrite(STDERR, "exp-install needs PHP 8.1 or later (this is " . PHP_VERSION . "); installer.sh can bring a static PHP.\n");
     exit(3);

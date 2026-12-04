@@ -28,6 +28,10 @@ jobs:
         run: find src bin/exp-install bin/release tests -name '*.php' -o -name 'exp-install' -o -name release | xargs -n1 php -l > /dev/null
       - name: Tests (unit, TUI snapshots)
         run: vendor/bin/phpunit
+      - name: No deprecation notice reaches the screen
+        run: |
+          php -d error_reporting=-1 -d display_errors=1 bin/exp-install demo --plain --reduced-motion > build-demo.log 2>&1
+          ! grep -n "Deprecated" build-demo.log
 
   minisign-interop:
     name: minisign tool interoperability
