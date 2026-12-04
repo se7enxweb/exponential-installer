@@ -11,7 +11,7 @@
 <div class="box-ml"><div class="box-mr"><div class="box-content">
 
 <nav class="a4-toolbar a4-installer-tabs" aria-label="{'Sections'|i18n( 'design/admin/installer' )|wash}">
-{foreach $tabs as $t}<a class="a4-btn{if eq( $t, $tab )} is-active{/if}" href={concat( 'installer/admin/', $t )|ezurl}{if eq( $t, $tab )} aria-current="page"{/if}>{$t|upfirst|wash}</a>{/foreach}
+{foreach $tabs as $t}<a class="a4-btn{if eq( $t, $tab )} is-active{/if}" href={concat( 'expinstaller/admin/', $t )|ezurl}{if eq( $t, $tab )} aria-current="page"{/if}>{$t|upfirst|wash}</a>{/foreach}
 </nav>
 
 <p class="a4-installer-status">
@@ -20,7 +20,7 @@
 {if $notice}<span class="a4-badge is-info">{$notice|wash}</span>{/if}
 </p>
 
-<form class="a4-filterbar" method="get" action={concat( 'installer/admin/', $tab )|ezurl}>
+<form class="a4-filterbar" method="get" action={concat( 'expinstaller/admin/', $tab )|ezurl}>
     <label for="ins-from">{'From'|i18n( 'design/admin/installer' )}</label> <input id="ins-from" type="date" name="from" value="{$data.from|wash}" />
     <label for="ins-to">{'To'|i18n( 'design/admin/installer' )}</label> <input id="ins-to" type="date" name="to" value="{$data.to|wash}" />
     <input class="button" type="submit" value="{'Show'|i18n( 'design/admin/installer' )|wash}" />
@@ -94,7 +94,7 @@
 <p class="a4-installer-note">{'Sources are salted hashes (never IPs) or ASNs. A block answers 429 with Retry-After until it expires.'|i18n( 'design/admin/installer' )}</p>
 <table class="a4-table"><thead><tr><th scope="col">{'Kind'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Source'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Reason'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Expires (UTC)'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Hits'|i18n( 'design/admin/installer' )}</th><th scope="col"></th></tr></thead><tbody>
 {foreach $data.blocks as $b}<tr><td>{$b.source_kind|wash}</td><td><code>{$b.source|shorten( 16 )|wash}</code></td><td>{$b.reason|wash}</td><td>{$b.expires|datetime( 'custom', '%Y-%m-%d %H:%i' )}</td><td>{$b.hits}</td>
-<td><form method="post" action={'installer/admin/abuse'|ezurl}><input type="hidden" name="LiftBlockID" value="{$b.id}" /><input class="button" type="submit" value="{'Lift'|i18n( 'design/admin/installer' )|wash}" /></form></td></tr>
+<td><form method="post" action={'expinstaller/admin/abuse'|ezurl}><input type="hidden" name="LiftBlockID" value="{$b.id}" /><input class="button" type="submit" value="{'Lift'|i18n( 'design/admin/installer' )|wash}" /></form></td></tr>
 {foreachelse}<tr><td colspan="6">{'No blocks.'|i18n( 'design/admin/installer' )}</td></tr>{/foreach}
 </tbody></table>
 </section>
@@ -124,7 +124,7 @@
 <table class="a4-table"><thead><tr><th scope="col">{'Table'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Rows'|i18n( 'design/admin/installer' )}</th><th scope="col">{'Oldest day'|i18n( 'design/admin/installer' )}</th></tr></thead><tbody>
 {foreach $data.counts as $c}<tr><td><code>{$c.table|wash}</code></td><td>{$c.rows}</td><td>{$c.first|wash}</td></tr>{/foreach}
 </tbody></table>
-<form class="a4-toolbar" method="post" action={'installer/admin/retention'|ezurl}>
+<form class="a4-toolbar" method="post" action={'expinstaller/admin/retention'|ezurl}>
 <input class="button" type="submit" name="RunRetention" value="{'Apply the retention now'|i18n( 'design/admin/installer' )|wash}" />
 <input class="button" type="submit" name="Aggregate" value="{'Aggregate today now'|i18n( 'design/admin/installer' )|wash}" />
 </form>
@@ -136,8 +136,8 @@
 <h2>{'Export'|i18n( 'design/admin/installer' )}</h2>
 <table class="a4-table"><tbody>
 {foreach $data.metrics as $m}<tr><th scope="row"><code>{$m|wash}</code></th>
-<td><a href={concat( 'installer/admin/export/(from)/', $data.from, '/(to)/', $data.to, '/(format)/csv?metric=', $m )|ezurl}>CSV</a></td>
-<td><a href={concat( 'installer/admin/export/(from)/', $data.from, '/(to)/', $data.to, '/(format)/json?metric=', $m )|ezurl}>JSON</a></td></tr>{/foreach}
+<td><a href={concat( 'expinstaller/admin/export/(from)/', $data.from, '/(to)/', $data.to, '/(format)/csv?metric=', $m )|ezurl}>CSV</a></td>
+<td><a href={concat( 'expinstaller/admin/export/(from)/', $data.from, '/(to)/', $data.to, '/(format)/json?metric=', $m )|ezurl}>JSON</a></td></tr>{/foreach}
 </tbody></table>
 </section>
 {/if}

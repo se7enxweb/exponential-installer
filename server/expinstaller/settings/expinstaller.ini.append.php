@@ -1,7 +1,7 @@
 <?php /* #?ini charset="utf-8"?
 
 [InstallerSettings]
-# disabled until the owner approves the launch: anonymous requests get 404, installer/preview and installer/admin
+# disabled until the owner approves the launch: anonymous requests get 404, expinstaller/preview and expinstaller/admin
 # see everything
 Public=disabled
 # the signed files (manifests, signatures, installer.sh, minisign.pub, recipes/, dl/); empty: var/expinstaller

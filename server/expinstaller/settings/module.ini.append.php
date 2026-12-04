@@ -2,6 +2,6 @@
 
 [ModuleSettings]
 ExtensionRepositories[]=expinstaller
-ModuleList[]=installer
+ModuleList[]=expinstaller
 
 */ ?>

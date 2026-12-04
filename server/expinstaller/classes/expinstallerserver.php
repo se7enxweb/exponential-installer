@@ -3,7 +3,7 @@
  * The request side of install.exponential.earth: every route counts its hit (expInstallerStats), passes the abuse
  * check (expInstallerAbuse), and serves the signed files verbatim from var/expinstaller/ (written by the release
  * tool on the build host). Before the launch ([InstallerSettings] Public=disabled) anonymous requests get 404;
- * users with installer/preview or installer/admin see everything.
+ * users with expinstaller/preview or expinstaller/admin see everything.
  *
  * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
@@ -61,7 +61,7 @@ class expInstallerServer
         $user = eZUser::currentUser();
         foreach ( array( 'preview', 'admin' ) as $f )
         {
-            $access = $user->hasAccessTo( 'installer', $f );
+            $access = $user->hasAccessTo( 'expinstaller', $f );
             if ( $access['accessWord'] !== 'no' )
                 return true;
         }

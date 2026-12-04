@@ -8,6 +8,8 @@
  * @package expinstaller
  */
 
+require_once __DIR__ . '/../classes/bootstrap.php';
+
 $stats = expInstallerServer::stats();
 $now = time();
 foreach ( array( gmdate( 'Y-m-d', $now - 86400 ), gmdate( 'Y-m-d', $now ) ) as $day )

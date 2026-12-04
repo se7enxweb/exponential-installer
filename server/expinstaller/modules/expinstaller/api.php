@@ -8,6 +8,8 @@
  * @package expinstaller
  */
 
+require_once __DIR__ . '/../../classes/bootstrap.php';
+
 $view = $Params['FunctionName'];
 $name = isset( $Params['Name'] ) ? (string)$Params['Name'] : '';
 $channel = expInstallerServer::channel();

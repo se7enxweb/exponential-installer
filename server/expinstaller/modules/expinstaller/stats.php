@@ -8,8 +8,10 @@
  * @package expinstaller
  */
 
+require_once __DIR__ . '/../../classes/bootstrap.php';
+
 $metric = isset( $Params['Metric'] ) && $Params['Metric'] !== '' ? (string)$Params['Metric'] : 'summary';
-$admin = eZUser::currentUser()->hasAccessTo( 'installer', 'admin' );
+$admin = eZUser::currentUser()->hasAccessTo( 'expinstaller', 'admin' );
 $isAdmin = $admin['accessWord'] !== 'no';
 $to = isset( $_GET['to'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $_GET['to'] ) ? $_GET['to'] : gmdate( 'Y-m-d' );
 $from = isset( $_GET['from'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ) ? $_GET['from'] : gmdate( 'Y-m-d', strtotime( $to ) - 29 * 86400 );

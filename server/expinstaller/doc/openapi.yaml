@@ -58,9 +58,9 @@ paths:
       responses: { '204': { description: Stored }, '400': { description: Not of the schema; nothing stored }, '413': { description: Over 4 KB } }
   /api/v1/stats/{metric}:
     get:
-      summary: Aggregates. installer/stats sees the public metrics, installer/admin also security, hotlink, route_status, client, ttfb, error_class, upgrade_path
+      summary: Aggregates. expinstaller/stats sees the public metrics, expinstaller/admin also security, hotlink, route_status, client, ttfb, error_class, upgrade_path
       parameters:
         - { name: metric, in: path, required: true, schema: { enum: [summary, route, channel, installer_version, os_arch, php, country, recipe, launcher_version, funnel, outcome, exponential_version, security, hotlink, route_status, client, ttfb, error_class, upgrade_path] } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
-      responses: { '200': { description: Rows (day, metric, dims, hits, uniques) }, '403': { description: Needs installer/admin } }
+      responses: { '200': { description: Rows (day, metric, dims, hits, uniques) }, '403': { description: Needs expinstaller/admin } }

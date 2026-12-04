@@ -9,6 +9,8 @@
  * @package expinstaller
  */
 
+require_once __DIR__ . '/../../classes/bootstrap.php';
+
 $Module = $Params['Module'];
 $http = eZHTTPTool::instance();
 $tabs = array( 'overview', 'failures', 'security', 'abuse', 'mirrors', 'retention', 'export' );
@@ -140,5 +142,5 @@ $tpl->setVariable( 'notice', $notice );
 $tpl->setVariable( 'public', expInstallerServer::ini()->variable( 'InstallerSettings', 'Public' ) === 'enabled' );
 
 $Result = array();
-$Result['content'] = $tpl->fetch( 'design:installer/admin.tpl' );
-$Result['path'] = array( array( 'url' => 'installer/admin', 'text' => 'Exponential Installer' ), array( 'url' => false, 'text' => ucfirst( $tab ) ) );
+$Result['content'] = $tpl->fetch( 'design:expinstaller/admin.tpl' );
+$Result['path'] = array( array( 'url' => 'expinstaller/admin', 'text' => 'Exponential Installer' ), array( 'url' => false, 'text' => ucfirst( $tab ) ) );

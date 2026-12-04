@@ -8,6 +8,8 @@
  * @package expinstaller
  */
 
+require_once __DIR__ . '/../../classes/bootstrap.php';
+
 if ( $_SERVER['REQUEST_METHOD'] !== 'POST' )
     expInstallerServer::finish( 404, 'text/plain', "Not found\n" );
 $body = (string)file_get_contents( 'php://input', false, null, 0, expInstallerReport::MAX_BYTES + 1 );

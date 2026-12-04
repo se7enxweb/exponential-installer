@@ -25,18 +25,18 @@ cd "$SITE"
 sleep 2
 
 UA='exp-install-sh/0.1.0 (linux; x86_64; php 8.4; sh; stable)'
-check "installer.sh answers 200 with the script" "curl -fsS -A '$UA' $URL/installer/script | head -1 | grep -q '^#!/bin/sh'"
-check "manifest answers with the signed JSON" "curl -fsS -A '$UA' '$URL/installer/manifest?channel=stable' | grep -q '\"channel\": \"stable\"'"
-check "signature answers" "curl -fsS '$URL/installer/manifest/minisig?channel=stable' | grep -q 'trusted comment: channel=stable'"
-check "recipe answers" "curl -fsS $URL/installer/recipe/quickstart | grep -q '^name: quickstart'"
-check "unknown recipe is 404" "[ \$(curl -s -o /dev/null -w '%{http_code}' $URL/installer/recipe/nope) = 404 ]"
-check "channels JSON" "curl -fsS $URL/installer/channels | grep -q stable"
-check "checksums list" "curl -fsS $URL/installer/checksums | grep -q installer.sh"
+check "installer.sh answers 200 with the script" "curl -fsS -A '$UA' $URL/expinstaller/script | head -1 | grep -q '^#!/bin/sh'"
+check "manifest answers with the signed JSON" "curl -fsS -A '$UA' '$URL/expinstaller/manifest?channel=stable' | grep -q '\"channel\": \"stable\"'"
+check "signature answers" "curl -fsS '$URL/expinstaller/manifest/minisig?channel=stable' | grep -q 'trusted comment: channel=stable'"
+check "recipe answers" "curl -fsS $URL/expinstaller/recipe/quickstart | grep -q '^name: quickstart'"
+check "unknown recipe is 404" "[ \$(curl -s -o /dev/null -w '%{http_code}' $URL/expinstaller/recipe/nope) = 404 ]"
+check "channels JSON" "curl -fsS $URL/expinstaller/channels | grep -q stable"
+check "checksums list" "curl -fsS $URL/expinstaller/checksums | grep -q installer.sh"
 REPORT='{"kind":"outcome","schema":1,"install_id":"0123456789abcdef0123456789abcdef","recipe":"quickstart","ok":true,"installer":"0.1.0","os":"linux","arch":"x86_64","php":"8.4","steps":[{"id":"code","state":"ok","ms":1200}]}'
-check "outcome report is stored (204)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '$REPORT' $URL/installer/report) = 204 ]"
-check "a report with an extra field is refused (400)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{\"kind\":\"outcome\",\"schema\":1,\"hostname\":\"x\"}' $URL/installer/report) = 400 ]"
+check "outcome report is stored (204)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '$REPORT' $URL/expinstaller/report) = 204 ]"
+check "a report with an extra field is refused (400)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '{\"kind\":\"outcome\",\"schema\":1,\"hostname\":\"x\"}' $URL/expinstaller/report) = 400 ]"
 VF='{"kind":"verify-failure","schema":1,"installer":"0.1.0","check":"checksum","object":"launcher","mirror":"install.exponential.earth","expected":"aa","received":"bb"}'
-check "verification failure is stored (204)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '$VF' $URL/installer/report) = 204 ]"
+check "verification failure is stored (204)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '$VF' $URL/expinstaller/report) = 204 ]"
 "$PHP" runcronjobs.php -q expinstaller --allow-root-user >/dev/null 2>&1 || true
 DB=$(find var -name '*.db' -size +100k | head -1)
 check "events were counted" "[ \$(sqlite3 '$DB' 'SELECT COUNT(*) FROM expinstaller_event') -gt 5 ]"
@@ -44,6 +44,6 @@ check "aggregates were written" "[ \$(sqlite3 '$DB' 'SELECT COUNT(*) FROM expins
 check "the report is in the funnel" "sqlite3 '$DB' \"SELECT dims FROM expinstaller_daily WHERE metric='funnel'\" | grep -q 5-success"
 check "the verification failure is a security event" "[ \$(sqlite3 '$DB' \"SELECT COUNT(*) FROM expinstaller_security WHERE type='verify-failure'\") = 1 ]"
 check "no IP address in any table" "! sqlite3 '$DB' '.dump expinstaller_event expinstaller_security expinstaller_report' | grep -Eq '127\.0\.0\.1|::1'"
-check "the stats API answers (public summary)" "curl -fsS $URL/installer/stats/summary 2>/dev/null | grep -q funnel || curl -s -o /dev/null -w '%{http_code}' $URL/installer/stats/summary | grep -q 403"
+check "the stats API answers (public summary)" "curl -fsS $URL/expinstaller/stats/summary 2>/dev/null | grep -q funnel || curl -s -o /dev/null -w '%{http_code}' $URL/expinstaller/stats/summary | grep -q 403"
 echo "$fails failure(s)"
 [ "$fails" = 0 ]
