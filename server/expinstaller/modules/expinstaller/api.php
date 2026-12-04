@@ -15,6 +15,8 @@ $name = isset( $Params['Name'] ) ? (string)$Params['Name'] : '';
 // /dl/php/<file>: the download view takes a folder and a file
 if ( isset( $Params['Sub'] ) && $Params['Sub'] !== '' && $Params['Sub'] !== null && $view === 'download' )
     $name .= '/' . (string)$Params['Sub'];
+// Velocity answers paths that end in a static file type (.gz) itself: the vhost writes .tar.gz as ~targz
+$name = str_replace( '~targz', '.tar.gz', $name );
 $channel = expInstallerServer::channel();
 
 switch ( $view )

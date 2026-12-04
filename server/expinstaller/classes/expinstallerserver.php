@@ -146,6 +146,11 @@ class expInstallerServer
             self::finish( 304, $type, '', array( 'ETag' => '"' . $sha . '"' ) );
         if ( $size <= 8 * 1048576 )
             self::finish( 200, $type, (string)file_get_contents( $file ), $headers );
+        // large files: the front web server sends them itself when it offers an internal location for the files
+        // folder ([InstallerSettings] AccelRedirectPrefix, nginx X-Accel-Redirect); the hit is counted already
+        $accel = self::ini()->hasVariable( 'InstallerSettings', 'AccelRedirectPrefix' ) ? (string)self::ini()->variable( 'InstallerSettings', 'AccelRedirectPrefix' ) : '';
+        if ( $accel !== '' )
+            self::finish( 200, $type, '', $headers + array( 'X-Accel-Redirect' => rtrim( $accel, '/' ) . '/' . $relative ) );
         // streamed in chunks: bundles are hundreds of MB
         header( 'HTTP/1.1 200 OK' );
         header( 'Content-Type: ' . $type );

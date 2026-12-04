@@ -8,6 +8,9 @@ Public=disabled
 FilesDir=
 # the load balancer's X-Forwarded-For (last hop) is the client
 TrustForwardedFor=enabled
+# an internal location of the front web server for the files folder (nginx: location ^~ <prefix> { internal; alias
+# <files folder>/; }): large downloads are then sent by the web server, not by PHP. Empty: PHP streams them.
+AccelRedirectPrefix=
 # node ids of the content tree "Installer" (filled in by the content setup; the API does not need them)
 RootNodeID=
 StatsNodeID=
