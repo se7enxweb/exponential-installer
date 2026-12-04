@@ -99,4 +99,13 @@ abstract class BaseCommand extends Command
     {
         return (bool) $in->getOption('yes') || (bool) $in->getOption('json') || (bool) $this->kernel->facts()->get('ci');
     }
+
+    /** 0 PASS, 1 FAIL, 130 when the person stopped the run (Ctrl-C), as any program stopped by SIGINT. */
+    protected static function exitOf(\Exponential\Installer\Run\RunResult $result): int
+    {
+        if ($result->ok) {
+            return self::PASS;
+        }
+        return $result->errorClass === \Exponential\Installer\Telemetry\ErrorClass::USER_ABORT ? 130 : self::FAIL;
+    }
 }

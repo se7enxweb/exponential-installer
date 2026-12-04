@@ -12,6 +12,10 @@ class Http
 {
     public function __construct(private string $userAgent, private float $timeout = 30.0)
     {
+        // the http:// wrapper's connect limit is default_socket_timeout ('timeout' below bounds each read)
+        if ((int) ini_get('default_socket_timeout') > 20 || (int) ini_get('default_socket_timeout') <= 0) {
+            ini_set('default_socket_timeout', '20');
+        }
     }
 
     /**
@@ -112,6 +116,7 @@ class Http
         $bytes = 0;
         $lastTick = 0.0;
         while (!feof($in)) {
+            Heartbeat::beat();
             $chunk = fread($in, 1 << 20);
             if ($chunk === false) {
                 break;

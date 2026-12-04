@@ -70,6 +70,19 @@ class PlainUi implements Ui
         $this->out->writeln(sprintf('[%d/%d] %s: %s', $index + 1, $total, $step->id, $step->title));
     }
 
+    private float $lastBeat = 0.0;
+
+    /** One line every 5 s while a step runs, so a quiet step is never mistaken for a hang (CI logs, screen readers). */
+    public function heartbeat(PlannedStep $step, float $seconds, string $lastLine): void
+    {
+        $now = microtime(true);
+        if ($seconds < 5 || $now - $this->lastBeat < 5) {
+            return;
+        }
+        $this->lastBeat = $now;
+        $this->out->writeln(sprintf('[..] %s still running, %ds%s', $step->id, (int) $seconds, $lastLine !== '' ? ' - last: ' . mb_strimwidth(trim($lastLine), 0, 100, '...') : ''));
+    }
+
     public function line(string $text): void
     {
         if ($this->verbose) {

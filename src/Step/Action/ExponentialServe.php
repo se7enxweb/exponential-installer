@@ -93,12 +93,12 @@ final class ExponentialServe extends BaseAction
         if (!is_file("$path/bin/php/velocity.php")) {
             // before 6.0.15 there is no exp:velocity: PHP's own server, detached, on the site's port
             $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
-            $pid = $context->runner->spawn([$context->php(), '-d', 'memory_limit=512M', '-d', 'date.timezone=' . (ini_get('date.timezone') ?: 'UTC'), '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
+            $pid = $context->runner->spawn([$context->php(), '-d', 'memory_limit=512M', '-d', 'date.timezone=' . (ini_get('date.timezone') ?: 'UTC'), ...ExponentialInstall::QUIET_ERRORS, '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
             for ($i = 0; $i < 40; $i++) {
                 if ($this->answers($context, rtrim($with['url'], '/') . '/')) {
                     return new Outcome("serving with PHP's own server (pid $pid)", null, ['engine' => 'php']);
                 }
-                usleep(250000);
+                \Exponential\Installer\Support\Heartbeat::sleep(0.25);
             }
             throw new StepFailed("PHP's server does not answer at {$with['url']}", ErrorClass::SERVE);
         }
@@ -115,7 +115,7 @@ final class ExponentialServe extends BaseAction
             if ($this->answers($context, rtrim($with['url'], '/') . '/')) {
                 return new Outcome("serving with $engine", ['path' => $path, 'engine' => $engine], ['engine' => $engine]);
             }
-            usleep(250000);
+            \Exponential\Installer\Support\Heartbeat::sleep(0.25);
         }
         throw new StepFailed("The site does not answer at {$with['url']} after start ($engine): " . $result->tail(4), ErrorClass::SERVE);
     }

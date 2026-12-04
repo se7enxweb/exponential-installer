@@ -47,7 +47,7 @@ final class HttpCheck extends BaseAction
             } catch (\Throwable $e) {
                 $last = $e->getMessage();
             }
-            usleep(500000);
+            \Exponential\Installer\Support\Heartbeat::sleep(0.5);
         }
         throw new StepFailed("{$with['url']}: $last (expected $expect)", ErrorClass::HTTP_CHECK);
     }

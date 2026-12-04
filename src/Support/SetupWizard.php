@@ -129,26 +129,24 @@ final class SetupWizard
     /** @param array<string,string>|null $post */
     private function request(string $method, string $url, ?array $post = null): string
     {
-        $headers = ['User-Agent: exp-install (setup wizard)'];
+        // non-blocking with a heartbeat: one wizard page (the site package import) can take minutes
+        $headers = ['User-Agent' => 'exp-install (setup wizard)'];
         if ($this->cookies !== []) {
-            $headers[] = 'Cookie: ' . implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($this->cookies), $this->cookies));
+            $headers['Cookie'] = implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($this->cookies), $this->cookies));
         }
         if ($post !== null) {
-            $headers[] = 'Content-Type: application/x-www-form-urlencoded';
+            $headers['Content-Type'] = 'application/x-www-form-urlencoded';
         }
-        $ctx = stream_context_create(['http' => [
-            'method' => $method, 'header' => implode("\r\n", $headers), 'content' => $post === null ? '' : http_build_query($post),
-            'ignore_errors' => true, 'timeout' => $this->timeout, 'follow_location' => 0,
-        ]]);
-        $body = @file_get_contents($url, false, $ctx);
-        if ($body === false) {
-            throw new \RuntimeException("The setup wizard does not answer at $url");
+        try {
+            $answer = RawHttp::request($method, $url, $headers, $post === null ? '' : http_build_query($post), $this->timeout);
+        } catch (\RuntimeException $e) {
+            throw new \RuntimeException('The setup wizard does not answer: ' . $e->getMessage(), 0, $e);
         }
-        foreach ($http_response_header ?? [] as $line) {
+        foreach ($answer['headers'] as $line) {
             if (preg_match('/^Set-Cookie:\s*([^=;]+)=([^;]*)/i', $line, $m)) {
                 $this->cookies[$m[1]] = $m[2];
             }
         }
-        return (string) $body;
+        return $answer['body'];
     }
 }

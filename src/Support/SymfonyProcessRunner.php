@@ -13,7 +13,7 @@ final class SymfonyProcessRunner implements ProcessRunner
         $start = microtime(true);
         $process = new Process($argv, $cwd, $env === [] ? null : $env + getenv(), null, $timeout);
         $buffer = '';
-        $process->run(static function (string $type, string $chunk) use ($onLine, &$buffer): void {
+        $callback = static function (string $type, string $chunk) use ($onLine, &$buffer): void {
             if ($onLine === null) {
                 return;
             }
@@ -27,7 +27,22 @@ final class SymfonyProcessRunner implements ProcessRunner
                 }
                 $buffer = substr($buffer, $pos + strlen($m[0][0]));
             }
-        });
+        };
+        // both pipes are read without blocking while the child runs (isRunning() drains them into the callback), and
+        // the heartbeat runs, so a quiet child still shows it is alive and a step timeout or Ctrl-C can end it
+        $process->start($callback);
+        try {
+            while ($process->isRunning()) {
+                $process->checkTimeout();
+                Heartbeat::beat();
+                usleep(50000);
+            }
+            $process->wait();
+        } finally {
+            if ($process->isRunning()) {
+                $process->stop(3);
+            }
+        }
         if ($onLine !== null && $buffer !== '') {
             $onLine($buffer);
         }

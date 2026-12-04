@@ -75,7 +75,12 @@ final class TuiUi implements Ui
     {
         $last = null;
         while (($event = $this->terminal->events()->next()) !== null) {
-            if ($event instanceof CharKeyEvent) {
+            if ($event instanceof CharKeyEvent && $event->char === 'c' && ($event->modifiers & \PhpTui\Term\KeyModifiers::CONTROL) !== 0) {
+                // raw mode turns Ctrl-C into a key: the run stops at its next clean point, the journal kept
+                $this->state->addLog('ctrl-c: stopping at the next clean point');
+                \Exponential\Installer\Support\Heartbeat::requestAbort();
+                $last = 'CtrlC';
+            } elseif ($event instanceof CharKeyEvent) {
                 $last = $event->char;
                 $this->globalKey($last);
             } elseif ($event instanceof CodedKeyEvent) {
@@ -316,6 +321,14 @@ final class TuiUi implements Ui
             $this->pump($this->state->doneWait, fn (string $k) => in_array($k, ['Enter', 'q', 'Esc'], true));
         }
         $this->leave();
+    }
+
+    public function heartbeat(PlannedStep $step, float $seconds, string $lastLine): void
+    {
+        if ($this->active) {
+            $this->input();
+            $this->draw();
+        }
     }
 
     public function interactive(): bool

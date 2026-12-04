@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Exponential\Installer\Run;
 
+use Exponential\Installer\Support\Aborted;
+use Exponential\Installer\Support\Heartbeat;
+
 use Exponential\Installer\Plan\Plan;
 use Exponential\Installer\Plan\Planner;
 use Exponential\Installer\Recipe\Expression;
@@ -25,9 +28,11 @@ final class Executor
 
     public function run(Plan $plan, Context $context, Ui $ui): RunResult
     {
+        Heartbeat::trapSignals();
         try {
             return $this->runSteps($plan, $context, $ui);
         } finally {
+            Heartbeat::listen(null);
             // what steps set up only for the run itself (such as RootDelay=0 for the kernel's console as root)
             foreach (array_reverse($context->cleanups) as $label => $cleanup) {
                 try {
@@ -39,6 +44,12 @@ final class Executor
             }
             $context->cleanups = [];
         }
+    }
+
+    private function stepTimeout(Context $context): float
+    {
+        $v = getenv('EXP_INSTALL_STEP_TIMEOUT');
+        return is_string($v) && is_numeric($v) && (float) $v > 0 ? (float) $v : 1800.0;
     }
 
     private function runSteps(Plan $plan, Context $context, Ui $ui): RunResult
@@ -72,7 +83,21 @@ final class Executor
             }
             $t0 = microtime(true);
             $journal->log('step.start', ['step' => $step->id, 'action' => $step->action]);
+            $context->lastLine = '';
+            $limit = $this->stepTimeout($context);
+            // while this step waits on anything, the interface shows it is alive, and the step ends past its limit
+            Heartbeat::listen(static function () use ($ui, $step, $t0, $context, $limit): void {
+                $s = microtime(true) - $t0;
+                if ($s > $limit) {
+                    throw new StepFailed(sprintf('Step %s did not finish within %d s', $step->id, (int) $limit), ErrorClass::TIMEOUT,
+                        'The journal has everything it printed: ' . ($context->journal->file ?? 'see exp-install status') . '. Raise the limit with EXP_INSTALL_STEP_TIMEOUT=<seconds>.');
+                }
+                $ui->heartbeat($step, $s, $context->lastLine);
+            });
             try {
+                if (Heartbeat::abortRequested()) {
+                    Heartbeat::beat();
+                }
                 $check = $action->check($with, $context);
                 $journal->log('step.check', ['step' => $step->id, 'done' => $check->done, 'detail' => $check->detail]);
                 if ($check->done) {
@@ -106,6 +131,15 @@ final class Executor
                 $journal->log('step.done', ['step' => $step->id, 'seconds' => round($seconds, 3), 'detail' => $outcome->detail, 'exports' => $outcome->exports, 'undo' => $outcome->undo !== null]);
                 $states[$step->id] = ['state' => 'ok', 'seconds' => $seconds, 'detail' => $outcome->detail];
                 $ui->stepFinished($step, 'ok', $outcome->detail, $seconds);
+            } catch (Aborted $e) {
+                // Ctrl-C: stop here; nothing is undone on its own, the journal keeps what was done for a rerun
+                // (finished steps are skipped by their checks) or for exp-install rollback <run>
+                $seconds = microtime(true) - $t0;
+                $msg = 'Stopped by Ctrl-C during ' . $step->id . '. Run the same command again to continue, or exp-install rollback ' . $journal->runId . ' to undo.';
+                $journal->log('run.aborted', ['step' => $step->id, 'seconds' => round($seconds, 3)]);
+                $states[$step->id] = ['state' => 'fail', 'seconds' => $seconds, 'detail' => $msg];
+                $ui->stepFinished($step, 'fail', $msg, $seconds);
+                return new RunResult($journal->runId, false, $states, $exports, $step->id, ErrorClass::USER_ABORT, $msg, false, microtime(true) - $start);
             } catch (\Throwable $e) {
                 $seconds = microtime(true) - $t0;
                 $class = $e instanceof StepFailed ? $e->errorClass : ErrorClass::UNKNOWN;

@@ -49,8 +49,28 @@ final class TuiView
             'mode' => $this->layout($height, $this->mode()),
             'recipe' => $this->layout($height, $this->recipeMenu()),
             'done' => $this->layout($height, $this->done()),
-            default => $this->layout($height, $this->work($width)),
+            // a question before the work starts ("Run these 9 steps?") must be on the screen, never only in state
+            default => $this->s->question !== null ? $this->layout($height, $this->confirmPane()) : $this->layout($height, $this->work($width)),
         };
+    }
+
+    private function confirmPane(): Widget
+    {
+        $lines = [Line::fromString('')];
+        foreach ($this->s->steps as $i => $step) {
+            $lines[] = Line::fromSpans(
+                Span::styled(sprintf('  %2d. ', $i + 1), $this->st('muted')),
+                Span::styled(str_pad((string) $step['id'], 14), $this->st('ink', true)),
+                Span::styled((string) $step['title'], $this->st('muted')),
+            );
+        }
+        $lines[] = Line::fromString('');
+        $lines[] = Line::fromSpans(
+            Span::styled('  ' . $this->s->question . '  ', $this->st('ink', true)),
+            Span::styled($this->s->questionAnswer ? '[ Yes ]  No ' : ' Yes  [ No ]', $this->st('accent', true)),
+        );
+        $lines[] = Line::fromSpan(Span::styled('  y / n, ' . ($this->s->utf8 ? '←→' : 'left/right') . ' and enter', $this->st('muted')));
+        return $this->pane('Confirm', ParagraphWidget::fromLines(...$lines), true);
     }
 
     private function c(string $role): Color

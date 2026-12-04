@@ -29,6 +29,7 @@ final class ErrorClass
     public const SYSTEMD = 'service.failed';
     public const XNE = 'xne.failed';
     public const USER_ABORT = 'user.abort';
+    public const TIMEOUT = 'step.timeout';
 
     /** @return list<string> */
     public static function all(): array

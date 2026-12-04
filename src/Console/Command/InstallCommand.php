@@ -143,12 +143,12 @@ HELP)
         $ui->finish();
         if ($in->getOption('json')) {
             $res = $result->toArray() + ['mode' => $mode, 'recipe' => $recipe, 'summary' => $summary];
-            return $this->json($out, 'install', $result->ok, $result->ok ? self::PASS : self::FAIL, $res);
+            return $this->json($out, 'install', $result->ok, self::exitOf($result), $res);
         }
         if (!$ui instanceof PlainUi) {
             // the full screen is gone: keep the essentials in the scrollback
             (new PlainUi($out, true, (int) $this->kernel->facts()->get('colors') > 0))->summary($result->ok, $summary);
         }
-        return $result->ok ? self::PASS : self::FAIL;
+        return self::exitOf($result);
     }
 }

@@ -165,6 +165,11 @@ final class ExponentialInstall extends BaseAction
      */
     private function wizardInstall(array $with, string $path, Context $context): Outcome
     {
+        if (($with['db'] ?? 'sqlite') === 'sqlite' && !is_file("$path/lib/ezdb/classes/ezsqlite3db.php")) {
+            // 6.0.0 has no SQLite driver (it arrived with 6.0.1); its wizard would fall back to MySQL without a user
+            throw new StepFailed('This Exponential version has no SQLite support (it arrived with 6.0.1)', ErrorClass::INSTALL,
+                'Use --db=mysql or --db=pgsql with a running database server (--set db_user=... --set db_password=...), or --version=6.0.1 or newer.');
+        }
         $url = rtrim($with['url'], '/');
         $port = (int) (parse_url($url, PHP_URL_PORT) ?: 80);
         $password = (string) (($with['password'] ?? '') ?: \Exponential\Installer\Plan\Planner::password());
@@ -173,6 +178,7 @@ final class ExponentialInstall extends BaseAction
             $context->journal->secret((string) $with['db_password']);
         }
         self::fixPackageIndex($path, $context);
+        self::ensureMysqlDatabase($with, $context);
         $kickstart = "$path/kickstart.ini";
         $old = umask(0077);
         file_put_contents($kickstart, \Exponential\Installer\Support\SetupWizard::kickstartIni(self::kickstartBlocks($with, $password, $url)));
@@ -192,10 +198,10 @@ final class ExponentialInstall extends BaseAction
             };
             if (!$up()) {
                 $pid = $context->runner->spawn([$context->php(), '-d', 'memory_limit=512M', '-d', 'max_execution_time=900', '-d', 'date.timezone=' . $tz,
-                    '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
+                    ...self::QUIET_ERRORS, '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
                 $context->journal->log('spawn', ['what' => 'php -S', 'port' => $port, 'pid' => $pid]);
                 for ($i = 0; $i < 40 && !$up(); $i++) {
-                    usleep(250000);
+                    \Exponential\Installer\Support\Heartbeat::sleep(0.25);
                 }
             }
             $wizard = new \Exponential\Installer\Support\SetupWizard($local);
@@ -213,6 +219,15 @@ final class ExponentialInstall extends BaseAction
         @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
         return new Outcome('installed at ' . $url . ' (setup wizard, kickstart.ini)', null, self::exports($url, $pwFile) + ['engine' => 'php'], ['admin_password' => $password]);
     }
+
+    /**
+     * PHP's own server for older versions: notices of newer PHP (E_STRICT is deprecated since 8.4, and 6.0.x names it
+     * in index.php) go to the server's log, never into the pages, where they would also break the wizard's forms.
+     */
+    public const QUIET_ERRORS = ['-d', 'display_errors=stderr', '-d', 'error_reporting=' . (E_ALL & ~E_DEPRECATED)];
+
+    /** Versions whose package folder lacks a package their site packages need (ezwt_extension): use this folder. */
+    public const PACKAGE_FOLDER_FLOOR = '6.0.4';
 
     /** The package server of Exponential 6.0 today; it carries the site package index of every 6.0.x version. */
     public const PACKAGE_SERVER = 'https://exponential.packages.exponential.earth/exponential/6.0/';
@@ -232,7 +247,50 @@ final class ExponentialInstall extends BaseAction
         if (!in_array((string) parse_url($m[1], PHP_URL_HOST), self::RETIRED_PACKAGE_HOSTS, true)) {
             return null;
         }
-        return preg_match('#/6\.0/(6\.0\.\d+)/?$#', $m[1], $v) ? self::PACKAGE_SERVER . $v[1] : null;
+        if (!preg_match('#/6\.0/(6\.0\.\d+)/?$#', $m[1], $v)) {
+            return null;
+        }
+        // 6.0.0 ... 6.0.3: their folders on the current server miss ezwt_extension; 6.0.4's packages are the same line
+        return self::PACKAGE_SERVER . (version_compare($v[1], self::PACKAGE_FOLDER_FLOOR, '<') ? self::PACKAGE_FOLDER_FLOOR : $v[1]);
+    }
+
+    /**
+     * The 6.0 setup wizard installs into an existing database and never creates one: for MySQL/MariaDB it is created
+     * here (when missing) with the given user, and the journal records that the installer made it (uninstall drops
+     * only what the journal says was created).
+     */
+    private static function ensureMysqlDatabase(array $with, Context $context): void
+    {
+        if (($with['db'] ?? '') !== 'mysql') {
+            return;
+        }
+        if (!class_exists(\mysqli::class)) {
+            throw new StepFailed('PHP has no mysqli extension, needed for MySQL/MariaDB', ErrorClass::PHP_EXTENSION);
+        }
+        $name = (string) (($with['db_name'] ?? '') ?: 'exponential');
+        if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $name)) {
+            throw new StepFailed("Not a database name: $name", ErrorClass::DATABASE);
+        }
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $db = @new \mysqli((string) ($with['db_host'] ?? 'localhost'), (string) ($with['db_user'] ?? ''), (string) ($with['db_password'] ?? ''));
+        if ($db->connect_errno) {
+            throw new StepFailed('Cannot connect to MySQL/MariaDB: ' . $db->connect_error, ErrorClass::DATABASE,
+                'Give a user that may create databases: --set=db_user=... --set=db_password=... (or EXP_INSTALL_DB_PASSWORD).');
+        }
+        try {
+            $exists = $db->query("SHOW DATABASES LIKE '" . $db->real_escape_string($name) . "'");
+            if ($exists instanceof \mysqli_result && $exists->num_rows > 0) {
+                $context->line("database $name exists");
+                return;
+            }
+            if (!$db->query("CREATE DATABASE `$name` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")) {
+                throw new StepFailed("Cannot create the database $name: " . $db->error, ErrorClass::DATABASE);
+            }
+            $context->journal->log('created', ['kind' => 'mysql.database', 'name' => $name, 'host' => (string) ($with['db_host'] ?? 'localhost')]);
+            $context->line("database $name created");
+        } finally {
+            $db->close();
+        }
     }
 
     private static function fixPackageIndex(string $path, Context $context): void

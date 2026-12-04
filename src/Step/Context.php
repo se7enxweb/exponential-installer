@@ -27,8 +27,14 @@ final class Context
     ) {
     }
 
+    /** The latest output line of the running step (for heartbeats). */
+    public string $lastLine = '';
+
     public function line(string $text): void
     {
+        if (trim($text) !== '') {
+            $this->lastLine = $text;
+        }
         if ($this->output !== null) {
             ($this->output)($text);
         }

@@ -33,6 +33,12 @@ interface Ui
 
     public function line(string $text): void;
 
+    /**
+     * A step still runs: called several times a second while anything waits (renderers throttle). $lastLine is the
+     * latest output line of the step, '' when it printed nothing yet.
+     */
+    public function heartbeat(PlannedStep $step, float $seconds, string $lastLine): void;
+
     /** A download: bytes so far of total (0 = unknown) after seconds; called often, renderers throttle. */
     public function progress(string $label, int $done, int $total, float $seconds): void;
 

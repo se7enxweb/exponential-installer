@@ -170,6 +170,39 @@ jobs:
           sleep 1
       - run: sh tests/e2e/server-in-container.sh docker.io/library/debian:12 http://127.0.0.1:8099
 
+  interactive:
+    name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['6.0.13', 'dev-main']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'sodium, intl, xsl, sqlite3, gd, pcntl, posix, sockets', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - name: Fixtures and server
+        run: |
+          sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Questions answered like a person (a version from the list, a path and a title typed, the rest Enter); fails on 60 s without progress or on a question that is not on the screen
+        env:
+          EXP_INSTALL_MANIFEST_URL: http://127.0.0.1:8099/api/v1/manifest
+          EXP_INSTALL_PUBLIC_KEY_FILE: build/test-key/minisign.pub
+          EXP_INSTALL_TELEMETRY: '0'
+          EXP_INSTALL_PORT: '8091'
+          EXP_E2E_PTY_LOG: build/custom-pty.log
+        run: |
+          export EXP_E2E_JOURNAL_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/exp-install/runs"
+          if [ "${{ matrix.version }}" = dev-main ]; then PICK=0; else PICK=$(php bin/exp-install versions --json | php -r '$j=json_decode(stream_get_contents(STDIN),true); echo array_search("${{ matrix.version }}", array_column($j["result"]["versions"],"version"));'); fi
+          python3 tests/e2e/custom_pty.py --answers "Exponential version=@down:$PICK" "Install into=$RUNNER_TEMP/custom-site" "Site title=Custom site" --stall 60 -- php bin/exp-install --custom
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'custom-pty-${{ matrix.version }}', path: build/custom-pty.log, retention-days: 5 }
+
   versions:
     name: Exponential ${{ matrix.version }} on ${{ matrix.php }}
     runs-on: ubuntu-latest
@@ -191,7 +224,12 @@ jobs:
           sleep 1
       - name: One command with --version, front page 200, admin login (static PHP 8.5 in debian:12)
         if: matrix.php == 'static PHP 8.5'
-        run: sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --version=${{ matrix.version }}
+        run: |
+          # 6.0.0 has no SQLite: MariaDB in the container
+          if [ "${{ matrix.version }}" = 6.0.0 ]; then export EXP_E2E_MYSQL=1; DB="--db=mysql --set=db_user=root"; fi
+          sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --version=${{ matrix.version }} ${DB:-}
       - name: One command with --version, front page 200, admin login (Ubuntu 22.04's own PHP 8.1)
         if: matrix.php == 'system PHP 8.1'
-        run: EXP_E2E_SYSTEM_PHP=8.1 sh tests/e2e/container.sh docker.io/library/ubuntu:22.04 http://127.0.0.1:8099 --version=${{ matrix.version }}
+        run: |
+          if [ "${{ matrix.version }}" = 6.0.0 ]; then export EXP_E2E_MYSQL=1; DB="--db=mysql --set=db_user=root"; fi
+          EXP_E2E_SYSTEM_PHP=8.1 sh tests/e2e/container.sh docker.io/library/ubuntu:22.04 http://127.0.0.1:8099 --version=${{ matrix.version }} ${DB:-}

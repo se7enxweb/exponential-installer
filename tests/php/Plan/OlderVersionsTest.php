@@ -43,7 +43,7 @@ final class OlderVersionsTest extends TestCase
 
     public function testRetiredPackageServerIsReplacedKeepingTheVersionFolder(): void
     {
-        self::assertSame('https://exponential.packages.exponential.earth/exponential/6.0/6.0.0',
+        self::assertSame('https://exponential.packages.exponential.earth/exponential/6.0/6.0.4', // 6.0.0-6.0.3 lack ezwt_extension
             ExponentialInstall::packageIndexOverride("[RepositorySettings]\nRemotePackagesIndexURL=https://packages.ezpublishlegacy.se7enx.com/ezpublish/6.0/6.0.0\n"));
         self::assertSame('https://exponential.packages.exponential.earth/exponential/6.0/6.0.7',
             ExponentialInstall::packageIndexOverride("RemotePackagesIndexURL=https://ezpublish.packages.ezpublish.one/ezpublish/6.0/6.0.7\n"));

@@ -48,6 +48,7 @@ if grep -qiE 'home|/root|user|"ip"' "$WWW/reports.log"; then fail "$SH: report h
 # 5. temp cleanup on a host that refuses rm (a guard wrapper), and one that refuses rm and find
 mkdir -p "$WORK/guard-rm" "$WORK/guard-all" "$WORK/tmp-rm" "$WORK/tmp-all"
 for g in "$WORK/guard-rm/rm" "$WORK/guard-all/rm" "$WORK/guard-all/find"; do
+    # shellcheck disable=SC2016 # the $(basename "$0") belongs to the generated guard script
     printf '#!/bin/sh\necho "guardrails: \\"$(basename "$0")\\" is refused for an interactive shell" >&2\nexit 1\n' >"$g"
     chmod 755 "$g"
 done

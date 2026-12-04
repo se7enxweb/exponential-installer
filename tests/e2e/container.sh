@@ -23,6 +23,13 @@ case "$IMAGE" in
     *rocky*|*alma*|*fedora*) PREP='(dnf install -y -q --allowerasing curl ca-certificates >/dev/null 2>&1 || true)' ;;
     *) PREP=true ;;
 esac
+# EXP_E2E_MYSQL=1: a MariaDB server in the container (for versions without SQLite, such as 6.0.0); the installer
+# runs as root, so the database user root over the socket needs no password
+if [ -n "${EXP_E2E_MYSQL:-}" ]; then
+    case "$IMAGE" in
+        *ubuntu*|*debian*) PREP="$PREP && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mariadb-server ${SYSPHP:+php$SYSPHP-mysql} >/dev/null && (mysqld_safe >/dev/null 2>&1 &) && for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do mysqladmin ping >/dev/null 2>&1 && break; sleep 1; done" ;;
+    esac
+fi
 START=$(date +%s)
 LOG=$(mktemp)
 # the second command proves the site still answers after the installer exited (the server outlives it)

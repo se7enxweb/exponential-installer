@@ -61,11 +61,11 @@ class ApplyCommand extends BaseCommand
         }
         $ui->finish();
         if ($in->getOption('json')) {
-            return $this->json($out, $this->getName() ?? 'apply', $result->ok, $result->ok ? self::PASS : self::FAIL, $result->toArray() + ['plan' => $plan->toArray()]);
+            return $this->json($out, $this->getName() ?? 'apply', $result->ok, self::exitOf($result), $result->toArray() + ['plan' => $plan->toArray()]);
         }
         if (!$ui instanceof PlainUi) {
             (new PlainUi($out, true, (int) $this->kernel->facts()->get('colors') > 0))->summary($result->ok, $summary);
         }
-        return $result->ok ? self::PASS : self::FAIL;
+        return self::exitOf($result);
     }
 }
