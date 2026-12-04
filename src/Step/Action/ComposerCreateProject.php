@@ -69,25 +69,81 @@ final class ComposerCreateProject extends BaseAction
             return $this->fromBundle($bundle, $path, $context);
         }
         $composer = $this->composerCommand($context);
-        $argv = [...$composer, 'create-project', '--no-interaction', '--no-progress', '--prefer-' . ($with['prefer'] ?? 'dist')];
-        if (!empty($with['no_dev'])) {
-            $argv[] = '--no-dev';
-        }
-        $argv[] = $with['package'];
-        $argv[] = $path;
-        if (!empty($with['version'])) {
-            $argv[] = $with['version'];
-        }
+        $prefer = '--prefer-' . ($with['prefer'] ?? 'dist');
+        $noDev = !empty($with['no_dev']);
         $env = ['COMPOSER_ALLOW_SUPERUSER' => '1', 'COMPOSER_NO_INTERACTION' => '1', 'COMPOSER_MEMORY_LIMIT' => '-1'];
-        if (is_dir("$path") && is_file("$path/composer.json")) {
-            $this->exec($context, [...$composer, 'install', '--no-interaction', '--no-progress'], ErrorClass::COMPOSER, $path, $env, 1800);
-        } else {
+        if (!is_file("$path/composer.json")) {
+            // in stages, so an older version's composer.json can be brought up to date before anything resolves:
+            // the code without dependencies first, then the fix-ups, then the resolution for the site's own PHP
+            $argv = [...$composer, 'create-project', '--no-interaction', '--no-progress', $prefer, '--no-install', '--no-scripts', $with['package'], $path];
+            if (!empty($with['version'])) {
+                $argv[] = $with['version'];
+            }
             $this->exec($context, $argv, ErrorClass::COMPOSER, null, $env, 1800);
+            foreach (self::fixComposerJson("$path/composer.json", $noDev) as $change) {
+                $context->line("composer.json: $change");
+                $context->journal->log('file', ['path' => "$path/composer.json", 'change' => $change]);
+            }
+        }
+        $verb = is_file("$path/composer.lock") ? 'install' : 'update';
+        $this->exec($context, [...$composer, $verb, '--no-interaction', '--no-progress', $prefer, ...($noDev ? ['--no-dev'] : [])], ErrorClass::COMPOSER, $path, $env, 1800);
+        $json = json_decode((string) file_get_contents("$path/composer.json"), true);
+        if (is_array($json) && !empty($json['scripts']['post-create-project-cmd'])) {
+            $this->exec($context, [...$composer, 'run-script', 'post-create-project-cmd', '--no-interaction', ...($noDev ? ['--no-dev'] : [])], ErrorClass::COMPOSER, $path, $env, 600);
         }
         if (!is_file("$path/composer.json") || !is_file("$path/vendor/autoload.php")) {
             throw new StepFailed("Composer ended without an installation in $path", ErrorClass::COMPOSER);
         }
         return new Outcome("{$with['package']} in $path", null, ['path' => realpath($path) ?: $path]);
+    }
+
+    /** Packages that older Exponential versions require under names Packagist no longer has: old => new. */
+    public const RENAMED = [
+        'se7enxweb/ezgmaplocation-ls-extension' => 'se7enxweb/ezgmaplocation',
+        'se7enxweb/ezmultiupload-ls' => 'se7enxweb/ezmultiupload',
+        'se7enxweb/ezprestapiprovider-ls' => 'se7enxweb/ezprestapiprovider',
+    ];
+
+    /** Composer plugins of the Exponential kernel that must be allowed to run (the legacy extension installers). */
+    public const ALLOWED_PLUGINS = ['se7enxweb/ezpublish-legacy-installer', 'se7enxweb/exponential-legacy-installer'];
+
+    /**
+     * Brings an older version's composer.json up to date before it resolves: retired package names to their current
+     * names (same constraint), and, for an install without development tools, no require-dev (its exact test-tool
+     * pins, such as phpunit 10.0.0, are blocked by Composer's security advisories even under --no-dev).
+     *
+     * @return list<string> what was changed
+     */
+    public static function fixComposerJson(string $file, bool $noDev): array
+    {
+        $json = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($json)) {
+            return [];
+        }
+        $changes = [];
+        foreach (self::RENAMED as $old => $new) {
+            if (isset($json['require'][$old])) {
+                $json['require'][$new] ??= $json['require'][$old];
+                unset($json['require'][$old]);
+                $changes[] = "$old is now $new";
+            }
+        }
+        // Composer 2.2+ runs no plugin that config.allow-plugins does not list; versions before 6.0.14 list none, and
+        // their legacy installer plugin is what puts the kernel's extensions in place
+        foreach (self::ALLOWED_PLUGINS as $plugin) {
+            if (!isset($json['config']['allow-plugins'][$plugin]) && ($json['config']['allow-plugins'] ?? null) !== true) {
+                $json['config']['allow-plugins'][$plugin] = true;
+                $changes[] = "allow the plugin $plugin";
+            }
+        }
+        if ($noDev && !empty($json['require-dev'])) {
+            $changes[] = 'no development requirements (' . implode(', ', array_keys($json['require-dev'])) . ')';
+            unset($json['require-dev']);
+        }
+        if ($changes !== []) {
+            file_put_contents($file, json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+        }
+        return $changes;
     }
 
     /** @param array{url:string,sha256:string} $bundle */

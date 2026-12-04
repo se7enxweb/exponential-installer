@@ -311,8 +311,9 @@ final class TuiUi implements Ui
 
     public function finish(): void
     {
-        if ($this->active && $this->state->screen === 'done') {
-            $this->pump(600, fn (string $k) => in_array($k, ['Enter', 'q', 'Esc'], true));
+        // the command prints the summary into the scrollback after this, so a short wait loses nothing
+        if ($this->active && $this->state->screen === 'done' && $this->state->doneWait > 0) {
+            $this->pump($this->state->doneWait, fn (string $k) => in_array($k, ['Enter', 'q', 'Esc'], true));
         }
         $this->leave();
     }

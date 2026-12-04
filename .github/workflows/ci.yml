@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:12', 'ubuntu:24.04', 'rockylinux:9', 'almalinux:9', 'alpine:3.20', 'php-system']
+        image: ['debian:12', 'ubuntu:24.04', 'rockylinux:9', 'almalinux:9', 'alpine:3.20', 'php-system', 'bundle-on-php-8.1']
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
@@ -114,7 +114,7 @@ jobs:
           EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1
       - name: Fresh container, one command, front page 200, admin login (no PHP in the image -> static PHP)
-        if: matrix.image != 'php-system'
+        if: matrix.image != 'php-system' && matrix.image != 'bundle-on-php-8.1'
         run: MAX_SECONDS=120 sh tests/e2e/container.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099
       - name: A host whose own PHP qualifies (Ubuntu with php8.3 packages)
         if: matrix.image == 'php-system'
@@ -123,6 +123,11 @@ jobs:
             apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates php8.3-cli php8.3-intl php8.3-xsl php8.3-mbstring php8.3-sqlite3 php8.3-gd php8.3-xml php8.3-curl php8.3-zip >/dev/null &&
             cd /root && curl -fsSL http://127.0.0.1:8099/installer.sh | sh -s -- --yes --quickstart --plain' 2>&1 | tee build/e2e.log
           grep -q 'using PHP 8.3' build/e2e.log
+      - name: The bundle runs on the lowest PHP (Ubuntu 22.04's own PHP 8.1, the fast path)
+        if: matrix.image == 'bundle-on-php-8.1'
+        run: |
+          EXP_E2E_SYSTEM_PHP=8.1 sh tests/e2e/container.sh docker.io/library/ubuntu:22.04 http://127.0.0.1:8099 | tee build/e2e81.log
+          grep -q 'Exponential bundle in' build/e2e81.log
       - if: always()
         run: tail -50 build/www/access.log || true
 
@@ -165,10 +170,15 @@ jobs:
           sleep 1
       - run: sh tests/e2e/server-in-container.sh docker.io/library/debian:12 http://127.0.0.1:8099
 
-  e2e-6014:
-    name: Quickstart of Exponential 6.0.14 (setup wizard with kickstart.ini) in debian:12
+  versions:
+    name: Exponential ${{ matrix.version }} on ${{ matrix.php }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['dev-main', '6.0.14', '6.0.13', '6.0.12', '6.0.11', '6.0.10', '6.0.9', '6.0.8', '6.0.7', '6.0.6', '6.0.5', '6.0.4', '6.0.3', '6.0.2', '6.0.1', '6.0.0']
+        php: ['static PHP 8.5', 'system PHP 8.1']
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
@@ -179,5 +189,9 @@ jobs:
           sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
           EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1
-      - name: One command with --version=6.0.14, front page 200, admin login
-        run: sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --version=6.0.14
+      - name: One command with --version, front page 200, admin login (static PHP 8.5 in debian:12)
+        if: matrix.php == 'static PHP 8.5'
+        run: sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --version=${{ matrix.version }}
+      - name: One command with --version, front page 200, admin login (Ubuntu 22.04's own PHP 8.1)
+        if: matrix.php == 'system PHP 8.1'
+        run: EXP_E2E_SYSTEM_PHP=8.1 sh tests/e2e/container.sh docker.io/library/ubuntu:22.04 http://127.0.0.1:8099 --version=${{ matrix.version }}

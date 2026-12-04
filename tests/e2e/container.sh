@@ -8,9 +8,18 @@ IMAGE=$1
 BASE=${2:-http://127.0.0.1:8099}
 shift 2 2>/dev/null || shift $#
 ENGINE=$(command -v podman || command -v docker)
+# EXP_E2E_SYSTEM_PHP=8.1 installs the distribution's own PHP of that version first (Ubuntu/Debian package names),
+# so the installer uses it instead of the static build: the low end of a version's PHP range
+SYSPHP=${EXP_E2E_SYSTEM_PHP:-}
 case "$IMAGE" in
+    *ubuntu*|*debian*) if [ -n "$SYSPHP" ]; then
+        PKGS=""
+        for e in cli intl xsl mbstring sqlite3 gd xml curl zip; do PKGS="$PKGS php$SYSPHP-$e"; done
+        PREP="apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates unzip $PKGS >/dev/null"
+    else
+        PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates >/dev/null'
+    fi ;;
     *alpine*) PREP='apk add --no-cache curl ca-certificates >/dev/null' ;;
-    *debian*|*ubuntu*) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates >/dev/null' ;;
     *rocky*|*alma*|*fedora*) PREP='(dnf install -y -q --allowerasing curl ca-certificates >/dev/null 2>&1 || true)' ;;
     *) PREP=true ;;
 esac
@@ -22,6 +31,10 @@ END=$(date +%s)
 grep -q '^PASS' "$LOG" || { echo "FAIL: $IMAGE: the installer did not end in PASS"; exit 1; }
 grep -q '^\[ok\] login' "$LOG" || { echo "FAIL: $IMAGE: no administrator login"; exit 1; }
 grep -q 'front page after exit: 200' "$LOG" || { echo "FAIL: $IMAGE: the site stopped with the installer"; exit 1; }
+if [ -n "$SYSPHP" ] && ! grep -q "PHP $SYSPHP" "$LOG"; then
+    echo "FAIL: $IMAGE: the install did not use the system PHP $SYSPHP"
+    exit 1
+fi
 SECONDS_INSTALL=$(sed -n 's/^  Time  *\([0-9]*\).*/\1/p' "$LOG" | tail -1)
 if [ -n "${MAX_SECONDS:-}" ] && [ "${SECONDS_INSTALL:-9999}" -gt "$MAX_SECONDS" ]; then
     echo "FAIL: $IMAGE: the install took ${SECONDS_INSTALL} s, over ${MAX_SECONDS} s"

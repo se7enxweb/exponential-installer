@@ -63,6 +63,7 @@ steps:
       package: "{{ manifest.exponential.package }}"
       version: "{{ version }}"
       path: "{{ path }}"
+      no_dev: true
   - id: install
     title: Install the site (exp:install)
     action: exponential.install

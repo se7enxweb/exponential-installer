@@ -27,8 +27,9 @@ final class VersionChoiceTest extends TestCase
         self::assertSame('dev-main', ExponentialVersions::build(['6.0.14', '6.0.13'])['default']);
         self::assertSame('6.0.15', ExponentialVersions::build(['6.0.14', '6.0.15'])['default']);
         self::assertSame('6.0.16', ExponentialVersions::build(['6.0.15', '6.0.16', '6.0.14'])['default']);
-        $list = ExponentialVersions::fromPackagist(['packages' => ['se7enxweb/exponential' => [['version' => 'v6.0.14'], ['version' => 'v6.0.13'], ['version' => 'dev-main']]]]);
-        self::assertSame(['dev-main', '6.0.14'], array_column($list['versions'], 'version'), 'older than 6.0.14 is not offered');
+        $list = ExponentialVersions::fromPackagist(['packages' => ['se7enxweb/exponential' => [['version' => 'v6.0.14'], ['version' => 'v6.0.0'], ['version' => 'v5.4.0'], ['version' => 'dev-main']]]]);
+        self::assertSame(['dev-main', '6.0.14', '6.0.0'], array_column($list['versions'], 'version'), 'every 6.0.x is offered, nothing older');
+        self::assertSame('setup wizard', $list['versions'][2]['install']);
         self::assertFalse($list['versions'][1]['unattended']);
         self::assertTrue(ExponentialVersions::hasUnattendedInstall('dev-main'));
         self::assertFalse(ExponentialVersions::hasUnattendedInstall('6.0.14'));
@@ -56,5 +57,15 @@ final class VersionChoiceTest extends TestCase
         self::assertSame(2, $code);
         [$code] = $this->plan(['plan', 'velocity', '--json', '--version=6.0.14']);
         self::assertSame(2, $code, 'a recipe that does not install Exponential refuses --version');
+    }
+
+    public function testSupportTableAndBundleFloor(): void
+    {
+        self::assertSame('exp:install', ExponentialVersions::support('dev-main')['install']);
+        self::assertSame('setup wizard', ExponentialVersions::support('6.0.14')['install']);
+        self::assertSame('setup wizard', ExponentialVersions::support('v6.0.0')['install']);
+        self::assertSame('8.1', ExponentialVersions::phpFloor('dev-main'), 'every bundle resolves for the launcher\'s own minimum');
+        self::assertTrue(ExponentialVersions::phpSupported('6.0.14', '8.3.37'));
+        self::assertFalse(ExponentialVersions::phpSupported('6.0.14', '7.4.33'));
     }
 }

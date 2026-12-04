@@ -88,6 +88,7 @@ final class ExponentialInstall extends BaseAction
     {
         $path = rtrim($with['path'], '/');
         $console = self::console($path);
+        $this->rootQuiet($path, $context);
         if (!is_file("$path/bin/php/install.php")) {
             // before 6.0.15: the setup wizard with a generated kickstart.ini
             return $this->wizardInstall($with, $path, $context);
@@ -171,6 +172,7 @@ final class ExponentialInstall extends BaseAction
         if (!empty($with['db_password'])) {
             $context->journal->secret((string) $with['db_password']);
         }
+        self::fixPackageIndex($path, $context);
         $kickstart = "$path/kickstart.ini";
         $old = umask(0077);
         file_put_contents($kickstart, \Exponential\Installer\Support\SetupWizard::kickstartIni(self::kickstartBlocks($with, $password, $url)));
@@ -210,6 +212,43 @@ final class ExponentialInstall extends BaseAction
         chmod($pwFile, 0600);
         @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
         return new Outcome('installed at ' . $url . ' (setup wizard, kickstart.ini)', null, self::exports($url, $pwFile) + ['engine' => 'php'], ['admin_password' => $password]);
+    }
+
+    /** The package server of Exponential 6.0 today; it carries the site package index of every 6.0.x version. */
+    public const PACKAGE_SERVER = 'https://exponential.packages.exponential.earth/exponential/6.0/';
+
+    /** Package servers that 6.0.0 ... 6.0.9 name in settings/package.ini and that no longer answer. */
+    public const RETIRED_PACKAGE_HOSTS = ['packages.ezpublishlegacy.se7enx.com', 'ezpublish.packages.ezpublish.one'];
+
+    /**
+     * The URL of the site package index to use instead of the version's own, or null when its own still serves.
+     * The version folder is kept (.../6.0/6.0.7 stays 6.0.7): only the retired host is replaced.
+     */
+    public static function packageIndexOverride(string $packageIni): ?string
+    {
+        if (!preg_match('/^\s*RemotePackagesIndexURL\s*=\s*(\S+)/m', $packageIni, $m)) {
+            return null;
+        }
+        if (!in_array((string) parse_url($m[1], PHP_URL_HOST), self::RETIRED_PACKAGE_HOSTS, true)) {
+            return null;
+        }
+        return preg_match('#/6\.0/(6\.0\.\d+)/?$#', $m[1], $v) ? self::PACKAGE_SERVER . $v[1] : null;
+    }
+
+    private static function fixPackageIndex(string $path, Context $context): void
+    {
+        $url = self::packageIndexOverride((string) @file_get_contents("$path/settings/package.ini"));
+        if ($url === null) {
+            return;
+        }
+        @mkdir("$path/settings/override", 0775, true);
+        $file = "$path/settings/override/package.ini.append.php";
+        if (is_file($file) && str_contains((string) file_get_contents($file), $url)) {
+            return;
+        }
+        file_put_contents($file, "<?php /* #?ini charset=\"utf-8\"?\n# written by exp-install: the package server this version names has retired\n\n[RepositorySettings]\nRemotePackagesIndexURL=$url\nRemotePackagesIndexURLBase=" . rtrim(dirname(self::PACKAGE_SERVER), '/') . "\n*/ ?>\n");
+        $context->journal->log('file', ['path' => $file, 'why' => 'package index ' . $url]);
+        $context->line("site packages from $url");
     }
 
     /** @return array<string,string> */

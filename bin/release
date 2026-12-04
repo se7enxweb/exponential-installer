@@ -191,13 +191,51 @@ switch ($cmd) {
         $out = opt($opts, 'out');
         $channel = opt($opts, 'channel', 'stable');
         $channels = json_decode((string) file_get_contents("$root/config/channels.json"), true);
-        $work = sys_get_temp_dir() . '/exp-bundle-' . bin2hex(random_bytes(4));
+        $work = (string) ($opts['work'] ?? sys_get_temp_dir()) . '/exp-bundle-' . bin2hex(random_bytes(4));
         mkdir($work, 0755, true);
-        $cmd = sprintf('composer create-project --no-interaction --no-progress --prefer-dist %s %s %s', escapeshellarg($channels[$channel]['package']), escapeshellarg("$work/exponential"), escapeshellarg($channels[$channel]['version']));
-        passthru($cmd, $rc);
-        if ($rc !== 0) {
-            fwrite(STDERR, "FAIL: composer create-project\n");
-            exit(1);
+        // --exponential=<v> builds the bundle of one Exponential version (6.0.0 ... 6.0.14, dev-main)
+        $version = (string) ($opts['exponential'] ?? $channels[$channel]['version']);
+        // The bundle must run on the lowest PHP the version supports, whatever PHP builds it: resolve for that PHP
+        // (config.platform), then drop the pin and refresh only the lock's hash, so the site's composer.json stays as
+        // shipped and a later composer update of the site resolves for the site's own PHP.
+        $floor = (string) ($opts['php-floor'] ?? \Exponential\Installer\Manifest\ExponentialVersions::phpFloor($version));
+        $dir = escapeshellarg("$work/exponential");
+        $composer = (string) ($opts['composer'] ?? 'composer');
+        $steps = [
+            sprintf('%s create-project --no-interaction --no-progress --prefer-dist --no-install --no-scripts %s %s %s', $composer, escapeshellarg($channels[$channel]['package']), $dir, escapeshellarg($version)),
+            'fixups',
+            "$composer --working-dir=$dir config platform.php " . escapeshellarg($floor),
+            "$composer --working-dir=$dir update --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-install",
+            "$composer --working-dir=$dir config --unset platform.php",
+            "$composer --working-dir=$dir update --lock --no-dev --no-interaction --no-progress --no-scripts --no-install",
+            "$composer --working-dir=$dir install --no-dev --no-interaction --no-progress --prefer-dist",
+        ];
+        foreach ($steps as $cmd) {
+            if ($cmd === 'fixups') {
+                // the same fix-ups as the installer's own create-project (retired names, no require-dev)
+                foreach (\Exponential\Installer\Step\Action\ComposerCreateProject::fixComposerJson("$work/exponential/composer.json", true) as $change) {
+                    echo "composer.json: $change\n";
+                }
+                continue;
+            }
+            echo "> $cmd\n";
+            passthru($cmd, $rc);
+            if ($rc !== 0) {
+                fwrite(STDERR, "FAIL: $cmd\n");
+                exit(1);
+            }
+        }
+        // the proof: Composer's own platform check of the bundle accepts the floor PHP
+        $check = (string) @file_get_contents("$work/exponential/vendor/composer/platform_check.php");
+        if (preg_match('/PHP_VERSION_ID >= (\d+)/', $check, $m)) {
+            [$maj, $min] = array_map('intval', explode('.', $floor));
+            if ((int) $m[1] > $maj * 10000 + $min * 100 + 99) {
+                fwrite(STDERR, "FAIL: the bundle's platform check needs PHP_VERSION_ID >= {$m[1]}, above PHP $floor\n");
+                exit(1);
+            }
+            echo "PASS: platform check PHP_VERSION_ID >= {$m[1]} accepts PHP $floor\n";
+        } else {
+            echo "PASS: no platform check in the bundle (PHP $floor)\n";
         }
         @mkdir(dirname($out), 0755, true);
         passthru(sprintf('tar -czf %s -C %s --sort=name --owner=0 --group=0 --numeric-owner exponential', escapeshellarg($out), escapeshellarg($work)), $rc);

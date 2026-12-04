@@ -32,6 +32,26 @@ final class UiFactory
         return 'tui';
     }
 
+    /**
+     * How long the done screen waits for Enter: not at all when nobody answers (--yes, --no-interaction, CI, no
+     * terminal on stdin), else EXP_INSTALL_DONE_WAIT seconds (default 20, at most 120).
+     *
+     * @param array<string,string> $env
+     */
+    public static function doneWait(array $env, bool $unattended, bool $tty): float
+    {
+        if ($unattended || !$tty || ($env['CI'] ?? '') !== '') {
+            return 0.0;
+        }
+        $s = $env['EXP_INSTALL_DONE_WAIT'] ?? '';
+        return is_numeric($s) ? max(0.0, min(120.0, (float) $s)) : 20.0;
+    }
+
+    private static function stdinIsTty(): bool
+    {
+        return defined('STDIN') && function_exists('stream_isatty') && @stream_isatty(STDIN);
+    }
+
     /** @param array<string,string> $env */
     public static function make(string $kind, InputInterface $in, OutputInterface $out, Facts $facts, array $env): Ui
     {
@@ -47,6 +67,7 @@ final class UiFactory
                 $state->colors = (int) $facts->get('colors');
                 $state->light = Theme::isLight($env, $in->hasOption('theme') ? $in->getOption('theme') : null);
                 $state->reducedMotion = ($in->hasOption('reduced-motion') && $in->getOption('reduced-motion')) || ($env['EXP_INSTALL_REDUCED_MOTION'] ?? '') === '1';
+                $state->doneWait = self::doneWait($env, ($in->hasOption('yes') && $in->getOption('yes')) || !$in->isInteractive(), self::stdinIsTty());
                 return new TuiUi($state, new PromptsUi($out, $color));
             })(),
         };

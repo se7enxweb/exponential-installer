@@ -107,6 +107,7 @@ final class ExponentialServe extends BaseAction
         if ($context->facts->get('root')) {
             $args[] = '--allow-root-user';
         }
+        $this->rootQuiet($path, $context);
         $result = $context->runner->run([$context->php(), self::console($path), ...$args], $path, [], fn (string $l) => $context->line($l), 120);
         $context->journal->log('exec.done', ['argv' => $args, 'exit' => $result->exit, 'tail' => $result->tail(4)]);
         $deadline = microtime(true) + (int) ($with['wait'] ?? 30);

@@ -15,6 +15,8 @@ final class TuiState
     public bool $light = false;
     public bool $reducedMotion = false;
     public int $colors = 16777216;
+    /** Seconds the done screen stays up for Enter (0 when nobody is at the keyboard); the summary is then printed. */
+    public float $doneWait = 20.0;
 
     /** @var list<array{0:string,1:string,2:string}> label, value, state */
     public array $facts = [];

@@ -25,6 +25,24 @@ final class Executor
 
     public function run(Plan $plan, Context $context, Ui $ui): RunResult
     {
+        try {
+            return $this->runSteps($plan, $context, $ui);
+        } finally {
+            // what steps set up only for the run itself (such as RootDelay=0 for the kernel's console as root)
+            foreach (array_reverse($context->cleanups) as $label => $cleanup) {
+                try {
+                    $cleanup();
+                    $context->journal->log('cleanup', ['what' => (string) $label]);
+                } catch (\Throwable $e) {
+                    $context->journal->log('cleanup.fail', ['what' => (string) $label, 'error' => $e->getMessage()]);
+                }
+            }
+            $context->cleanups = [];
+        }
+    }
+
+    private function runSteps(Plan $plan, Context $context, Ui $ui): RunResult
+    {
         $journal = $context->journal;
         foreach ($plan->secretNames as $n) {
             if (is_string($plan->parameters[$n] ?? null)) {

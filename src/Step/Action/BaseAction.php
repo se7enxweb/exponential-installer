@@ -35,20 +35,26 @@ abstract class BaseAction implements Action
     }
 
     /**
-     * The command line that runs Composer: a PHP file (phar or script) through the chosen PHP, anything else
-     * (a distribution's shell wrapper) directly; the manifest's composer.phar when none is installed.
+     * The command line that runs Composer, always under the site's PHP, because Composer resolves the dependencies
+     * for the PHP it runs on: an installed PHP file (phar or script) through the chosen PHP; a distribution's shell
+     * wrapper (which brings its own PHP, such as Plesk's) only when the manifest names no composer.phar.
      *
      * @return list<string>
      */
     protected function composerCommand(Context $context): array
     {
         $found = (string) $context->facts->get('composer');
+        $artifact = $context->vars['manifest']['artifacts']['composer'] ?? null;
         if ($found !== '') {
             $head = (string) @file_get_contents($found, false, null, 0, 64);
             $isPhp = str_starts_with($head, '<?php') || (bool) preg_match('/^#!.*\bphp\b/', $head) || str_ends_with($found, '.phar');
-            return $isPhp ? [$context->php(), $found] : [$found];
+            if ($isPhp) {
+                return [$context->php(), $found];
+            }
+            if (!is_array($artifact)) {
+                return [$found];
+            }
         }
-        $artifact = $context->vars['manifest']['artifacts']['composer'] ?? null;
         if (!is_array($artifact)) {
             throw new StepFailed('Composer is not installed and the manifest names no composer.phar', ErrorClass::COMPOSER, 'Install Composer (https://getcomposer.org) or run through installer.sh, which brings it.');
         }
@@ -62,6 +68,29 @@ abstract class BaseAction implements Action
             }
         }
         return [$context->php(), $cache];
+    }
+
+    /**
+     * As root, the kernel's console sleeps [eZScriptSettings] RootDelay seconds (default 10) before every command.
+     * For the installer's own run that is pure waiting: an override with RootDelay=0 is written when the site has
+     * none, and removed again when the run ends, so the site keeps the kernel's safety delay for people.
+     */
+    protected function rootQuiet(string $path, Context $context): void
+    {
+        $file = rtrim($path, '/') . '/settings/override/ezscript.ini.append.php';
+        if (!$context->facts->get('root') || isset($context->cleanups[$file]) || is_file($file) || !is_dir(rtrim($path, '/') . '/settings')) {
+            return;
+        }
+        @mkdir(dirname($file), 0775, true);
+        if (@file_put_contents($file, "<?php /* #?ini charset=\"utf-8\"?\n# exp-install: no root delay during the install run; removed when the run ends\n\n[eZScriptSettings]\nRootDelay=0\n*/ ?>\n") === false) {
+            return;
+        }
+        $context->journal->log('file', ['path' => $file, 'why' => 'RootDelay=0 for the run']);
+        $context->cleanups[$file] = static function () use ($file): void {
+            if (is_file($file) && str_contains((string) file_get_contents($file), 'exp-install: no root delay')) {
+                unlink($file);
+            }
+        };
     }
 
     protected static function console(string $path): string

@@ -46,6 +46,9 @@ final class Context
         };
     }
 
+    /** @var array<string,\Closure():void> run-scoped undo, keyed by what it undoes; the executor runs them when the run ends */
+    public array $cleanups = [];
+
     public function php(): string
     {
         return (string) ($this->facts->get('php_binary') ?: PHP_BINARY);
