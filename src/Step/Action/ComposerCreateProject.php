@@ -105,7 +105,7 @@ final class ComposerCreateProject extends BaseAction
     ];
 
     /** Composer plugins of the Exponential kernel that must be allowed to run (the legacy extension installers). */
-    public const ALLOWED_PLUGINS = ['se7enxweb/ezpublish-legacy-installer', 'se7enxweb/exponential-legacy-installer'];
+    public const ALLOWED_PLUGINS = ['se7enxweb/ezpublish-legacy-installer', 'se7enxweb/exponential-legacy-installer', 'ezsystems/ezpublish-legacy-installer', 'composer/installers'];
 
     /**
      * Brings an older version's composer.json up to date before it resolves: retired package names to their current

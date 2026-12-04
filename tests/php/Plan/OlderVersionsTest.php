@@ -32,12 +32,12 @@ final class OlderVersionsTest extends TestCase
         self::assertArrayNotHasKey('se7enxweb/ezmultiupload-ls', $json['require']);
         self::assertArrayNotHasKey('require-dev', $json);
         self::assertTrue($json['config']['allow-plugins']['se7enxweb/ezpublish-legacy-installer']);
-        self::assertCount(5, $changes);
+        self::assertCount(7, $changes);
         // development tools stay when asked for
         [, $json] = $this->fix(['require' => [], 'require-dev' => ['phpunit/phpunit' => '^10']], false);
         self::assertArrayHasKey('require-dev', $json);
         // an up to date composer.json is left alone
-        [$changes] = $this->fix(['require' => ['php' => '^8.1'], 'config' => ['allow-plugins' => ['se7enxweb/ezpublish-legacy-installer' => true, 'se7enxweb/exponential-legacy-installer' => true]]], true);
+        [$changes] = $this->fix(['require' => ['php' => '^8.1'], 'config' => ['allow-plugins' => array_fill_keys(ComposerCreateProject::ALLOWED_PLUGINS, true)]], true);
         self::assertSame([], $changes);
     }
 

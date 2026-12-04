@@ -45,5 +45,21 @@ if [ "$rc" = 3 ]; then pass "$SH: signature of another channel refused"; else fa
 # 4. reports carry nothing personal
 if grep -qiE 'home|/root|user|"ip"' "$WWW/reports.log"; then fail "$SH: report holds personal data"; else pass "$SH: reports hold no personal data"; fi
 
+# 5. temp cleanup on a host that refuses rm (a guard wrapper), and one that refuses rm and find
+mkdir -p "$WORK/guard-rm" "$WORK/guard-all" "$WORK/tmp-rm" "$WORK/tmp-all"
+for g in "$WORK/guard-rm/rm" "$WORK/guard-all/rm" "$WORK/guard-all/find"; do
+    printf '#!/bin/sh\necho "guardrails: \\"$(basename "$0")\\" is refused for an interactive shell" >&2\nexit 1\n' >"$g"
+    chmod 755 "$g"
+done
+TMPDIR="$WORK/tmp-rm" PATH="$WORK/guard-rm:$PATH" run_installer guardrm; rc=$?
+if [ "$rc" = 0 ] && [ -z "$(ls -A "$WORK/tmp-rm")" ] && ! grep -q 'refused' "$WORK/guardrm.log"; then pass "$SH: temp folder removed although rm is refused"; else fail "$SH: cleanup with rm refused (exit $rc)"; ls -la "$WORK/tmp-rm"; tail -3 "$WORK/guardrm.log"; fi
+TMPDIR="$WORK/tmp-all" PATH="$WORK/guard-all:$PATH" run_installer guardall; rc=$?
+left=$(ls -A "$WORK/tmp-all")
+if [ "$rc" = 0 ] && ! grep -q 'refused' "$WORK/guardall.log" && { [ -z "$left" ] || grep -q "temporary files are left in $WORK/tmp-all/$left (safe to remove)" "$WORK/guardall.log"; }; then
+    pass "$SH: rm and find refused: one calm line names the temp folder"
+else
+    fail "$SH: cleanup with rm and find refused (exit $rc)"; tail -3 "$WORK/guardall.log"
+fi
+
 echo "$fails failure(s)"
 [ "$fails" = 0 ]
