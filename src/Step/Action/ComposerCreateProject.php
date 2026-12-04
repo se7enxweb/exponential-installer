@@ -62,8 +62,10 @@ final class ComposerCreateProject extends BaseAction
             throw new StepFailed("$path exists and is not empty; choose another --path", ErrorClass::PERMISSION);
         }
         // the fast path: a prebuilt bundle of the same create-project (vendor included) from the signed manifest
-        $bundle = $context->vars['manifest']['artifacts']['exponential-' . ($context->vars['channel'] ?? 'stable')] ?? null;
-        if (is_array($bundle) && ($with['bundle'] ?? true) && $with['package'] === 'se7enxweb/exponential' && !is_file("$path/composer.json")) {
+        $artifacts = $context->vars['manifest']['artifacts'] ?? [];
+        $bundle = $artifacts['exponential-' . (string) ($with['version'] ?? '')] ?? $artifacts['exponential-' . ($context->vars['channel'] ?? 'stable')] ?? null;
+        if (is_array($bundle) && ($with['bundle'] ?? true) && $with['package'] === 'se7enxweb/exponential' && !is_file("$path/composer.json")
+            && ($bundle['version'] ?? '') === (string) ($with['version'] ?? '')) {
             return $this->fromBundle($bundle, $path, $context);
         }
         $composer = $this->composerCommand($context);

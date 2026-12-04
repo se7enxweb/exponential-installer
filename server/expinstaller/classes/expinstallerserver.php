@@ -137,11 +137,74 @@ class expInstallerServer
         $file = self::filesDir() . '/' . $relative;
         if ( !is_file( $file ) )
             self::finish( 404, 'text/plain', "Not found\n" );
-        $body = (string)file_get_contents( $file );
-        $sha = hash( 'sha256', $body );
+        // the sha256 of a large file comes from its sidecar <file>.sha256 (written when it is published)
+        $size = filesize( $file );
+        $sidecar = $file . '.sha256';
+        $sha = is_file( $sidecar ) ? substr( trim( (string)file_get_contents( $sidecar ) ), 0, 64 ) : hash_file( 'sha256', $file );
+        $headers = array( 'ETag' => '"' . $sha . '"', 'X-Content-Sha256' => $sha, 'Cache-Control' => 'public, max-age=' . (int)$maxAge );
         if ( isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) && trim( $_SERVER['HTTP_IF_NONE_MATCH'], '"' ) === $sha )
             self::finish( 304, $type, '', array( 'ETag' => '"' . $sha . '"' ) );
-        self::finish( 200, $type, $body, array( 'ETag' => '"' . $sha . '"', 'X-Content-Sha256' => $sha, 'Cache-Control' => 'public, max-age=' . (int)$maxAge ) );
+        if ( $size <= 8 * 1048576 )
+            self::finish( 200, $type, (string)file_get_contents( $file ), $headers );
+        // streamed in chunks: bundles are hundreds of MB
+        header( 'HTTP/1.1 200 OK' );
+        header( 'Content-Type: ' . $type );
+        header( 'Content-Length: ' . $size );
+        header( 'X-Content-Type-Options: nosniff' );
+        foreach ( $headers as $k => $v )
+            header( "$k: $v" );
+        while ( ob_get_level() > 0 )
+            ob_end_flush();
+        $fh = fopen( $file, 'rb' );
+        while ( !feof( $fh ) )
+        {
+            echo fread( $fh, 1048576 );
+            flush();
+        }
+        fclose( $fh );
+        eZExecution::cleanExit();
+    }
+
+    /**
+     * The Exponential versions the installer offers: dev-main and the stable tags from 6.0.14 on, live from Packagist
+     * (cached one hour in var/expinstaller/versions.json). The default is the newest tag with exp:install (6.0.15
+     * and later), else dev-main. A new kernel tag shows up here without a new installer release.
+     */
+    public static function exponentialVersions( $now = null )
+    {
+        $now = $now === null ? time() : (int)$now;
+        $cache = self::filesDir() . '/versions.json';
+        $tags = null;
+        if ( is_file( $cache ) && filemtime( $cache ) > $now - 3600 )
+            $tags = json_decode( (string)file_get_contents( $cache ), true );
+        if ( !is_array( $tags ) )
+        {
+            $ctx = stream_context_create( array( 'http' => array( 'timeout' => 5, 'header' => "User-Agent: expinstaller\r\n" ) ) );
+            $p2 = json_decode( (string)@file_get_contents( 'https://repo.packagist.org/p2/se7enxweb/exponential.json', false, $ctx ), true );
+            $tags = array();
+            foreach ( isset( $p2['packages']['se7enxweb/exponential'] ) ? $p2['packages']['se7enxweb/exponential'] : array() as $p )
+            {
+                $v = ltrim( isset( $p['version'] ) ? (string)$p['version'] : '', 'v' );
+                if ( preg_match( '/^\d+\.\d+\.\d+(\.\d+)?$/', $v ) && version_compare( $v, '6.0.14', '>=' ) )
+                    $tags[] = $v;
+            }
+            if ( $tags )
+                @file_put_contents( $cache, json_encode( $tags ) );
+            elseif ( is_file( $cache ) )
+                $tags = (array)json_decode( (string)file_get_contents( $cache ), true );
+        }
+        $tags = array_values( array_unique( $tags ) );
+        usort( $tags, function ( $a, $b ) { return version_compare( $b, $a ); } );
+        $versions = array( array( 'version' => 'dev-main', 'kind' => 'branch', 'unattended' => true ) );
+        $default = 'dev-main';
+        foreach ( $tags as $t )
+        {
+            $unattended = version_compare( $t, '6.0.15', '>=' );
+            $versions[] = array( 'version' => $t, 'kind' => 'tag', 'unattended' => $unattended );
+            if ( $unattended && $default === 'dev-main' )
+                $default = $t;
+        }
+        return array( 'default' => $default, 'versions' => $versions );
     }
 
     public static function channel()

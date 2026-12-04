@@ -10,8 +10,8 @@
 $Module = array( 'name' => 'Exponential Installer', 'variable_params' => true );
 
 $ViewList = array();
-foreach ( array( 'script', 'key', 'manifest', 'channels', 'recipe', 'checksums', 'download' ) as $view )
-    $ViewList[$view] = array( 'script' => 'api.php', 'params' => array( 'Name' ), 'default_navigation_part' => 'ezsetupnavigationpart' );
+foreach ( array( 'script', 'key', 'manifest', 'channels', 'versions', 'recipe', 'checksums', 'download' ) as $view )
+    $ViewList[$view] = array( 'script' => 'api.php', 'params' => array( 'Name', 'Sub' ), 'default_navigation_part' => 'ezsetupnavigationpart' );
 $ViewList['report'] = array( 'script' => 'report.php', 'params' => array() );
 $ViewList['stats'] = array( 'script' => 'stats.php', 'params' => array( 'Metric' ), 'functions' => array( 'stats' ) );
 $ViewList['admin'] = array( 'script' => 'admin.php', 'params' => array( 'Tab' ), 'functions' => array( 'admin' ),

@@ -36,7 +36,7 @@ class ApplyCommand extends BaseCommand
         $runner = new RecipeRunner($this->kernel, $ui);
         $recipe = (string) $in->getArgument('recipe');
         try {
-            $plan = $runner->plan($recipe, $this->given($in), $channel);
+            $plan = $runner->plan($recipe, $this->withVersion($in, $recipe, $this->given($in)), $channel);
         } catch (\Throwable $e) {
             if ($in->getOption('json')) {
                 return $this->json($out, $this->getName() ?? 'apply', false, self::USAGE, ['error' => $e->getMessage()]);

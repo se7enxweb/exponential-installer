@@ -33,6 +33,9 @@ final class ExponentialSmarty extends BaseAction
     public function check(array $with, Context $context): Check
     {
         $path = rtrim($with['path'], '/');
+        if (is_dir("$path/kernel") && !is_file("$path/bin/php/install.php")) {
+            return Check::done('skipped: Smarty templates come with Exponential 6.0.15 and later');
+        }
         if (is_dir("$path/lib/smarty")) {
             return Check::done('Smarty is built into this kernel');
         }

@@ -8,6 +8,9 @@ use Exponential\Installer\Console\Command;
 use Exponential\Installer\Kernel;
 use Exponential\Installer\Version;
 use Symfony\Component\Console\Application as SymfonyApplication;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 
 final class Application extends SymfonyApplication
 {
@@ -30,6 +33,8 @@ final class Application extends SymfonyApplication
             new Command\SelfUpdateCommand($kernel),
             new Command\TelemetryCommand($kernel),
             new Command\DemoCommand($kernel),
+            new Command\SelfVersionCommand(),
+            new Command\VersionsCommand($kernel),
         ];
         foreach ($commands as $c) {
             if (method_exists($this, 'addCommand')) {
@@ -39,5 +44,39 @@ final class Application extends SymfonyApplication
             }
         }
         $this->setDefaultCommand('install');
+    }
+
+    /**
+     * --version=<v> chooses the Exponential version (dev-main, 6.0.14, 6.0.15 ...); the installer's own version is
+     * -V, --self-version or the command self-version. Symfony reads --version itself, so the command line is
+     * rewritten before it is parsed: --version=X and --version X become --exponential-version=X.
+     *
+     * @param list<string> $argv
+     * @return list<string>
+     */
+    public static function rewriteArgv(array $argv): array
+    {
+        $out = [];
+        $n = count($argv);
+        for ($i = 0; $i < $n; $i++) {
+            $a = $argv[$i];
+            if (str_starts_with($a, '--version=')) {
+                $out[] = '--exponential-version=' . substr($a, 10);
+            } elseif ($a === '--version') {
+                $next = $argv[$i + 1] ?? '';
+                $out[] = '--exponential-version=' . ($next !== '' && !str_starts_with($next, '-') ? $argv[++$i] : '');
+            } elseif ($a === '--self-version') {
+                $out[] = '-V';
+            } else {
+                $out[] = $a;
+            }
+        }
+        return $out;
+    }
+
+    public function run(?InputInterface $input = null, ?OutputInterface $output = null): int
+    {
+        $input ??= new ArgvInput(self::rewriteArgv($_SERVER['argv'] ?? []));
+        return parent::run($input, $output);
     }
 }

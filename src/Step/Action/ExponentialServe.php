@@ -90,6 +90,18 @@ final class ExponentialServe extends BaseAction
     {
         $path = rtrim($with['path'], '/');
         $engine = self::engine($with, $context->facts, $path);
+        if (!is_file("$path/bin/php/velocity.php")) {
+            // before 6.0.15 there is no exp:velocity: PHP's own server, detached, on the site's port
+            $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
+            $pid = $context->runner->spawn([$context->php(), '-d', 'memory_limit=512M', '-d', 'date.timezone=' . (ini_get('date.timezone') ?: 'UTC'), '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
+            for ($i = 0; $i < 40; $i++) {
+                if ($this->answers($context, rtrim($with['url'], '/') . '/')) {
+                    return new Outcome("serving with PHP's own server (pid $pid)", null, ['engine' => 'php']);
+                }
+                usleep(250000);
+            }
+            throw new StepFailed("PHP's server does not answer at {$with['url']}", ErrorClass::SERVE);
+        }
         self::portSetting($path, $engine, (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80));
         $args = ['exp:velocity', 'start', '--engine=' . $engine];
         if ($context->facts->get('root')) {

@@ -89,7 +89,8 @@ final class ExponentialInstall extends BaseAction
         $path = rtrim($with['path'], '/');
         $console = self::console($path);
         if (!is_file("$path/bin/php/install.php")) {
-            throw new StepFailed('This Exponential version has no unattended install (exp:install arrived in 6.0.15)', ErrorClass::KERNEL_TOO_OLD, 'Use the channel "main" (or 6.0.15 and later): exp-install --channel=main');
+            // before 6.0.15: the setup wizard with a generated kickstart.ini
+            return $this->wizardInstall($with, $path, $context);
         }
         $env = [];
         if (!empty($with['db_password'])) {
@@ -128,6 +129,87 @@ final class ExponentialInstall extends BaseAction
         @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
         $url = rtrim($with['url'], '/');
         return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), null, self::exports($url, $pwFile), ['admin_password' => $password]);
+    }
+
+    /** Site packages of the 6.0 package server before 6.0.15 (sevenx_multisite arrived with 6.0.15). */
+    public const WIZARD_PACKAGES = ['sevenx_multisite' => 'sevenx_site'];
+
+    /** @return array<string,array<string,string|array<string,string>>> the kickstart.ini blocks */
+    public static function kickstartBlocks(array $with, string $password, string $url): array
+    {
+        $db = $with['db'] ?? 'sqlite';
+        $type = ['sqlite' => 'sqlite3', 'mysql' => 'mysqli', 'pgsql' => 'postgresql'][$db] ?? 'sqlite3';
+        $dbName = $db === 'sqlite' ? 'exponential.db' : (string) (($with['db_name'] ?? '') ?: 'exponential');
+        $package = (string) (($with['package'] ?? '') ?: 'sevenx_site');
+        return [
+            'email_settings' => ['Type' => 'mta'],
+            'database_choice' => ['Type' => $type],
+            'database_init' => ['Server' => (string) ($with['db_host'] ?? 'localhost'), 'Port' => '', 'Database' => $dbName,
+                                'User' => (string) ($with['db_user'] ?? ''), 'Password' => (string) ($with['db_password'] ?? ''), 'Socket' => ''],
+            'language_options' => ['Primary' => (string) (($with['language'] ?? '') ?: 'eng-US'), 'Languages' => []],
+            'site_types' => ['Site_package' => self::WIZARD_PACKAGES[$package] ?? $package],
+            'site_access' => ['Access' => 'url'],
+            'site_details' => ['Title' => (string) (($with['title'] ?? '') ?: 'Exponential'), 'URL' => $url, 'Access' => 'site', 'AdminAccess' => 'admin',
+                               'Database' => $dbName, 'DatabaseAction' => 'remove'],
+            'site_admin' => ['FirstName' => 'Administrator', 'LastName' => 'User', 'Email' => (string) (($with['email'] ?? '') ?: 'nospam@exponential.earth'), 'Password' => $password],
+            'security' => [],
+            'registration' => ['Comments' => '', 'Send' => 'false'],
+        ];
+    }
+
+    /**
+     * Exponential before 6.0.15: kickstart.ini (0600, removed afterwards: it holds the password), PHP's own server on
+     * the site's port (it stays as the site's server; exp:velocity arrived with 6.0.15), then the setup wizard walked
+     * over HTTP. The password is saved like exp:install does, in var/log/initial-admin-password (0600).
+     */
+    private function wizardInstall(array $with, string $path, Context $context): Outcome
+    {
+        $url = rtrim($with['url'], '/');
+        $port = (int) (parse_url($url, PHP_URL_PORT) ?: 80);
+        $password = (string) (($with['password'] ?? '') ?: \Exponential\Installer\Plan\Planner::password());
+        $context->journal->secret($password);
+        if (!empty($with['db_password'])) {
+            $context->journal->secret((string) $with['db_password']);
+        }
+        $kickstart = "$path/kickstart.ini";
+        $old = umask(0077);
+        file_put_contents($kickstart, \Exponential\Installer\Support\SetupWizard::kickstartIni(self::kickstartBlocks($with, $password, $url)));
+        umask($old);
+        chmod($kickstart, 0600);
+        try {
+            @mkdir("$path/var/log", 0775, true);
+            $tz = (string) (ini_get('date.timezone') ?: 'UTC');
+            $local = "http://127.0.0.1:$port";
+            $up = function () use ($local): bool {
+                $fp = @fsockopen('127.0.0.1', (int) parse_url($local, PHP_URL_PORT), $errno, $errstr, 0.5);
+                if ($fp) {
+                    fclose($fp);
+                    return true;
+                }
+                return false;
+            };
+            if (!$up()) {
+                $pid = $context->runner->spawn([$context->php(), '-d', 'memory_limit=512M', '-d', 'max_execution_time=900', '-d', 'date.timezone=' . $tz,
+                    '-S', '127.0.0.1:' . $port, 'index.php'], $path, [], "$path/var/log/php-server.log");
+                $context->journal->log('spawn', ['what' => 'php -S', 'port' => $port, 'pid' => $pid]);
+                for ($i = 0; $i < 40 && !$up(); $i++) {
+                    usleep(250000);
+                }
+            }
+            $wizard = new \Exponential\Installer\Support\SetupWizard($local);
+            $wizard->run(fn (string $step) => $context->line("setup wizard: $step"));
+        } catch (\RuntimeException $e) {
+            throw new StepFailed($e->getMessage(), ErrorClass::INSTALL);
+        } finally {
+            @unlink($kickstart);
+        }
+        $pwFile = "$path/var/log/initial-admin-password";
+        $old = umask(0077);
+        file_put_contents($pwFile, "Exponential administrator login: admin\nPassword: $password\nGenerated " . gmdate('c') . " by exp-install (setup wizard).\nLog in, change it, then delete this file.\n");
+        umask($old);
+        chmod($pwFile, 0600);
+        @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
+        return new Outcome('installed at ' . $url . ' (setup wizard, kickstart.ini)', null, self::exports($url, $pwFile) + ['engine' => 'php'], ['admin_password' => $password]);
     }
 
     /** @return array<string,string> */

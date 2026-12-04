@@ -12,6 +12,7 @@
 # Options are passed to exp-install (exp-install --help). Environment:
 #   EXP_INSTALL_CHANNEL=stable|beta|main   EXP_INSTALL_PHP=auto|system|static   EXP_INSTALL_HOME=~/.exp-install
 #   EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan   NO_COLOR=1   EXP_INSTALL_TELEMETRY=0|1
+#   --version=<v> chooses the Exponential version (dev-main, 6.0.14, 6.0.15 ...); -V shows this script's own.
 #
 # Privacy: downloads are counted without storing your IP (a daily-salted hash, deleted after 30 days). A failed
 # signature or checksum check is reported (installer version, mirror, the hashes). Nothing else unless you opt in.
@@ -275,7 +276,7 @@ main() {
             sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
             printf 'Without a file (curl | sh) see https://install.exponential.earth/\n'
             exit 0 ;;
-        --version) printf 'installer.sh %s\n' "$EXP_SH_VERSION"; exit 0 ;;
+        -V|--self-version) printf 'installer.sh %s\n' "$EXP_SH_VERSION"; exit 0 ;;
     esac
     detect_platform
     detect_tty

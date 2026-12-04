@@ -7,6 +7,7 @@ namespace Exponential\Installer;
 use Exponential\Installer\Host\Detector;
 use Exponential\Installer\Host\Facts;
 use Exponential\Installer\Manifest\Manifest;
+use Exponential\Installer\Manifest\ExponentialVersions;
 use Exponential\Installer\Manifest\ManifestClient;
 use Exponential\Installer\Plan\Planner;
 use Exponential\Installer\Recipe\RecipeRepository;
@@ -82,6 +83,33 @@ final class Kernel
         $client->syncRecipes($this->manifest, $this->configHome() . '/recipes');
         $this->recipes = null;
         return $this->manifest;
+    }
+
+    /**
+     * The Exponential versions to choose from: the server's /api/v1/versions, else Packagist, else dev-main.
+     *
+     * @return array{default:string,versions:list<array{version:string,kind:string,unattended:bool}>}
+     */
+    public function exponentialVersions(string $channel = 'stable'): array
+    {
+        if (($this->env['EXP_INSTALL_OFFLINE'] ?? '') === '1') {
+            return ExponentialVersions::build([]);
+        }
+        $base = preg_replace('#/api/v1/manifest.*$#', '', $this->manifestUrl()) ?? '';
+        foreach ([$base . '/api/v1/versions', 'https://repo.packagist.org/p2/se7enxweb/exponential.json'] as $i => $url) {
+            try {
+                $r = $this->http($channel)->get($url);
+                $json = $r['status'] === 200 ? json_decode($r['body'], true) : null;
+                if ($i === 0 && is_array($json) && isset($json['versions'], $json['default'])) {
+                    return ['default' => (string) $json['default'], 'versions' => $json['versions']];
+                }
+                if ($i === 1 && is_array($json)) {
+                    return ExponentialVersions::fromPackagist($json);
+                }
+            } catch (\Throwable) {
+            }
+        }
+        return ExponentialVersions::build([]);
     }
 
     public function recipes(): RecipeRepository

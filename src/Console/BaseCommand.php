@@ -33,6 +33,7 @@ abstract class BaseCommand extends Command
             ->addOption('yes', 'y', InputOption::VALUE_NONE, 'Answer every question with its default')
             ->addOption('channel', null, InputOption::VALUE_REQUIRED, 'stable, beta or main')
             ->addOption('set', 's', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'A recipe parameter: name=value')
+            ->addOption('exponential-version', null, InputOption::VALUE_REQUIRED, 'The Exponential version, written --version=<v>: dev-main, 6.0.14, 6.0.15 ... (exp-install versions lists them)')
             ->addOption('prompts', null, InputOption::VALUE_NONE, 'Linear questions instead of the full screen')
             ->addOption('ascii', null, InputOption::VALUE_NONE, 'ASCII borders and glyphs')
             ->addOption('theme', null, InputOption::VALUE_REQUIRED, 'dark or light')
@@ -57,6 +58,35 @@ abstract class BaseCommand extends Command
             $given[trim($k)] = $v;
         }
         return $given;
+    }
+
+    /** --version=<v> as the recipe parameter "version", for recipes that have one. */
+    protected function withVersion(InputInterface $in, string $recipe, array $given): array
+    {
+        $v = $in->hasOption('exponential-version') ? (string) $in->getOption('exponential-version') : '';
+        if ($in->hasOption('exponential-version') && $in->getOption('exponential-version') !== null && $v === '') {
+            throw new \InvalidArgumentException('--version needs a value: dev-main, 6.0.14, 6.0.15 ... (the installer\'s own version: -V)');
+        }
+        if ($v !== '') {
+            if (!preg_match('/^(dev-[A-Za-z0-9._\/-]+|v?\d+\.\d+\.\d+(\.\d+)?(-[A-Za-z0-9.]+)?)$/', $v)) {
+                throw new \InvalidArgumentException("--version=$v is not a version (dev-main, 6.0.14, 6.0.15 ...)");
+            }
+            if (!isset($this->kernel->recipes()->get($recipe)->parameters()['version']) && !$this->recipeIncludesVersion($recipe)) {
+                throw new \InvalidArgumentException("The recipe $recipe does not install Exponential, so --version does not apply");
+            }
+            $given['version'] = ltrim($v, 'v');
+        }
+        return $given;
+    }
+
+    private function recipeIncludesVersion(string $recipe): bool
+    {
+        foreach ($this->kernel->recipes()->get($recipe)->includes() as $inc) {
+            if (isset($this->kernel->recipes()->get($inc)->parameters()['version']) || $this->recipeIncludesVersion($inc)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected function json(OutputInterface $out, string $command, bool $ok, int $exit, array $result): int

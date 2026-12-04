@@ -38,7 +38,9 @@ final class CronTimer extends BaseAction
     public function check(array $with, Context $context): Check
     {
         if (!$context->facts->get('systemd') || !$context->facts->get('root')) {
-            return Check::done('no systemd as root here: the kernel\'s crontab runs the cronjobs');
+            return Check::done(is_file(rtrim($with['path'], '/') . '/bin/php/install.php')
+                ? 'no systemd as root here: the kernel\'s crontab runs the cronjobs'
+                : 'no systemd as root here: add the cronjobs yourself: */5 * * * * cd ' . rtrim($with['path'], '/') . ' && php runcronjobs.php -q');
         }
         return is_file('/etc/systemd/system/' . self::unit($with) . '.timer') ? Check::done('timer in place') : Check::needed();
     }

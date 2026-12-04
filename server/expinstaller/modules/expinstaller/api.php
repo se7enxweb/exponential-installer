@@ -12,6 +12,9 @@ require_once __DIR__ . '/../../classes/bootstrap.php';
 
 $view = $Params['FunctionName'];
 $name = isset( $Params['Name'] ) ? (string)$Params['Name'] : '';
+// /dl/php/<file>: the download view takes a folder and a file
+if ( isset( $Params['Sub'] ) && $Params['Sub'] !== '' && $Params['Sub'] !== null && $view === 'download' )
+    $name .= '/' . (string)$Params['Sub'];
 $channel = expInstallerServer::channel();
 
 switch ( $view )
@@ -44,6 +47,10 @@ switch ( $view )
             }
         }
         expInstallerServer::json( array( 'channels' => $out ) );
+        break;
+    case 'versions':
+        expInstallerServer::begin( 'versions' );
+        expInstallerServer::json( expInstallerServer::exponentialVersions(), 200, 300 );
         break;
     case 'recipe':
         if ( !preg_match( '/^[a-z][a-z0-9-]{0,63}$/', $name ) )

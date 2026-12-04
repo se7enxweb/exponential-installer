@@ -170,11 +170,11 @@ switch ($cmd) {
             'version' => $version,
             'issued' => gmdate('Y-m-d\TH:i:s\Z'),
             'expires' => gmdate('Y-m-d\TH:i:s\Z', time() + $days * 86400),
-            'minimum_installer' => '0.1.0',
+            'minimum_installer' => '0.0.0.1',
             'exponential' => $channels[$channel],
             'launcher' => ['url' => (string) ($opts['launcher-url'] ?? "$base/dl/exp-install-$version.phar"), 'sha256' => hash_file('sha256', $pharFile), 'size' => filesize($pharFile), 'version' => $version],
             'php' => $pins,
-            'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle'])]] : []),
+            'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
             'recipes' => $recipes,
         ];
         $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";

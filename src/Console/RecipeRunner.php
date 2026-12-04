@@ -25,6 +25,10 @@ final class RecipeRunner
     {
         $manifest = $this->kernel->manifest($channel);
         $vars = ['channel' => $channel, 'manifest' => $manifest?->toVars() ?? ['exponential' => ['package' => 'se7enxweb/exponential', 'version' => ''], 'artifacts' => []]];
+        // the default Exponential version: the newest stable tag with exp:install, else dev-main (server list, live)
+        if (!isset($given['version'])) {
+            $vars['manifest']['exponential']['version'] = $this->kernel->exponentialVersions($channel)['default'];
+        }
         return $this->kernel->planner()->plan($recipe, $this->kernel->facts(), $given, $this->kernel->env, $vars);
     }
 
@@ -63,7 +67,7 @@ final class RecipeRunner
                 $out['Saved to'] = (string) $exports['password_file'] . ' (0600, delete it after the first login)';
             }
             if (isset($exports['engine'])) {
-                $out['Served by'] = $exports['engine'] === 'qbix' ? 'Exponential Velocity' : 'PHP server (exp:velocity --engine=' . $exports['engine'] . ')';
+                $out['Served by'] = $exports['engine'] === 'qbix' ? 'Exponential Velocity' : "PHP's own server (" . $exports['engine'] . ' engine)';
             }
         }
         if (!$result->ok) {

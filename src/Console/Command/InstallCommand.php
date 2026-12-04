@@ -35,6 +35,8 @@ once. On a terminal you get 5 seconds to choose Custom install, a recipe or Plan
   exp-install --recipe=multisite      run one recipe
   exp-install --plan                  show the steps, change nothing
   exp-install --domain=example.com    quickstart with a vhost and Let's Encrypt
+  exp-install --version=6.0.14       this Exponential version (exp-install versions lists them; default:
+                                      the newest stable tag with exp:install, else dev-main); -V: exp-install's own
   EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan sets the same.
 
 Privacy: the server counts downloads without storing IPs (a daily-salted hash, deleted after 30 days). Install
@@ -99,6 +101,11 @@ HELP)
                 $recipe = $ui->chooseRecipe($this->kernel->recipes()->all(), 'single');
             }
             $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
+            $given = $this->withVersion($in, $recipe, $given);
+            if ($mode === 'custom' && !isset($given['version'])) {
+                $versions = $this->kernel->exponentialVersions($channel);
+                $given['version'] = (string) $ui->ask('version', ['type' => 'choice', 'choices' => array_column($versions['versions'], 'version'), 'prompt' => 'Exponential version'], $versions['default']);
+            }
             $plan = $runner->plan($recipe, $given, $channel);
             if ($mode === 'custom') {
                 foreach ($this->kernel->recipes()->get($recipe)->parameters() as $name => $def) {

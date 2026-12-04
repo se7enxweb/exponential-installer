@@ -7,6 +7,7 @@ PolicyOmitList[]=expinstaller/script
 PolicyOmitList[]=expinstaller/key
 PolicyOmitList[]=expinstaller/manifest
 PolicyOmitList[]=expinstaller/channels
+PolicyOmitList[]=expinstaller/versions
 PolicyOmitList[]=expinstaller/recipe
 PolicyOmitList[]=expinstaller/checksums
 PolicyOmitList[]=expinstaller/download

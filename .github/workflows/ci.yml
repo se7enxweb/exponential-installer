@@ -160,3 +160,20 @@ jobs:
           EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1
       - run: sh tests/e2e/server-in-container.sh docker.io/library/debian:12 http://127.0.0.1:8099
+
+  e2e-6014:
+    name: Quickstart of Exponential 6.0.14 (setup wizard with kickstart.ini) in debian:12
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - name: Fixtures and server
+        run: |
+          sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: One command with --version=6.0.14, front page 200, admin login
+        run: sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --version=6.0.14
