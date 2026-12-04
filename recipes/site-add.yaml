@@ -1,0 +1,11 @@
+schema: 1
+name: site-add
+title: Add a site
+summary: Adds a site on its own host name - an installation of the site package in its own folder, served for that domain.
+tags: [multisite]
+include: [quickstart]
+parameters:
+  host: { type: host, required: true }
+  path: { type: path, default: "./{{ host }}", prompt: "Folder of the new site" }
+  domain: { type: string, default: "{{ host }}" }
+steps: []

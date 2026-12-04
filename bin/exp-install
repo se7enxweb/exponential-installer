@@ -1,0 +1,22 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Exponential Installer. GPL-2.0-or-later. https://install.exponential.earth/
+
+if (PHP_VERSION_ID < 80100) {
+    fwrite(STDERR, "exp-install needs PHP 8.1 or later (this is " . PHP_VERSION . "); installer.sh can bring a static PHP.\n");
+    exit(3);
+}
+foreach ([__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        break;
+    }
+}
+if (!class_exists(\Exponential\Installer\Console\Application::class)) {
+    fwrite(STDERR, "exp-install: run composer install first\n");
+    exit(3);
+}
+exit((new \Exponential\Installer\Console\Application())->run());

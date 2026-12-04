@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'launcher/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }} lint and tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, sodium, intl, pcntl, posix
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Lint
+        run: find src bin/exp-install bin/release tests -name '*.php' -o -name 'exp-install' -o -name release | xargs -n1 php -l > /dev/null
+      - name: Tests (unit, TUI snapshots)
+        run: vendor/bin/phpunit
+
+  minisign-interop:
+    name: minisign tool interoperability
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+      - run: composer install --no-interaction --no-progress
+      - name: The tool signs, we verify
+        run: |
+          mkdir -p tests/fixtures/minisign && cd tests/fixtures/minisign
+          printf 'Exponential\n' > data.txt
+          minisign -GW -p tool.pub -s tool.key
+          minisign -S -s tool.key -m data.txt -t 'channel=stable test'
+          cd ../../.. && vendor/bin/phpunit --filter MinisignTest
+      - name: We sign, the tool verifies
+        run: |
+          php bin/release keygen --dir=build/k
+          printf 'manifest\n' > build/m.json
+          php bin/release sign build/m.json --key=build/k/minisign.key --comment='channel=stable'
+          minisign -Vm build/m.json -p build/k/minisign.pub
+
+  sh:
+    name: installer.sh (shellcheck, dash, busybox, bash --posix)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'sodium, intl, xsl, sqlite3, gd', coverage: none }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck dash busybox
+      - run: composer install --no-interaction --no-progress
+      - name: Fixtures
+        run: sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+      - name: shellcheck
+        run: shellcheck -s sh build/www/installer.sh tests/e2e/*.sh tests/sh/*.sh
+      - name: Fixture server
+        run: |
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: dash
+        run: SHELL_UNDER_TEST=dash sh tests/sh/installer_test.sh
+      - name: busybox ash
+        run: SHELL_UNDER_TEST='busybox sh' sh tests/sh/installer_test.sh
+      - name: bash --posix
+        run: SHELL_UNDER_TEST='bash --posix' sh tests/sh/installer_test.sh
+
+  bundle:
+    name: Exponential bundle for the fast path
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'intl, xsl, sqlite3, gd, sodium', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - run: php bin/release bundle --channel=stable --out=build/exponential-bundle.tar.gz
+      - uses: actions/upload-artifact@v4
+        with: { name: bundle, path: build/exponential-bundle.tar.gz, retention-days: 3 }
+
+  e2e:
+    name: Quickstart in ${{ matrix.image }}
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'ubuntu:24.04', 'rockylinux:9', 'almalinux:9', 'alpine:3.20', 'php-system']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Fresh container, one command, front page 200, admin login (no PHP in the image -> static PHP)
+        if: matrix.image != 'php-system'
+        run: MAX_SECONDS=120 sh tests/e2e/container.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099
+      - name: A host whose own PHP qualifies (Ubuntu with php8.3 packages)
+        if: matrix.image == 'php-system'
+        run: |
+          docker run --rm --network host -e EXP_INSTALL_TELEMETRY=0 ubuntu:24.04 sh -c '
+            apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates php8.3-cli php8.3-intl php8.3-xsl php8.3-mbstring php8.3-sqlite3 php8.3-gd php8.3-xml php8.3-curl php8.3-zip >/dev/null &&
+            cd /root && curl -fsSL http://127.0.0.1:8099/installer.sh | sh -s -- --yes --quickstart --plain' | tee build/e2e.log
+          grep -q 'using PHP 8.3' build/e2e.log
+      - if: always()
+        run: tail -50 build/www/access.log || true
+
+  macos:
+    name: Quickstart on macOS
+    needs: [bundle]
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures, server, install with the static PHP
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+          mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site"
+          curl -fsSL http://127.0.0.1:8099/installer.sh | EXP_INSTALL_PHP=static EXP_INSTALL_TELEMETRY=0 sh -s -- --yes --quickstart --plain

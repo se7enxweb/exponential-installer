@@ -1,0 +1,12 @@
+schema: 1
+name: newsletter
+title: Newsletter
+summary: The CJW newsletter extension with queue delivery (expqueue), on an installation.
+tags: [newsletter, extensions]
+parameters:
+  path: { type: path, default: "./exponential", prompt: "Exponential folder" }
+steps:
+  - id: newsletter
+    title: Require the newsletter
+    action: composer.require
+    with: { path: "{{ path }}", packages: [se7enxweb/cjw_newsletter, se7enxweb/expqueue] }

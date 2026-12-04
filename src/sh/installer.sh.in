@@ -1,0 +1,304 @@
+#!/bin/sh
+# Exponential Installer bootstrap (installer.sh) @VERSION@
+#
+#   curl -fsSL https://install.exponential.earth/installer.sh | sh
+#   curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --custom
+#
+# What this script does, and nothing more: detect the OS, the CPU and a usable PHP; fetch the signed manifest;
+# use the system PHP when it qualifies (8.1+ with the needed extensions), otherwise download the static PHP build
+# whose sha256 is pinned below; verify the manifest's minisign signature; download exp-install.phar and check its
+# sha256 from the signed manifest; then hand over to it. All the heavy work happens in PHP.
+#
+# Options are passed to exp-install (exp-install --help). Environment:
+#   EXP_INSTALL_CHANNEL=stable|beta|main   EXP_INSTALL_PHP=auto|system|static   EXP_INSTALL_HOME=~/.exp-install
+#   EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan   NO_COLOR=1   EXP_INSTALL_TELEMETRY=0|1
+#
+# Privacy: downloads are counted without storing your IP (a daily-salted hash, deleted after 30 days). A failed
+# signature or checksum check is reported (installer version, mirror, the hashes). Nothing else unless you opt in.
+# https://install.exponential.earth/privacy
+#
+# GPL-2.0-or-later. https://github.com/se7enxweb/exponential-installer
+#
+# shellcheck shell=sh
+
+set -u
+
+EXP_SH_VERSION='@VERSION@'
+EXP_BASE="${EXP_INSTALL_BASE:-@BASE_URL@}"
+EXP_CHANNEL="${EXP_INSTALL_CHANNEL:-stable}"
+EXP_HOME="${EXP_INSTALL_HOME:-${HOME:-/root}/.exp-install}"
+EXP_PHP_MODE="${EXP_INSTALL_PHP:-auto}"
+# the release public key (minisign); also at $EXP_BASE/minisign.pub
+EXP_PUBKEY='@PUBKEY@'
+EXP_STATIC_PHP_VERSION='@PHP_VERSION@'
+
+say() { printf '%s\n' "exp-install: $*" >&2; }
+err() { printf '%s\n' "exp-install: error: $*" >&2; exit "${2:-1}"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Pinned static PHP builds: platform -> url sha256. Generated at release; the signed manifest lists the same.
+static_php_pin() {
+    case "$1" in
+@PHP_PINS@
+        *) return 1 ;;
+    esac
+}
+
+detect_platform() {
+    _os=$(uname -s 2>/dev/null || echo unknown)
+    _arch=$(uname -m 2>/dev/null || echo unknown)
+    case "$_os" in
+        Linux) EXP_OS=linux ;;
+        Darwin) EXP_OS=darwin ;;
+        FreeBSD) EXP_OS=freebsd ;;
+        *) err "unsupported operating system: $_os" 2 ;;
+    esac
+    case "$_arch" in
+        x86_64|amd64) EXP_ARCH=x86_64 ;;
+        aarch64|arm64|armv8*) EXP_ARCH=aarch64 ;;
+        *) err "unsupported CPU: $_arch" 2 ;;
+    esac
+    EXP_LIBC=glibc
+    if [ "$EXP_OS" = linux ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; }; then
+        EXP_LIBC=musl
+    fi
+    [ "$EXP_OS" = linux ] || EXP_LIBC=none
+    EXP_PLATFORM="$EXP_OS-$EXP_ARCH"
+}
+
+detect_tty() {
+    EXP_TTY=no
+    if [ -t 1 ] && [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; then
+        EXP_TTY=yes
+    fi
+}
+
+# downloader: curl, else wget; both follow redirects and fail on HTTP errors
+detect_downloader() {
+    if have curl; then
+        EXP_DL=curl
+    elif have wget; then
+        EXP_DL=wget
+    else
+        err "curl or wget is needed" 2
+    fi
+}
+
+user_agent() {
+    printf 'exp-install-sh/%s (%s; %s; php %s; sh; %s)' "$EXP_SH_VERSION" "$EXP_OS" "$EXP_ARCH" "${EXP_PHP_SHORT:-none}" "$EXP_CHANNEL"
+}
+
+# fetch URL FILE
+fetch() {
+    _ua=$(user_agent)
+    if [ "$EXP_DL" = curl ]; then
+        curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -A "$_ua" -o "$2" "$1" 2>/dev/null \
+            || curl -fsSL --retry 2 -A "$_ua" -o "$2" "$1"
+    else
+        wget -q -U "$_ua" -O "$2" "$1"
+    fi
+}
+
+# post_json URL JSON (best effort, never fails the run)
+post_json() {
+    _ua=$(user_agent)
+    if [ "$EXP_DL" = curl ]; then
+        curl -fsS -m 5 -A "$_ua" -H 'Content-Type: application/json' --data "$2" "$1" >/dev/null 2>&1 || true
+    else
+        wget -q -T 5 -U "$_ua" --header='Content-Type: application/json' --post-data="$2" -O /dev/null "$1" >/dev/null 2>&1 || true
+    fi
+}
+
+sha256_of() {
+    if have sha256sum; then
+        sha256sum "$1" | cut -d' ' -f1
+    elif have shasum; then
+        shasum -a 256 "$1" | cut -d' ' -f1
+    elif have openssl; then
+        openssl dgst -sha256 "$1" | sed 's/.*= *//'
+    else
+        err "no sha256 tool (sha256sum, shasum or openssl)" 2
+    fi
+}
+
+# verify_sha256 FILE EXPECTED OBJECT URL
+verify_sha256() {
+    _got=$(sha256_of "$1")
+    if [ "$_got" != "$2" ]; then
+        report_failure checksum "$3" "$4" "$2" "$_got"
+        err "checksum mismatch for $3 ($4): expected $2, got $_got. Nothing was installed." 3
+    fi
+}
+
+# report_failure CHECK OBJECT URL EXPECTED RECEIVED: always sent, minimal (no paths, hosts of this machine, users)
+report_failure() {
+    _host=$(printf '%s' "$3" | sed -n 's#^[a-z]*://\([^/:]*\).*#\1#p' | tr 'A-Z' 'a-z')
+    post_json "$EXP_BASE/api/v1/report" "{\"kind\":\"verify-failure\",\"schema\":1,\"installer\":\"$EXP_SH_VERSION\",\"check\":\"$1\",\"object\":\"$2\",\"mirror\":\"${_host:-unknown}\",\"expected\":\"$4\",\"received\":\"$5\"}"
+}
+
+# php_qualifies BINARY: 8.1+ with the extensions the launcher and Exponential need
+php_qualifies() {
+    [ -x "$1" ] || return 1
+    _out=$("$1" "$EXP_TMP/check.php" 2>/dev/null) || return 1
+    EXP_PHP_VERSION=$(printf '%s\n' "$_out" | sed -n 's/^version=//p')
+    _missing=$(printf '%s\n' "$_out" | sed -n 's/^missing=//p')
+    [ -z "$_missing" ] && return 0
+    say "PHP $EXP_PHP_VERSION at $1 lacks: $_missing"
+    return 1
+}
+
+write_helpers() {
+    cat >"$EXP_TMP/check.php" <<'PHP'
+<?php
+$need = ['phar', 'json', 'mbstring', 'openssl', 'dom', 'simplexml', 'iconv', 'session', 'zlib', 'intl', 'xsl', 'sqlite3', 'ctype', 'tokenizer'];
+$missing = array_values(array_filter($need, fn ($e) => !extension_loaded($e)));
+if (!extension_loaded('gd') && !extension_loaded('imagick')) { $missing[] = 'gd'; }
+if (PHP_VERSION_ID < 80100) { $missing[] = 'php>=8.1'; }
+echo 'version=' . PHP_VERSION . "\nmissing=" . implode(',', $missing) . "\n";
+PHP
+    # minisign verification with sodium, prints the launcher's url and sha256 from the verified manifest
+    cat >"$EXP_TMP/verify.php" <<'PHP'
+<?php
+[$self, $manifestFile, $sigFile, $pubkey, $channel, $mode] = $argv + [5 => 'verify'];
+function fail(string $m, int $c = 3): void { fwrite(STDERR, "verify: $m\n"); exit($c); }
+$data = file_get_contents($manifestFile);
+if ($mode !== 'parse-only') {
+    if (!function_exists('sodium_crypto_sign_verify_detached')) { fail('PHP has no sodium', 4); }
+    $pk = base64_decode(trim($pubkey), true);
+    $lines = preg_split('/\R/', trim((string) file_get_contents($sigFile)));
+    if ($pk === false || strlen($pk) !== 42 || count($lines) < 4 || !str_starts_with($lines[2], 'trusted comment: ')) { fail('malformed key or signature'); }
+    $sig = base64_decode(trim($lines[1]), true);
+    $global = base64_decode(trim($lines[3]), true);
+    $trusted = substr($lines[2], 17);
+    if ($sig === false || strlen($sig) !== 74 || $global === false || strlen($global) !== 64) { fail('malformed signature'); }
+    if (substr($sig, 2, 8) !== substr($pk, 2, 8)) { fail('signed by another key'); }
+    $msg = substr($sig, 0, 2) === 'ED' ? sodium_crypto_generichash($data, '', 64) : $data;
+    if (!sodium_crypto_sign_verify_detached(substr($sig, 10, 64), $msg, substr($pk, 10, 32))) { fail('signature does not match'); }
+    if (!sodium_crypto_sign_verify_detached($global, substr($sig, 10, 64) . $trusted, substr($pk, 10, 32))) { fail('trusted comment does not match'); }
+    if (!str_contains($trusted, 'channel=' . $channel)) { fail('signature of another channel'); }
+}
+$m = json_decode($data, true);
+if (!is_array($m) || ($m['channel'] ?? '') !== $channel) { fail('manifest of another channel'); }
+if (strtotime($m['expires'] ?? '1970-01-01') < time()) { fail('manifest expired', 5); }
+echo $m['launcher']['url'], ' ', $m['launcher']['sha256'], ' ', $m['version'], "\n";
+PHP
+}
+
+choose_php() {
+    EXP_PHP=''
+    if [ "$EXP_PHP_MODE" != static ]; then
+        for _p in "${EXP_INSTALL_PHP_BINARY:-}" "$(command -v php 2>/dev/null || true)" /usr/local/bin/php /usr/bin/php /opt/homebrew/bin/php; do
+            [ -n "$_p" ] || continue
+            if php_qualifies "$_p"; then
+                EXP_PHP="$_p"
+                say "using PHP $EXP_PHP_VERSION ($EXP_PHP)"
+                break
+            fi
+        done
+        [ -n "$EXP_PHP" ] || [ "$EXP_PHP_MODE" != system ] || err "no system PHP 8.1+ with the needed extensions (EXP_INSTALL_PHP=static uses the static build)" 2
+    fi
+    if [ -z "$EXP_PHP" ]; then
+        install_static_php
+    fi
+    EXP_PHP_SHORT=$(printf '%s' "$EXP_PHP_VERSION" | cut -d. -f1,2)
+}
+
+install_static_php() {
+    _pin=$(static_php_pin "$EXP_PLATFORM") || err "no static PHP build for $EXP_PLATFORM; install PHP 8.1+ and run again" 2
+    _url=${_pin% *}
+    _sum=${_pin#* }
+    _dir="$EXP_HOME/php/$EXP_STATIC_PHP_VERSION"
+    if [ -x "$_dir/php" ] && php_qualifies "$_dir/php"; then
+        EXP_PHP="$_dir/php"
+        say "using the static PHP $EXP_PHP_VERSION ($EXP_PHP)"
+        return
+    fi
+    say "downloading the static PHP $EXP_STATIC_PHP_VERSION for $EXP_PLATFORM"
+    fetch "$_url" "$EXP_TMP/php.tar.gz" || err "download failed: $_url"
+    verify_sha256 "$EXP_TMP/php.tar.gz" "$_sum" php "$_url"
+    mkdir -p "$_dir" || err "cannot create $_dir"
+    tar -xzf "$EXP_TMP/php.tar.gz" -C "$_dir" php || err "cannot unpack the static PHP"
+    chmod 755 "$_dir/php"
+    php_qualifies "$_dir/php" || err "the static PHP build does not run here" 2
+    EXP_PHP="$_dir/php"
+    EXP_PHP_STATIC=1
+}
+
+verify_manifest() {
+    _url="$EXP_BASE/api/v1/manifest?channel=$EXP_CHANNEL"
+    _sig_url="$EXP_BASE/api/v1/manifest.minisig?channel=$EXP_CHANNEL"
+    fetch "$_url" "$EXP_TMP/manifest.json" || err "cannot fetch the manifest ($_url)"
+    fetch "$_sig_url" "$EXP_TMP/manifest.json.minisig" || err "cannot fetch the manifest signature"
+    if have minisign; then
+        printf 'untrusted comment: exp-install release key\n%s\n' "$EXP_PUBKEY" >"$EXP_TMP/minisign.pub"
+        if ! minisign -Vqm "$EXP_TMP/manifest.json" -p "$EXP_TMP/minisign.pub" -x "$EXP_TMP/manifest.json.minisig" >/dev/null 2>&1; then
+            report_failure signature manifest "$_url" "" "$(sha256_of "$EXP_TMP/manifest.json")"
+            err "the manifest signature is not valid (minisign). Nothing was installed." 3
+        fi
+        _mode=parse-only
+    else
+        _mode=verify
+    fi
+    if ! _line=$("$EXP_PHP" "$EXP_TMP/verify.php" "$EXP_TMP/manifest.json" "$EXP_TMP/manifest.json.minisig" "$EXP_PUBKEY" "$EXP_CHANNEL" "$_mode"); then
+        report_failure signature manifest "$_url" "" "$(sha256_of "$EXP_TMP/manifest.json")"
+        err "the manifest did not verify. Nothing was installed." 3
+    fi
+    EXP_LAUNCHER_URL=$(printf '%s' "$_line" | cut -d' ' -f1)
+    EXP_LAUNCHER_SUM=$(printf '%s' "$_line" | cut -d' ' -f2)
+    EXP_LAUNCHER_VERSION=$(printf '%s' "$_line" | cut -d' ' -f3)
+}
+
+install_launcher() {
+    mkdir -p "$EXP_HOME/bin" || err "cannot create $EXP_HOME/bin"
+    _phar="$EXP_HOME/bin/exp-install.phar"
+    if [ -f "$_phar" ] && [ "$(sha256_of "$_phar")" = "$EXP_LAUNCHER_SUM" ]; then
+        :
+    else
+        say "downloading exp-install $EXP_LAUNCHER_VERSION"
+        fetch "$EXP_LAUNCHER_URL" "$EXP_TMP/exp-install.phar" || err "download failed: $EXP_LAUNCHER_URL"
+        verify_sha256 "$EXP_TMP/exp-install.phar" "$EXP_LAUNCHER_SUM" launcher "$EXP_LAUNCHER_URL"
+        mv "$EXP_TMP/exp-install.phar" "$_phar"
+    fi
+    # a small wrapper so exp-install keeps using the PHP chosen here
+    cat >"$EXP_HOME/bin/exp-install" <<EOF
+#!/bin/sh
+exec "$EXP_PHP" "$_phar" "\$@"
+EOF
+    chmod 755 "$EXP_HOME/bin/exp-install"
+    ln -sf exp-install "$EXP_HOME/bin/launcher" 2>/dev/null || true
+}
+
+main() {
+    case "${1:-}" in
+        --help|-h)
+            sed -n '2,20p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
+            printf 'Without a file (curl | sh) see https://install.exponential.earth/\n'
+            exit 0 ;;
+        --version) printf 'installer.sh %s\n' "$EXP_SH_VERSION"; exit 0 ;;
+    esac
+    detect_platform
+    detect_tty
+    detect_downloader
+    EXP_TMP=$(mktemp -d 2>/dev/null || mktemp -d -t exp-install) || err "cannot create a temporary folder"
+    chmod 700 "$EXP_TMP"
+    trap 'rm -rf "$EXP_TMP"' EXIT
+    trap 'exit 130' INT TERM
+    write_helpers
+    EXP_PHP_STATIC=0
+    choose_php
+    verify_manifest
+    install_launcher
+    printf 'untrusted comment: exp-install release key\n%s\n' "$EXP_PUBKEY" >"$EXP_HOME/minisign.pub"
+    say "installed $EXP_HOME/bin/exp-install (add $EXP_HOME/bin to PATH to run it again)"
+    export EXP_INSTALL_PHP_STATIC="$EXP_PHP_STATIC" EXP_INSTALL_CHANNEL="$EXP_CHANNEL"
+    export EXP_INSTALL_PUBLIC_KEY_FILE="$EXP_HOME/minisign.pub"
+    export EXP_INSTALL_MANIFEST_URL="${EXP_INSTALL_MANIFEST_URL:-$EXP_BASE/api/v1/manifest}"
+    if [ "$EXP_TTY" = yes ]; then
+        # curl | sh: stdin is the script; the interface reads the terminal
+        "$EXP_HOME/bin/exp-install" install "$@" </dev/tty
+    else
+        "$EXP_HOME/bin/exp-install" install "$@"
+    fi
+}
+
+main "$@"

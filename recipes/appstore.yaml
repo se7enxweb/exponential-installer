@@ -1,0 +1,14 @@
+schema: 1
+name: appstore
+title: App Store set
+summary: Officially supported App Store extensions on an installation - Valkey cache, request shield, queue, newsletter.
+tags: [appstore, extensions]
+parameters:
+  path: { type: path, default: "./exponential", prompt: "Exponential folder" }
+steps:
+  - id: require
+    title: Require the App Store set
+    action: composer.require
+    with:
+      path: "{{ path }}"
+      packages: [se7enxweb/sevenx_valkey_cache, se7enxweb/exp_request_shield, se7enxweb/expqueue, se7enxweb/cjw_newsletter]

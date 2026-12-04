@@ -1,0 +1,14 @@
+schema: 1
+name: cluster-join
+title: DFS cluster node
+summary: Makes an installation a DFS cluster node (exp:cluster:enable) on a shared folder; more web nodes use the same share and database.
+tags: [cluster, dfs]
+parameters:
+  token_file: { type: path, default: "", help: "Reserved: a join file from the first node (share and database)" }
+  share: { type: path, default: "", prompt: "Shared folder (empty: dfs next to the installation)" }
+  path: { type: path, default: "./exponential", prompt: "Exponential folder" }
+steps:
+  - id: enable
+    title: Cluster the installation (exp:cluster:enable)
+    action: exponential.console
+    with: { path: "{{ path }}", args: ["exp:cluster:enable", "--apply", "--share={{ share }}"] }

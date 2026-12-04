@@ -1,0 +1,16 @@
+schema: 1
+name: velocity
+title: Exponential Velocity
+summary: Serve an installation with Exponential Velocity (qbix engine, persistent workers) as a systemd service.
+tags: [velocity, performance]
+parameters:
+  path: { type: path, default: "./exponential", prompt: "Exponential folder" }
+  engine: { type: choice, choices: [qbix, php, frankenphp], default: qbix }
+steps:
+  - id: php
+    action: php.require
+    with: { version: "8.1", extensions: [sockets, pcntl, posix] }
+  - id: start
+    title: Start Velocity
+    action: exponential.console
+    with: { path: "{{ path }}", args: ["exp:velocity", "start", "--engine={{ engine }}"] }

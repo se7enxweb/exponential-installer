@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer;
+
+use Exponential\Installer\Host\Detector;
+use Exponential\Installer\Host\Facts;
+use Exponential\Installer\Manifest\Manifest;
+use Exponential\Installer\Manifest\ManifestClient;
+use Exponential\Installer\Plan\Planner;
+use Exponential\Installer\Recipe\RecipeRepository;
+use Exponential\Installer\Run\Executor;
+use Exponential\Installer\Step\ActionRegistry;
+use Exponential\Installer\Support\Http;
+use Exponential\Installer\Support\ProcessRunner;
+use Exponential\Installer\Support\SymfonyProcessRunner;
+use Exponential\Installer\Telemetry\Reporter;
+
+/** Builds and holds the services one command needs. Tests replace any of them. */
+final class Kernel
+{
+    public ?Facts $facts = null;
+    public ?Manifest $manifest = null;
+    private ?RecipeRepository $recipes = null;
+    private ?ActionRegistry $actions = null;
+
+    /** @param array<string,string> $env */
+    public function __construct(public array $env = [], public ?ProcessRunner $runner = null, public ?Http $http = null)
+    {
+        if ($this->env === []) {
+            $this->env = getenv();
+        }
+        $this->runner ??= new SymfonyProcessRunner();
+    }
+
+    public function configHome(): string
+    {
+        return ($this->env['XDG_CONFIG_HOME'] ?? (($this->env['HOME'] ?? '/root') . '/.config')) . '/exp-install';
+    }
+
+    public function facts(): Facts
+    {
+        return $this->facts ??= (new Detector($this->env))->detect();
+    }
+
+    public function channel(?string $given = null): string
+    {
+        $channel = $given ?? ($this->env['EXP_INSTALL_CHANNEL'] ?? null);
+        if ($channel === null && is_file($this->configHome() . '/channel')) {
+            $channel = trim((string) file_get_contents($this->configHome() . '/channel'));
+        }
+        return in_array($channel, ['stable', 'beta', 'main'], true) ? $channel : 'stable';
+    }
+
+    public function http(string $channel = 'stable'): Http
+    {
+        $f = $this->facts();
+        return $this->http ??= new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), $channel));
+    }
+
+    public function manifestUrl(): string
+    {
+        return $this->env['EXP_INSTALL_MANIFEST_URL'] ?? Version::MANIFEST_URL;
+    }
+
+    public function reporter(string $channel = 'stable'): Reporter
+    {
+        $base = preg_replace('#/api/v1/manifest.*$#', '', $this->manifestUrl()) ?? '';
+        return new Reporter($this->http($channel), $base . '/api/v1/report');
+    }
+
+    /** The signed manifest of a channel, or null when offline use was asked for (EXP_INSTALL_OFFLINE=1). */
+    public function manifest(string $channel): ?Manifest
+    {
+        if ($this->manifest !== null || ($this->env['EXP_INSTALL_OFFLINE'] ?? '') === '1') {
+            return $this->manifest;
+        }
+        $key = $this->env['EXP_INSTALL_PUBLIC_KEY_FILE'] ?? null;
+        $client = new ManifestClient($this->http($channel), $key ? (string) file_get_contents($key) : ManifestClient::publicKey(), $this->reporter($channel), $this->manifestUrl());
+        $this->manifest = $client->fetch($channel);
+        $client->syncRecipes($this->manifest, $this->configHome() . '/recipes');
+        $this->recipes = null;
+        return $this->manifest;
+    }
+
+    public function recipes(): RecipeRepository
+    {
+        return $this->recipes ??= RecipeRepository::default($this->configHome());
+    }
+
+    public function actions(): ActionRegistry
+    {
+        if ($this->actions === null) {
+            $this->actions = ActionRegistry::builtin();
+            $this->actions->loadPlugins($this->configHome());
+        }
+        return $this->actions;
+    }
+
+    public function planner(): Planner
+    {
+        return new Planner($this->recipes(), $this->actions());
+    }
+
+    public function executor(): Executor
+    {
+        return new Executor($this->actions());
+    }
+}

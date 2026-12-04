@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Support;
+
+/**
+ * A minimal HTTP client on PHP streams (no curl needed, the static PHP build has openssl). Every request carries
+ * the installer's User-Agent, which the server parses for its counters: no other identifying data is sent.
+ */
+class Http
+{
+    public function __construct(private string $userAgent, private float $timeout = 30.0)
+    {
+    }
+
+    /**
+     * @param array<string,string> $headers
+     * @param array<string,mixed> $options cookies (array), follow (bool)
+     * @return array{status:int,headers:array<string,list<string>>,body:string,ms:int}
+     */
+    public function request(string $method, string $url, ?string $body = null, array $headers = [], array $options = []): array
+    {
+        $headers += ['User-Agent' => $this->userAgent, 'Accept' => '*/*'];
+        if (!empty($options['cookies'])) {
+            $headers['Cookie'] = implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($options['cookies']), $options['cookies']));
+        }
+        $lines = [];
+        foreach ($headers as $k => $v) {
+            $lines[] = "$k: $v";
+        }
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => $method,
+                'header' => implode("\r\n", $lines),
+                'content' => $body ?? '',
+                'timeout' => $this->timeout,
+                'ignore_errors' => true,
+                'follow_location' => ($options['follow'] ?? true) ? 1 : 0,
+                'max_redirects' => 5,
+                'protocol_version' => 1.1,
+            ],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $start = microtime(true);
+        $responseBody = @file_get_contents($url, false, $ctx);
+        $ms = (int) ((microtime(true) - $start) * 1000);
+        /** @var list<string> $raw */
+        $raw = $http_response_header ?? [];
+        if ($responseBody === false && $raw === []) {
+            $err = error_get_last()['message'] ?? 'no answer';
+            throw new \RuntimeException("HTTP $method $url failed: $err");
+        }
+        // with redirects PHP lists every response's headers; keep the last block
+        $status = 0;
+        $parsed = [];
+        foreach ($raw as $line) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m)) {
+                $status = (int) $m[1];
+                $parsed = [];
+                continue;
+            }
+            if (str_contains($line, ':')) {
+                [$k, $v] = explode(':', $line, 2);
+                $parsed[strtolower(trim($k))][] = trim($v);
+            }
+        }
+        return ['status' => $status, 'headers' => $parsed, 'body' => (string) $responseBody, 'ms' => $ms];
+    }
+
+    public function get(string $url, array $headers = []): array
+    {
+        return $this->request('GET', $url, null, $headers);
+    }
+
+    /** Downloads to $target and checks sha256 before the file is moved into place. */
+    public function download(string $url, string $target, string $sha256): void
+    {
+        // streamed in chunks: bundles are hundreds of MB, far above PHP's memory_limit
+        $ctx = stream_context_create([
+            'http' => ['method' => 'GET', 'header' => 'User-Agent: ' . $this->userAgent, 'timeout' => $this->timeout, 'follow_location' => 1, 'max_redirects' => 5, 'ignore_errors' => true],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $in = @fopen($url, 'rb', false, $ctx);
+        if ($in === false) {
+            throw new \RuntimeException("Download of $url failed: " . (error_get_last()['message'] ?? 'no answer'));
+        }
+        $status = 0;
+        foreach (stream_get_meta_data($in)['wrapper_data'] ?? [] as $line) {
+            if (is_string($line) && preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m)) {
+                $status = (int) $m[1];
+            }
+        }
+        if ($status !== 200 && !str_starts_with($url, 'file://')) {
+            fclose($in);
+            throw new \RuntimeException("Download of $url answered $status");
+        }
+        $tmp = $target . '.part';
+        $out = fopen($tmp, 'wb');
+        if ($out === false) {
+            fclose($in);
+            throw new \RuntimeException("Cannot write $tmp");
+        }
+        $hash = hash_init('sha256');
+        $start = microtime(true);
+        $bytes = 0;
+        while (!feof($in)) {
+            $chunk = fread($in, 1 << 20);
+            if ($chunk === false) {
+                break;
+            }
+            hash_update($hash, $chunk);
+            fwrite($out, $chunk);
+            $bytes += strlen($chunk);
+        }
+        fclose($in);
+        fclose($out);
+        $this->lastDownload = ['bytes' => $bytes, 'seconds' => microtime(true) - $start];
+        $actual = hash_final($hash);
+        if (!hash_equals(strtolower($sha256), $actual)) {
+            @unlink($tmp);
+            throw new ChecksumMismatch($url, $sha256, $actual);
+        }
+        rename($tmp, $target);
+    }
+
+    /** @var array{bytes:int,seconds:float}|null size and time of the last download (for speed buckets) */
+    public ?array $lastDownload = null;
+}

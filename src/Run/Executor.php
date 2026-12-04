@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Run;
+
+use Exponential\Installer\Plan\Plan;
+use Exponential\Installer\Plan\Planner;
+use Exponential\Installer\Recipe\Expression;
+use Exponential\Installer\Step\ActionRegistry;
+use Exponential\Installer\Step\Context;
+use Exponential\Installer\Step\StepFailed;
+use Exponential\Installer\Telemetry\ErrorClass;
+use Exponential\Installer\Ui\Ui;
+
+/**
+ * Runs a plan: for every step check first, apply only when needed, journal everything, stop at the first failure
+ * and replay the registered undos in reverse. A dry run checks and reports, and changes nothing.
+ */
+final class Executor
+{
+    public function __construct(private ActionRegistry $actions)
+    {
+    }
+
+    public function run(Plan $plan, Context $context, Ui $ui): RunResult
+    {
+        $journal = $context->journal;
+        foreach ($plan->secretNames as $n) {
+            if (is_string($plan->parameters[$n] ?? null)) {
+                $journal->secret($plan->parameters[$n]);
+            }
+        }
+        $journal->log('plan', $plan->toArray() + ['dry_run' => $context->dryRun]);
+        $start = microtime(true);
+        $states = [];
+        $exports = [];
+        $undos = [];
+        $total = count($plan->steps);
+
+        foreach ($plan->steps as $i => $step) {
+            $action = $this->actions->get($step->action);
+            $ui->stepStarted($step, $i, $total);
+            try {
+                $with = self::late($step->with, $context->vars + ['out' => $exports]);
+            } catch (\InvalidArgumentException $e) {
+                if (!$context->dryRun) {
+                    throw $e;
+                }
+                // a dry run has no outputs of earlier steps: the step is planned as it stands
+                $states[$step->id] = ['state' => 'plan', 'seconds' => 0.0, 'detail' => $step->title . ' (uses the result of an earlier step)'];
+                $ui->stepFinished($step, 'plan', $states[$step->id]['detail'], 0.0);
+                continue;
+            }
+            $t0 = microtime(true);
+            $journal->log('step.start', ['step' => $step->id, 'action' => $step->action]);
+            try {
+                $check = $action->check($with, $context);
+                $journal->log('step.check', ['step' => $step->id, 'done' => $check->done, 'detail' => $check->detail]);
+                if ($check->done) {
+                    $states[$step->id] = ['state' => 'skip', 'seconds' => microtime(true) - $t0, 'detail' => $check->detail];
+                    $ui->stepFinished($step, 'skip', $check->detail, microtime(true) - $t0);
+                    continue;
+                }
+                if ($context->dryRun) {
+                    $detail = $check->detail !== '' ? $check->detail : $action->describe($with);
+                    $states[$step->id] = ['state' => 'plan', 'seconds' => 0.0, 'detail' => $detail];
+                    $ui->stepFinished($step, 'plan', $detail, 0.0);
+                    continue;
+                }
+                $outcome = $action->apply($with, $context);
+                foreach ($outcome->secrets as $secret) {
+                    $journal->secret($secret);
+                }
+                $exports[$step->id] = $outcome->exports + $outcome->secrets;
+                $context->vars['out'] = $exports;
+                if ($outcome->undo !== null) {
+                    $undos[] = [$step, $outcome->undo];
+                }
+                $seconds = microtime(true) - $t0;
+                $journal->log('step.done', ['step' => $step->id, 'seconds' => round($seconds, 3), 'detail' => $outcome->detail, 'exports' => $outcome->exports, 'undo' => $outcome->undo !== null]);
+                $states[$step->id] = ['state' => 'ok', 'seconds' => $seconds, 'detail' => $outcome->detail];
+                $ui->stepFinished($step, 'ok', $outcome->detail, $seconds);
+            } catch (\Throwable $e) {
+                $seconds = microtime(true) - $t0;
+                $class = $e instanceof StepFailed ? $e->errorClass : ErrorClass::UNKNOWN;
+                $hint = $e instanceof StepFailed ? $e->hint : '';
+                $journal->log('step.fail', ['step' => $step->id, 'seconds' => round($seconds, 3), 'error' => $e->getMessage(), 'error_class' => $class]);
+                $states[$step->id] = ['state' => 'fail', 'seconds' => $seconds, 'detail' => $e->getMessage()];
+                $ui->stepFinished($step, 'fail', $e->getMessage() . ($hint !== '' ? "\n$hint" : ''), $seconds);
+                if ($step->continueOnError) {
+                    continue;
+                }
+                $rolledBack = $this->rollback($undos, $context, $ui);
+                return new RunResult($journal->runId, false, $states, $exports, $step->id, $class, $e->getMessage(), $rolledBack, microtime(true) - $start);
+            }
+        }
+        $journal->log('run.done', ['seconds' => round(microtime(true) - $start, 3)]);
+        return new RunResult($journal->runId, true, $states, $exports, null, null, null, false, microtime(true) - $start);
+    }
+
+    /** @param list<array{0:\Exponential\Installer\Plan\PlannedStep,1:array}> $undos */
+    public function rollback(array $undos, Context $context, Ui $ui): bool
+    {
+        if ($undos === []) {
+            return false;
+        }
+        foreach (array_reverse($undos) as [$step, $undo]) {
+            try {
+                $this->actions->get($step->action)->undo($undo, $context);
+                $context->journal->log('step.undo', ['step' => $step->id]);
+                $ui->notice('info', "undone: {$step->id}");
+            } catch (\Throwable $e) {
+                $context->journal->log('step.undo-fail', ['step' => $step->id, 'error' => $e->getMessage()]);
+                $ui->notice('warn', "undo of {$step->id} failed: " . $e->getMessage());
+            }
+        }
+        return true;
+    }
+
+    private static function late(array $with, array $vars): array
+    {
+        $out = [];
+        foreach ($with as $k => $v) {
+            $out[$k] = is_array($v) ? self::late($v, $vars) : (Planner::isDeferred($v) ? Expression::render($v, $vars) : $v);
+        }
+        return $out;
+    }
+}

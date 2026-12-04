@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://install.exponential.earth/schema/recipe.schema.json",
+  "title": "Exponential Installer recipe",
+  "description": "A small declarative file: parameters, includes and steps. Each step names a built-in or plugin action. Keys starting with x- are reserved for third parties.",
+  "type": "object",
+  "required": ["schema", "name", "title", "steps"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": true },
+  "properties": {
+    "schema": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$", "maxLength": 64 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "summary": { "type": "string", "maxLength": 400 },
+    "tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } },
+    "hidden": { "type": "boolean" },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "php": { "type": "string", "pattern": "^>=\\d+\\.\\d+$" },
+        "extensions": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" } },
+        "os": { "type": "array", "items": { "enum": ["linux", "darwin", "freebsd"] } },
+        "root": { "type": "boolean" }
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/parameter" }
+    },
+    "include": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$" } },
+    "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } }
+  },
+  "$defs": {
+    "parameter": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": true },
+      "properties": {
+        "type": { "enum": ["string", "path", "host", "choice", "bool", "int", "secret", "url", "email"] },
+        "default": {},
+        "choices": { "type": "array", "items": { "type": ["string", "integer"] }, "minItems": 1 },
+        "prompt": { "type": "string", "maxLength": 120 },
+        "help": { "type": "string", "maxLength": 400 },
+        "env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "required": { "type": "boolean" },
+        "generate": { "enum": ["password"] }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["id", "action"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": true },
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 80 },
+        "action": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+        "with": { "type": "object" },
+        "when": { "type": ["string", "boolean"] },
+        "after": { "type": "array", "items": { "type": "string" } },
+        "continue_on_error": { "type": "boolean" }
+      }
+    }
+  }
+}

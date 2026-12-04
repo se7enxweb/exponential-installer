@@ -1,0 +1,16 @@
+/* installer/admin (extension expinstaller): only what the shared components (a4-card, a4-table, a4-toolbar,
+   a4-filterbar, a4-badge, a4-meter, a4-bars, a4-pct-N) do not do. Tokens only; they carry their dark values. */
+.a4-installer-tabs { flex-wrap: wrap; gap: var(--a4-space-1); margin: 0 0 var(--a4-space-3); }
+.a4-installer-tabs .is-active { color: var(--a4-accent-text); border-color: var(--a4-accent); }
+.a4-installer-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--a4-space-2); margin: 0 0 var(--a4-space-3); }
+.a4-installer-period { color: var(--a4-muted); font-size: var(--a4-text-s); font-variant-numeric: tabular-nums; }
+.a4-installer-section { margin: 0 0 var(--a4-space-4); }
+.a4-installer-section h2 { margin: 0 0 var(--a4-space-2); font-size: var(--a4-text-m); }
+.a4-installer-note { color: var(--a4-muted); font-size: var(--a4-text-s); }
+.a4-installer-bars td:nth-child(2) { width: 50%; }
+.a4-installer-bars td { font-variant-numeric: tabular-nums; }
+.a4-installer-days { margin: 0 0 var(--a4-space-2); }
+.a4-installer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22em, 1fr)); gap: var(--a4-space-3); }
+@media (max-width: 960px) {
+  .a4-installer-bars td:nth-child(2) { width: 35%; }
+}

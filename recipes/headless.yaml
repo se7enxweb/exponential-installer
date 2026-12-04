@@ -1,0 +1,16 @@
+schema: 1
+name: headless
+title: Headless (GraphQL and OpenAPI)
+summary: The GraphQL API and the REST content API with its OpenAPI 3.1 document, generated from the content classes.
+tags: [headless, graphql, openapi]
+parameters:
+  path: { type: path, default: "./exponential", prompt: "Exponential folder" }
+steps:
+  - id: graphql-lib
+    title: GraphQL library
+    action: composer.require
+    with: { path: "{{ path }}", packages: ["webonyx/graphql-php:^15.32.3"] }
+  - id: enable
+    title: Switch the APIs on (exp:graphql:enable)
+    action: exponential.console
+    with: { path: "{{ path }}", args: ["exp:graphql:enable", "--apply"] }

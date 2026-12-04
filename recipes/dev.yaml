@@ -1,0 +1,9 @@
+schema: 1
+name: dev
+title: Development
+summary: Quickstart with the code as Git clones (kernel and extensions), for building sites and contributing.
+tags: [dev, git]
+include: [quickstart]
+parameters:
+  version: { type: string, default: "dev-main" }
+steps: []

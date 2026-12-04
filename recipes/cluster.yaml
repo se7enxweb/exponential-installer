@@ -1,0 +1,21 @@
+schema: 1
+name: cluster
+title: Cluster
+summary: The load balancer of a cluster - HAProxy in front of the web nodes (each made with node add web and cluster join), PgBouncer on the database node (node add db).
+tags: [cluster, haproxy]
+requires: { os: [linux], root: true }
+parameters:
+  backends: { type: string, default: "127.0.0.1:8087", prompt: "Web nodes (host:port, comma separated)" }
+  bind: { type: string, default: ":80", prompt: "Listen on" }
+steps:
+  - id: packages
+    title: HAProxy
+    action: pkg.ensure
+    with: { apt: [haproxy], dnf: [haproxy], apk: [haproxy] }
+  - id: haproxy-conf
+    title: HAProxy backends
+    action: haproxy.backend
+    with: { servers: "{{ backends }}", bind: "{{ bind }}" }
+  - id: haproxy
+    action: service.systemd
+    with: { unit: haproxy, state: reloaded }

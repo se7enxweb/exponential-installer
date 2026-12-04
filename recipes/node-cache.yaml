@@ -1,0 +1,15 @@
+schema: 1
+name: node-cache
+title: Cache node
+summary: Prepares this machine as the cache node - Valkey for the content view, INI and template block caches.
+tags: [cluster, node, valkey]
+requires: { os: [linux], root: true }
+parameters: {}
+steps:
+  - id: packages
+    title: Valkey
+    action: pkg.ensure
+    with: { apt: [valkey], dnf: [valkey], apk: [valkey] }
+  - id: valkey
+    action: service.systemd
+    with: { unit: valkey, state: started }

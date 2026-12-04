@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Keys ────────────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│   tab / shift-tab     move focus between panes                               │
+│   ↑ ↓ / j k       move or scroll                                             │
+│   l                   log pane full height                                   │
+│   z                   zoom the focused pane                                  │
+│   enter               select                                                 │
+│   ?                   this help                                              │
+│   q                   quit (asks while a step runs)                          │
+│   --plain             one line per event, for screen readers and CI          │
+│   --reduced-motion    no animation                                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ tab focus  l log  z zoom  ↑↓ scroll  ? help  q quit

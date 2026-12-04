@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Step\Action;
+
+use Exponential\Installer\Step\Check;
+use Exponential\Installer\Step\Context;
+use Exponential\Installer\Step\Outcome;
+use Exponential\Installer\Step\StepFailed;
+use Exponential\Installer\Telemetry\ErrorClass;
+
+/**
+ * The kernel's own unattended install: `console exp:install --apply` (6.0.15 and later), which builds the
+ * kickstart configuration from options and runs the kickstarter in the same process. The generated administrator
+ * password is read from var/log/initial-admin-password, which the kernel writes owner-only.
+ */
+final class ExponentialInstall extends BaseAction
+{
+    public function name(): string
+    {
+        return 'exponential.install';
+    }
+
+    public function schema(): array
+    {
+        $s = ['type' => 'string'];
+        return self::object([
+            'path' => $s, 'url' => $s, 'db' => $s, 'db_host' => $s, 'db_name' => $s, 'db_user' => $s, 'db_password' => $s,
+            'package' => $s, 'title' => $s, 'email' => $s, 'language' => $s, 'password' => $s,
+            'access' => ['enum' => ['path', 'port', 'host']], 'host' => $s, 'admin_host' => $s, 'port' => $s, 'admin_port' => $s,
+            'crontab' => ['type' => 'boolean'],
+        ], ['path', 'url']);
+    }
+
+    public function describe(array $with): string
+    {
+        return 'Exponential install (' . ($with['db'] ?? 'sqlite') . ', ' . ($with['package'] ?? 'sevenx_multisite') . ") at {$with['url']}";
+    }
+
+    public static function installed(string $path): bool
+    {
+        return is_file("$path/settings/override/site.ini.append.php") && (is_file("$path/var/log/initial-admin-password") || is_file("$path/var/exp-install.done"));
+    }
+
+    public function check(array $with, Context $context): Check
+    {
+        $path = rtrim($with['path'], '/');
+        if (self::installed($path)) {
+            return Check::done('Exponential is installed in ' . $path);
+        }
+        return Check::needed();
+    }
+
+    /** @return list<string> */
+    public static function arguments(array $with, bool $root): array
+    {
+        $args = ['exp:install', '--apply'];
+        $map = ['url' => 'url', 'db' => 'db', 'db_host' => 'db-host', 'db_name' => 'db-name', 'db_user' => 'db-user', 'package' => 'package',
+                'title' => 'title', 'email' => 'email', 'language' => 'language', 'access' => 'access', 'host' => 'host',
+                'admin_host' => 'admin-host', 'port' => 'port', 'admin_port' => 'admin-port'];
+        foreach ($map as $key => $opt) {
+            if (isset($with[$key]) && $with[$key] !== '') {
+                $args[] = "--$opt=" . $with[$key];
+            }
+        }
+        $args[] = empty($with['password']) ? '--random-password' : '--password=' . $with['password'];
+        if (isset($with['crontab']) && $with['crontab'] === false) {
+            $args[] = '--no-crontab';
+        }
+        if ($root) {
+            $args[] = '--allow-root-user';
+        }
+        return $args;
+    }
+
+    /** The kernel's own FAIL lines of an install that finished, e.g. its migration run. */
+    public static function kernelWarning(string $out): string
+    {
+        preg_match_all('/^\s*([A-Z][A-Za-z ]+): FAIL\b[^|\n]*/m', $out, $m);
+        return implode('; ', array_map('trim', $m[0]));
+    }
+
+    public function apply(array $with, Context $context): Outcome
+    {
+        $path = rtrim($with['path'], '/');
+        $console = self::console($path);
+        if (!is_file("$path/bin/php/install.php")) {
+            throw new StepFailed('This Exponential version has no unattended install (exp:install arrived in 6.0.15)', ErrorClass::KERNEL_TOO_OLD, 'Use the channel "main" (or 6.0.15 and later): exp-install --channel=main');
+        }
+        $env = [];
+        if (!empty($with['db_password'])) {
+            $env['EXP_INSTALL_DB_PASSWORD'] = $with['db_password'];
+            $context->journal->secret($with['db_password']);
+        }
+        if (!empty($with['password'])) {
+            $context->journal->secret($with['password']);
+        }
+        $since = time() - 1;
+        $argv = [$context->php(), $console, ...self::arguments($with, (bool) $context->facts->get('root'))];
+        $context->journal->log('exec', ['argv' => $argv, 'cwd' => $path]);
+        $result = $context->runner->run($argv, $path, $env, fn (string $l) => $context->line($l), 1800);
+        $context->journal->log('exec.done', ['exit' => $result->exit, 'seconds' => round($result->seconds, 3), 'tail' => $result->tail(4)]);
+        $warning = '';
+        if (!$result->ok()) {
+            // the kernel ends with exit 1 when a follow-up (such as its migration run) failed after the site was
+            // installed; the health checks after this step decide whether the site works
+            if (!str_contains($result->out, 'Exponential is installed')) {
+                throw new StepFailed('exp:install ended with exit ' . $result->exit . ":\n" . $result->tail(), ErrorClass::INSTALL);
+            }
+            $warning = self::kernelWarning($result->out);
+        }
+        $password = (string) ($with['password'] ?? '');
+        $pwFile = "$path/var/log/initial-admin-password";
+        clearstatcache();
+        if ($password === '' && is_file($pwFile) && preg_match('/^Password: (.+)$/m', (string) file_get_contents($pwFile), $m)) {
+            $password = rtrim($m[1]);
+        }
+        if ($password === '' && preg_match('/password[^:\n]*:\s*(\S{10,})/i', $result->out, $m)) {
+            $password = $m[1];
+        }
+        if ($password === '') {
+            throw new StepFailed('The install finished but no administrator password was recorded', ErrorClass::INSTALL);
+        }
+        @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
+        $url = rtrim($with['url'], '/');
+        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), null, [
+            'url' => $url,
+            'site_url' => $url . '/site/',
+            'admin_url' => $url . '/admin/user/login',
+            'admin_user' => 'admin',
+            'password_file' => $pwFile,
+        ], ['admin_password' => $password]);
+    }
+}

@@ -1,0 +1,225 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Release tool of the Exponential Installer (build host only, not shipped in the phar).
+ *
+ *   bin/release keygen --dir=<dir>                   new minisign pair: <dir>/minisign.key (0600) and minisign.pub
+ *   bin/release phar --out=build/exp-install.phar [--version=X]
+ *   bin/release installer --out=build/installer.sh --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
+ *   bin/release manifest --out=DIR --channel=C --base=URL --key=FILE --phar=FILE [--version=X] [--php-base=URL]
+ *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig
+ *   bin/release sign <file> --key=FILE --comment=TEXT
+ *   bin/release verify <file> --pubkey=FILE
+ *
+ * The secret key is read from its file and never printed.
+ */
+
+require __DIR__ . '/../vendor/autoload.php';
+
+use Exponential\Installer\Sign\Minisign;
+
+$root = dirname(__DIR__);
+$args = array_slice($argv, 1);
+$cmd = array_shift($args) ?? 'help';
+$opts = [];
+$pos = [];
+foreach ($args as $a) {
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $a, $m)) {
+        $opts[$m[1]] = $m[2];
+    } elseif (str_starts_with($a, '--')) {
+        $opts[substr($a, 2)] = true;
+    } else {
+        $pos[] = $a;
+    }
+}
+function opt(array $o, string $k, ?string $default = null): string
+{
+    if (!isset($o[$k]) && $default === null) {
+        fwrite(STDERR, "missing --$k\n");
+        exit(2);
+    }
+    return (string) ($o[$k] ?? $default);
+}
+function version(string $root, array $o): string
+{
+    if (isset($o['version'])) {
+        return $o['version'];
+    }
+    preg_match("/VERSION = '([^']+)'/", (string) file_get_contents("$root/src/Version.php"), $m);
+    return $m[1];
+}
+function staticPins(string $root, string $phpBase): array
+{
+    $cfg = json_decode((string) file_get_contents("$root/config/static-php.json"), true);
+    $pins = [];
+    foreach ($cfg['platforms'] as $platform => $p) {
+        $pins[$platform] = ['url' => rtrim($phpBase !== '' ? $phpBase : $cfg['source'], '/') . '/' . $p['file'], 'sha256' => $p['sha256'], 'size' => $p['size'], 'version' => $cfg['version']];
+    }
+    return [$cfg['version'], $pins];
+}
+
+switch ($cmd) {
+    case 'keygen':
+        $dir = opt($opts, 'dir');
+        if (file_exists("$dir/minisign.key")) {
+            fwrite(STDERR, "FAIL: $dir/minisign.key exists; never overwritten\n");
+            exit(3);
+        }
+        @mkdir($dir, 0700, true);
+        chmod($dir, 0700);
+        $pair = Minisign::generate();
+        $old = umask(0077);
+        file_put_contents("$dir/minisign.key", $pair['secret']);
+        umask($old);
+        chmod("$dir/minisign.key", 0600);
+        file_put_contents("$dir/minisign.pub", $pair['public']);
+        echo "PASS: key id {$pair['id']}; public key $dir/minisign.pub; secret key $dir/minisign.key (0600)\n";
+        exit(0);
+
+    case 'phar':
+        $out = opt($opts, 'out');
+        $version = version($root, $opts);
+        @mkdir(dirname($out), 0755, true);
+        @unlink($out);
+        if (ini_get('phar.readonly')) {
+            fwrite(STDERR, "run with php -d phar.readonly=0\n");
+            exit(2);
+        }
+        // the phar carries the autoloader without the development packages
+        passthru('composer dump-autoload --no-dev --optimize --quiet --working-dir=' . escapeshellarg($root), $rc);
+        if ($rc !== 0) {
+            fwrite(STDERR, "composer dump-autoload --no-dev failed\n");
+            exit(1);
+        }
+        register_shutdown_function(static fn () => passthru('composer dump-autoload --quiet --working-dir=' . escapeshellarg($root)));
+        $phar = new Phar($out, 0, 'exp-install.phar');
+        $phar->startBuffering();
+        $files = [];
+        foreach (['src', 'recipes', 'schema', 'keys', 'vendor'] as $dir) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/$dir", FilesystemIterator::SKIP_DOTS));
+            foreach ($it as $f) {
+                $rel = substr($f->getPathname(), strlen($root) + 1);
+                if (preg_match('#^vendor/(phpunit|sebastian|theseer|phar-io|myclabs|nikic)/|/(tests?|docs?|example)/|\.(md|neon|xml|dist|nix|lock)$#i', $rel)) {
+                    continue;
+                }
+                $files[] = $rel;
+            }
+        }
+        sort($files);
+        foreach ($files as $rel) {
+            $content = (string) file_get_contents("$root/$rel");
+            if ($rel === 'keys/minisign.pub' && isset($opts['pubkey'])) {
+                $content = (string) file_get_contents($opts['pubkey']);   // test builds trust a test key
+            }
+            if ($rel === 'src/Version.php') {
+                $content = preg_replace("/VERSION = '[^']+'/", "VERSION = '$version'", $content) ?? $content;
+            }
+            $phar->addFromString($rel, $content);
+        }
+        $entry = (string) file_get_contents("$root/bin/exp-install");
+        $entry = preg_replace('/^#!.*\n/', '', $entry) ?? $entry;
+        $phar->addFromString('bin/exp-install', $entry);
+        $phar->setStub("#!/usr/bin/env php\n<?php Phar::mapPhar('exp-install.phar'); require 'phar://exp-install.phar/bin/exp-install'; __HALT_COMPILER(); ?>\n");
+        $phar->stopBuffering();
+        chmod($out, 0755);
+        echo 'PASS: ' . $out . ' ' . count($files) . ' files, sha256 ' . hash_file('sha256', $out) . "\n";
+        exit(0);
+
+    case 'installer':
+        $out = opt($opts, 'out');
+        $pub = Minisign::parsePublicKey((string) file_get_contents(opt($opts, 'pubkey')));
+        [$phpVersion, $pins] = staticPins($root, (string) ($opts['php-base'] ?? ''));
+        $lines = [];
+        foreach ($pins as $platform => $p) {
+            $lines[] = "        $platform) echo '{$p['url']} {$p['sha256']}' ;;";
+        }
+        $tpl = (string) file_get_contents("$root/src/sh/installer.sh.in");
+        $script = strtr($tpl, [
+            '@VERSION@' => version($root, $opts),
+            '@BASE_URL@' => rtrim(opt($opts, 'base'), '/'),
+            '@PUBKEY@' => base64_encode('Ed' . $pub['id'] . $pub['key']),
+            '@PHP_VERSION@' => $phpVersion,
+            '@PHP_PINS@' => implode("\n", $lines),
+        ]);
+        @mkdir(dirname($out), 0755, true);
+        file_put_contents($out, $script);
+        chmod($out, 0755);
+        echo "PASS: $out sha256 " . hash_file('sha256', $out) . "\n";
+        exit(0);
+
+    case 'manifest':
+        $outDir = opt($opts, 'out');
+        $channel = opt($opts, 'channel');
+        $base = rtrim(opt($opts, 'base'), '/');
+        $pharFile = opt($opts, 'phar');
+        $version = version($root, $opts);
+        [, $pins] = staticPins($root, (string) ($opts['php-base'] ?? ''));
+        $channels = json_decode((string) file_get_contents("$root/config/channels.json"), true);
+        $recipes = [];
+        $recipesUrl = rtrim((string) ($opts['recipes-url'] ?? "$base/api/v1/recipes"), '/');
+        foreach (glob("$root/recipes/*.yaml") ?: [] as $f) {
+            $recipes[basename($f, '.yaml')] = ['url' => "$recipesUrl/" . basename($f, '.yaml'), 'sha256' => hash_file('sha256', $f)];
+        }
+        $days = (int) ($opts['days'] ?? 7);
+        $manifest = [
+            'schema' => 1,
+            'channel' => $channel,
+            'version' => $version,
+            'issued' => gmdate('Y-m-d\TH:i:s\Z'),
+            'expires' => gmdate('Y-m-d\TH:i:s\Z', time() + $days * 86400),
+            'minimum_installer' => '0.1.0',
+            'exponential' => $channels[$channel],
+            'launcher' => ['url' => (string) ($opts['launcher-url'] ?? "$base/dl/exp-install-$version.phar"), 'sha256' => hash_file('sha256', $pharFile), 'size' => filesize($pharFile), 'version' => $version],
+            'php' => $pins,
+            'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle'])]] : []),
+            'recipes' => $recipes,
+        ];
+        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        @mkdir($outDir, 0755, true);
+        file_put_contents("$outDir/manifest-$channel.json", $json);
+        $sig = Minisign::sign($json, (string) file_get_contents(opt($opts, 'key')), "channel=$channel version=$version issued={$manifest['issued']}");
+        file_put_contents("$outDir/manifest-$channel.json.minisig", $sig);
+        echo "PASS: $outDir/manifest-$channel.json signed (expires {$manifest['expires']})\n";
+        exit(0);
+
+    case 'bundle':
+        // the fast path of quickstart: the result of composer create-project (vendor included) as one tar.gz
+        $out = opt($opts, 'out');
+        $channel = opt($opts, 'channel', 'stable');
+        $channels = json_decode((string) file_get_contents("$root/config/channels.json"), true);
+        $work = sys_get_temp_dir() . '/exp-bundle-' . bin2hex(random_bytes(4));
+        mkdir($work, 0755, true);
+        $cmd = sprintf('composer create-project --no-interaction --no-progress --prefer-dist %s %s %s', escapeshellarg($channels[$channel]['package']), escapeshellarg("$work/exponential"), escapeshellarg($channels[$channel]['version']));
+        passthru($cmd, $rc);
+        if ($rc !== 0) {
+            fwrite(STDERR, "FAIL: composer create-project\n");
+            exit(1);
+        }
+        @mkdir(dirname($out), 0755, true);
+        passthru(sprintf('tar -czf %s -C %s --sort=name --owner=0 --group=0 --numeric-owner exponential', escapeshellarg($out), escapeshellarg($work)), $rc);
+        echo ($rc === 0 ? 'PASS: ' : 'FAIL: ') . "$out sha256 " . hash_file('sha256', $out) . " (work folder $work left for inspection)\n";
+        exit($rc);
+
+    case 'sign':
+        $file = $pos[0] ?? '';
+        $sig = Minisign::sign((string) file_get_contents($file), (string) file_get_contents(opt($opts, 'key')), opt($opts, 'comment', 'file=' . basename($file)));
+        file_put_contents("$file.minisig", $sig);
+        echo "PASS: $file.minisig\n";
+        exit(0);
+
+    case 'verify':
+        $file = $pos[0] ?? '';
+        try {
+            $trusted = Minisign::verify((string) file_get_contents($file), (string) file_get_contents("$file.minisig"), (string) file_get_contents(opt($opts, 'pubkey')));
+        } catch (Throwable $e) {
+            echo 'FAIL: ' . $e->getMessage() . "\n";
+            exit(3);
+        }
+        echo "PASS: $trusted\n";
+        exit(0);
+}
+fwrite(STDERR, "usage: bin/release keygen|phar|installer|manifest|sign|verify (see the header of this file)\n");
+exit(2);

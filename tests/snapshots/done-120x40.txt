@@ -1,0 +1,40 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Done ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│   ✔ Exponential is installed and live.  64s                                                                          │
+│                                                                                                                      │
+│   Site              http://localhost:8087/site/                                                                      │
+│   Admin login       http://localhost:8087/admin/user/login                                                           │
+│   User              admin                                                                                            │
+│   Password          xxxxxxxxxxxxxxxxxxxxxxxx  (shown once; saved 0600)                                               │
+│   Time              64.2 s                                                                                           │
+│                                                                                                                      │
+│   Share anonymous install results?   Yes  [ No ]                                                                     │
+│   y / n, ←→ and enter. What would be sent: exp-install telemetry show                                                │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ close  ? help

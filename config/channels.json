@@ -1,0 +1,6 @@
+{
+  "comment": "Which Exponential each channel installs. The unattended install (exp:install) arrived with 6.0.15; until v6.0.15 is tagged, stable and beta install the 6.0.15 line from main.",
+  "stable": { "package": "se7enxweb/exponential", "version": "dev-main" },
+  "beta":   { "package": "se7enxweb/exponential", "version": "dev-main" },
+  "main":   { "package": "se7enxweb/exponential", "version": "dev-main" }
+}

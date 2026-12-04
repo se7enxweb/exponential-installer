@@ -1,0 +1,15 @@
+schema: 1
+name: upgrade
+title: Upgrade through xne
+summary: Upgrades an installation with xne - plan, verified backup, upgrade, health check, automatic rollback.
+tags: [upgrade, xne]
+hidden: true
+parameters:
+  root: { type: path, required: true }
+  channel: { type: choice, choices: [stable, beta, main, security], default: stable }
+  to: { type: string, default: "" }
+steps:
+  - id: upgrade
+    title: xne upgrade
+    action: xne.run
+    with: { command: upgrade, root: "{{ root }}", channel: "{{ channel }}", to: "{{ to }}" }

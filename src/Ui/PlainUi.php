@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Ui;
+
+use Exponential\Installer\Host\Facts;
+use Exponential\Installer\Plan\Plan;
+use Exponential\Installer\Plan\PlannedStep;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * One line per event, no cursor movement, no animation: for CI logs, screen readers, pipes. Colour only when
+ * the output supports it and NO_COLOR is not set; every state is also a word.
+ */
+class PlainUi implements Ui
+{
+    protected bool $color;
+
+    public function __construct(protected OutputInterface $out, protected bool $yes = true, bool $color = false, protected bool $verbose = false)
+    {
+        $this->color = $color;
+    }
+
+    protected function paint(string $role, string $text): string
+    {
+        return $this->color ? "\033[" . (Theme::ANSI[$role] ?? '0') . 'm' . $text . "\033[0m" : $text;
+    }
+
+    public function start(string $title): void
+    {
+        $this->out->writeln($this->paint('accent', $title));
+    }
+
+    public function facts(Facts $facts): void
+    {
+        $this->out->writeln(sprintf('host: %s %s %s, PHP %s%s, %s', $facts->get('distro') ?: $facts->get('os'), $facts->get('distro_version'), $facts->get('arch'), $facts->get('php_version'), $facts->get('php_static') ? ' (static)' : '', $facts->get('root') ? 'root' : 'user'));
+    }
+
+    public function chooseMode(int $seconds): string
+    {
+        return 'quickstart';
+    }
+
+    public function chooseRecipe(array $recipes, string $default): string
+    {
+        return $default;
+    }
+
+    public function ask(string $name, array $definition, mixed $default): mixed
+    {
+        return $default;
+    }
+
+    public function showPlan(Plan $plan): void
+    {
+        $this->out->writeln("plan: {$plan->recipe}, " . count($plan->steps) . ' steps');
+        foreach ($plan->steps as $i => $s) {
+            $this->out->writeln(sprintf('  %2d. %-14s %s', $i + 1, $s->id, $s->title));
+        }
+    }
+
+    public function confirm(string $question, bool $default): bool
+    {
+        return $this->yes ? $default : false;   // no terminal to ask: only --yes agrees
+    }
+
+    public function stepStarted(PlannedStep $step, int $index, int $total): void
+    {
+        $this->out->writeln(sprintf('[%d/%d] %s: %s', $index + 1, $total, $step->id, $step->title));
+    }
+
+    public function line(string $text): void
+    {
+        if ($this->verbose) {
+            $this->out->writeln('    ' . $text);
+        }
+    }
+
+    public function stepFinished(PlannedStep $step, string $state, string $detail, float $seconds): void
+    {
+        $role = ['ok' => 'ok', 'skip' => 'muted', 'fail' => 'fail', 'plan' => 'accent'][$state] ?? 'ink';
+        $this->out->writeln(sprintf('[%s] %s %s%s', $this->paint($role, Glyphs::word($state)), $step->id, Glyphs::seconds($seconds), $detail !== '' ? ' - ' . str_replace("\n", "\n      ", $detail) : ''));
+    }
+
+    public function notice(string $level, string $text): void
+    {
+        $this->out->writeln($this->paint($level === 'warn' ? 'warn' : ($level === 'error' ? 'fail' : 'muted'), "$level: $text"));
+    }
+
+    public function summary(bool $ok, array $summary): void
+    {
+        $this->out->writeln($ok ? $this->paint('ok', 'PASS') : $this->paint('fail', 'FAIL'));
+        foreach ($summary as $k => $v) {
+            $this->out->writeln(sprintf('  %-16s %s', $k, $v));
+        }
+    }
+
+    public function finish(): void
+    {
+    }
+
+    public function interactive(): bool
+    {
+        return false;
+    }
+}

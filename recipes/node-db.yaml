@@ -1,0 +1,26 @@
+schema: 1
+name: node-db
+title: Database node
+summary: Prepares this machine as the database node - PostgreSQL with PgBouncer in front.
+tags: [cluster, node, postgresql]
+requires: { os: [linux], root: true }
+parameters:
+  pool_size: { type: int, default: 40 }
+steps:
+  - id: packages
+    title: PostgreSQL and PgBouncer
+    action: pkg.ensure
+    with:
+      apt: [postgresql, pgbouncer]
+      dnf: [postgresql-server, pgbouncer]
+      apk: [postgresql, pgbouncer]
+  - id: pgbouncer-conf
+    title: PgBouncer pool
+    action: file.write
+    with:
+      path: /etc/pgbouncer/exp-install.ini
+      mode: "0640"
+      content: "; written by exp-install (node-db)\n[pgbouncer]\npool_mode = transaction\ndefault_pool_size = {{ pool_size }}\nlisten_addr = 127.0.0.1\nlisten_port = 6432\n"
+  - id: pgbouncer
+    action: service.systemd
+    with: { unit: pgbouncer, state: restarted }

@@ -1,0 +1,15 @@
+schema: 1
+name: node-web
+title: Web node
+summary: Prepares this machine as a web node of a cluster - PHP with the extensions Exponential needs, Velocity ready.
+tags: [cluster, node]
+requires: { os: [linux], root: true }
+parameters: {}
+steps:
+  - id: packages
+    title: PHP and tools
+    action: pkg.ensure
+    with:
+      apt: [php-cli, php-fpm, php-intl, php-xsl, php-mbstring, php-gd, php-sqlite3, php-pgsql, php-mysql, php-curl, php-xml, php-zip, git, unzip]
+      dnf: [php-cli, php-fpm, php-intl, php-xml, php-mbstring, php-gd, php-pdo, php-pgsql, php-mysqlnd, php-sodium, git, unzip]
+      apk: [php83, php83-fpm, php83-intl, php83-xsl, php83-mbstring, php83-gd, php83-sqlite3, php83-pgsql, php83-mysqli, php83-curl, php83-dom, php83-simplexml, php83-phar, php83-iconv, php83-session, php83-sodium, git, unzip]

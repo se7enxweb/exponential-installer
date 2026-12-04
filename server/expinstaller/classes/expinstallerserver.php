@@ -1,0 +1,157 @@
+<?php
+/**
+ * The request side of install.exponential.earth: every route counts its hit (expInstallerStats), passes the abuse
+ * check (expInstallerAbuse), and serves the signed files verbatim from var/expinstaller/ (written by the release
+ * tool on the build host). Before the launch ([InstallerSettings] Public=disabled) anonymous requests get 404;
+ * users with installer/preview or installer/admin see everything.
+ *
+ * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
+ * @license GNU General Public License v2.0 (or any later version)
+ * @package expinstaller
+ */
+
+class expInstallerServer
+{
+    public static function ini()
+    {
+        return eZINI::instance( 'expinstaller.ini' );
+    }
+
+    /** The folder with manifests, signatures, installer.sh, recipes and downloads. */
+    public static function filesDir()
+    {
+        $dir = self::ini()->variable( 'InstallerSettings', 'FilesDir' );
+        return $dir !== '' ? rtrim( $dir, '/' ) : eZSys::rootDir() . '/var/expinstaller';
+    }
+
+    public static function db()
+    {
+        return new expInstallerEzDb();
+    }
+
+    public static function stats()
+    {
+        return new expInstallerStats( self::db() );
+    }
+
+    public static function security()
+    {
+        return new expInstallerSecurity( self::db(), eZSys::rootDir() . '/var/expinstaller/alert.state' );
+    }
+
+    public static function abuse()
+    {
+        $abuse = new expInstallerAbuse( self::db(), self::security() );
+        $ini = self::ini();
+        foreach ( array( 'PerMinute' => 'per_minute', 'PerHour' => 'per_hour', 'BurstBinary' => 'burst_binary', 'LoopPerHour' => 'loop_per_hour', 'AsnPerMinute' => 'asn_per_minute', 'BlockSeconds' => 'block_seconds' ) as $k => $l )
+        {
+            if ( $ini->hasVariable( 'Abuse', $k ) )
+                $abuse->limits[$l] = (int)$ini->variable( 'Abuse', $k );
+        }
+        if ( $ini->hasVariable( 'Abuse', 'BadAsnList' ) )
+            $abuse->badAsns = array_map( 'intval', (array)$ini->variable( 'Abuse', 'BadAsnList' ) );
+        return $abuse;
+    }
+
+    /** Whether the current user may see the installer before the launch. */
+    public static function visible()
+    {
+        if ( self::ini()->variable( 'InstallerSettings', 'Public' ) === 'enabled' )
+            return true;
+        $user = eZUser::currentUser();
+        foreach ( array( 'preview', 'admin' ) as $f )
+        {
+            $access = $user->hasAccessTo( 'installer', $f );
+            if ( $access['accessWord'] !== 'no' )
+                return true;
+        }
+        return false;
+    }
+
+    public static function clientIp()
+    {
+        // the load balancer sets X-Forwarded-For; the last hop it added is the client
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? $_SERVER['REMOTE_ADDR'] : '';
+        if ( self::ini()->variable( 'InstallerSettings', 'TrustForwardedFor' ) === 'enabled' && !empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) )
+        {
+            $parts = array_map( 'trim', explode( ',', $_SERVER['HTTP_X_FORWARDED_FOR'] ) );
+            $ip = end( $parts );
+        }
+        return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
+    }
+
+    /**
+     * Counts the hit and checks abuse. Exits with 429 for a blocked source, 404 before the launch.
+     *
+     * @return string the ip hash
+     */
+    public static function begin( $route, array $extra = array() )
+    {
+        $ip = self::clientIp();
+        $country = expInstallerRequest::country( $ip );
+        $asn = expInstallerRequest::asn( $ip );
+        $hash = '';
+        try
+        {
+            $hash = self::stats()->record( array(
+                'route' => $route, 'status' => 200, 'user_agent' => isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '',
+                'referer' => isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : '', 'ip' => $ip, 'country' => $country, 'asn' => $asn,
+                'channel' => isset( $_GET['channel'] ) ? $_GET['channel'] : '',
+            ) + $extra );
+            $decision = self::abuse()->decide( $hash, $asn, $country, $route, strtolower( (string)parse_url( isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : '', PHP_URL_HOST ) ) );
+        }
+        catch ( \Exception $e )
+        {
+            eZDebug::writeError( 'expinstaller: counting failed: ' . $e->getMessage(), __METHOD__ );
+            $decision = null;
+        }
+        if ( $decision !== null )
+            self::finish( $decision['status'], 'text/plain', "Too many requests. Try again in {$decision['retry_after']} seconds.\n", array( 'Retry-After' => (string)$decision['retry_after'] ) );
+        if ( !self::visible() )
+            self::finish( 404, 'text/plain', "Not found\n" );
+        return $hash;
+    }
+
+    public static function finish( $status, $type, $body, array $headers = array() )
+    {
+        $texts = array( 200 => 'OK', 204 => 'No Content', 304 => 'Not Modified', 400 => 'Bad Request', 403 => 'Forbidden', 404 => 'Not Found', 413 => 'Payload Too Large', 429 => 'Too Many Requests' );
+        header( 'HTTP/1.1 ' . $status . ' ' . ( isset( $texts[$status] ) ? $texts[$status] : '' ) );
+        header( 'Content-Type: ' . $type );
+        header( 'X-Content-Type-Options: nosniff' );
+        foreach ( $headers as $k => $v )
+            header( "$k: $v" );
+        if ( $body !== '' )
+        {
+            header( 'Content-Length: ' . strlen( $body ) );
+            echo $body;
+        }
+        eZExecution::cleanExit();
+    }
+
+    /** Serves a file of the files folder verbatim, with its sha256 and an ETag; 404 when it is missing. */
+    public static function serveFile( $relative, $type, $maxAge )
+    {
+        $relative = ltrim( (string)$relative, '/' );
+        if ( strpos( $relative, '..' ) !== false || !preg_match( '#^[A-Za-z0-9._/-]+$#', $relative ) )
+            self::finish( 404, 'text/plain', "Not found\n" );
+        $file = self::filesDir() . '/' . $relative;
+        if ( !is_file( $file ) )
+            self::finish( 404, 'text/plain', "Not found\n" );
+        $body = (string)file_get_contents( $file );
+        $sha = hash( 'sha256', $body );
+        if ( isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) && trim( $_SERVER['HTTP_IF_NONE_MATCH'], '"' ) === $sha )
+            self::finish( 304, $type, '', array( 'ETag' => '"' . $sha . '"' ) );
+        self::finish( 200, $type, $body, array( 'ETag' => '"' . $sha . '"', 'X-Content-Sha256' => $sha, 'Cache-Control' => 'public, max-age=' . (int)$maxAge ) );
+    }
+
+    public static function channel()
+    {
+        $c = isset( $_GET['channel'] ) ? (string)$_GET['channel'] : 'stable';
+        return in_array( $c, array( 'stable', 'beta', 'main' ), true ) ? $c : 'stable';
+    }
+
+    public static function json( $data, $status = 200, $maxAge = 60 )
+    {
+        self::finish( $status, 'application/json', json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n", array( 'Cache-Control' => 'public, max-age=' . (int)$maxAge ) );
+    }
+}

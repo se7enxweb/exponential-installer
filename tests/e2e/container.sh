@@ -1,0 +1,30 @@
+#!/bin/sh
+# One end-to-end install in a fresh container: installer.sh -> PHP (system or static) -> phar -> quickstart,
+# then the front page must answer 200 and the administrator login must work (the recipe's own last steps).
+#   tests/e2e/container.sh <image> [base-url] [extra installer args]
+# The fixture server (tests/e2e/router.php) must listen on the host; the container shares the host network.
+set -eu
+IMAGE=$1
+BASE=${2:-http://127.0.0.1:8099}
+shift 2 2>/dev/null || shift $#
+ENGINE=$(command -v podman || command -v docker)
+case "$IMAGE" in
+    *alpine*) PREP='apk add --no-cache curl ca-certificates >/dev/null' ;;
+    *debian*|*ubuntu*) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates >/dev/null' ;;
+    *rocky*|*alma*|*fedora*) PREP='(dnf install -y -q --allowerasing curl ca-certificates >/dev/null 2>&1 || true)' ;;
+    *) PREP=true ;;
+esac
+START=$(date +%s)
+LOG=$(mktemp)
+# the second command proves the site still answers after the installer exited (the server outlives it)
+"$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "$PREP && cd /root && curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain $* && sleep 2 && curl -fsS -o /dev/null -w 'front page after exit: %{http_code}\n' http://localhost:8087/site/" | tee "$LOG"
+END=$(date +%s)
+grep -q '^PASS' "$LOG" || { echo "FAIL: $IMAGE: the installer did not end in PASS"; exit 1; }
+grep -q '^\[ok\] login' "$LOG" || { echo "FAIL: $IMAGE: no administrator login"; exit 1; }
+grep -q 'front page after exit: 200' "$LOG" || { echo "FAIL: $IMAGE: the site stopped with the installer"; exit 1; }
+SECONDS_INSTALL=$(sed -n 's/^  Time  *\([0-9]*\).*/\1/p' "$LOG" | tail -1)
+if [ -n "${MAX_SECONDS:-}" ] && [ "${SECONDS_INSTALL:-9999}" -gt "$MAX_SECONDS" ]; then
+    echo "FAIL: $IMAGE: the install took ${SECONDS_INSTALL} s, over ${MAX_SECONDS} s"
+    exit 1
+fi
+echo "PASS: $IMAGE quickstart: install ${SECONDS_INSTALL} s, all with container setup $((END - START)) s"

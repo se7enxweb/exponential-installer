@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://install.exponential.earth/schema/manifest.schema.json",
+  "title": "Exponential Installer manifest (signed with minisign)",
+  "type": "object",
+  "required": ["schema", "channel", "version", "issued", "expires", "launcher", "php", "recipes"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "channel": { "enum": ["stable", "beta", "main"] },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(\\.\\d+)?(-[a-z0-9.]+)?$" },
+    "issued": { "type": "string" },
+    "expires": { "type": "string" },
+    "minimum_installer": { "type": "string" },
+    "exponential": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "launcher": { "$ref": "#/$defs/artifact" },
+    "php": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(linux|darwin)-(x86_64|aarch64)(-musl)?$" },
+      "additionalProperties": { "$ref": "#/$defs/artifact" }
+    },
+    "artifacts": { "type": "object", "additionalProperties": { "$ref": "#/$defs/artifact" } },
+    "recipes": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/artifact" }
+    },
+    "next_key": { "type": "string" },
+    "mirrors": { "type": "array", "items": { "type": "string", "pattern": "^https://" } }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["url", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string", "pattern": "^(https://|http://127\\.0\\.0\\.1|http://localhost)" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "version": { "type": "string" }
+      }
+    }
+  }
+}

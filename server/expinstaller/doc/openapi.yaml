@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: Exponential Installer API (install.exponential.earth)
+  version: 1.0.0
+  license: { name: GPL-2.0-or-later, identifier: GPL-2.0-or-later }
+  description: >
+    The routes the installer uses. Every GET is counted without personal data (a daily-salted IP hash, deleted after
+    30 days). Before the launch anonymous requests get 404. To be merged into the server contract after the headless
+    contract work lands.
+servers:
+  - url: https://install.exponential.earth
+paths:
+  /installer.sh:
+    get:
+      summary: The POSIX sh bootstrap
+      responses:
+        '200': { description: The script, content: { text/x-shellscript: {} }, headers: { X-Content-Sha256: { schema: { type: string } } } }
+  /minisign.pub:
+    get:
+      summary: The release public key (minisign)
+      responses: { '200': { description: The key, content: { text/plain: {} } } }
+  /api/v1/manifest:
+    get:
+      summary: The signed manifest of a channel
+      parameters: [ { name: channel, in: query, schema: { enum: [stable, beta, main], default: stable } } ]
+      responses:
+        '200': { description: The manifest (schema/manifest.schema.json of exp-install), content: { application/json: {} } }
+        '304': { description: Not modified (ETag is the sha256) }
+  /api/v1/manifest.minisig:
+    get:
+      summary: The manifest's minisign signature; the trusted comment carries channel, version and issued time
+      parameters: [ { name: channel, in: query, schema: { enum: [stable, beta, main], default: stable } } ]
+      responses: { '200': { description: The signature, content: { text/plain: {} } } }
+  /api/v1/channels:
+    get:
+      summary: Channels with their current versions
+      responses: { '200': { description: Channels, content: { application/json: {} } } }
+  /api/v1/recipes/{name}:
+    get:
+      summary: One recipe (YAML); its sha256 is listed in the signed manifest
+      parameters: [ { name: name, in: path, required: true, schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,63}$' } } ]
+      responses: { '200': { description: The recipe, content: { application/yaml: {} } }, '404': { description: Unknown recipe } }
+  /api/v1/checksums:
+    get:
+      summary: sha256 of every published file
+      responses: { '200': { description: sha256sum format, content: { text/plain: {} } } }
+  /dl/{file}:
+    get:
+      summary: Launcher phars, static PHP builds and Exponential bundles (immutable, by versioned name)
+      parameters: [ { name: file, in: path, required: true, schema: { type: string } } ]
+      responses: { '200': { description: The file }, '429': { description: Throttled (Retry-After) } }
+  /api/v1/report:
+    post:
+      summary: An opt-in install outcome, or a verification failure (always sent by clients)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'https://install.exponential.earth/schema/telemetry.schema.json' } } }
+      responses: { '204': { description: Stored }, '400': { description: Not of the schema; nothing stored }, '413': { description: Over 4 KB } }
+  /api/v1/stats/{metric}:
+    get:
+      summary: Aggregates. installer/stats sees the public metrics, installer/admin also security, hotlink, route_status, client, ttfb, error_class, upgrade_path
+      parameters:
+        - { name: metric, in: path, required: true, schema: { enum: [summary, route, channel, installer_version, os_arch, php, country, recipe, launcher_version, funnel, outcome, exponential_version, security, hotlink, route_status, client, ttfb, error_class, upgrade_path] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses: { '200': { description: Rows (day, metric, dims, hits, uniques) }, '403': { description: Needs installer/admin } }

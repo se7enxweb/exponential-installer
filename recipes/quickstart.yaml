@@ -1,0 +1,107 @@
+schema: 1
+name: quickstart
+title: Quickstart
+summary: "Install, log in, go live: SQLite (or a local MySQL/PostgreSQL you choose), the 7x demo site, Smarty templates, served by Exponential Velocity (else PHP's server), cronjobs, a strong admin password shown once. With --domain a vhost and Let's Encrypt where possible."
+tags: [default, single, sqlite]
+requires:
+  php: ">=8.1"
+parameters:
+  path:
+    type: path
+    default: "./exponential"
+    prompt: "Install into"
+    env: EXP_INSTALL_PATH
+  database:
+    type: choice
+    choices: [sqlite, mysql, pgsql]
+    default: sqlite
+    prompt: "Database"
+    help: "SQLite needs no server. MySQL/MariaDB or PostgreSQL when one runs on this machine."
+    env: EXP_INSTALL_DB
+  db_host: { type: host, default: "localhost" }
+  db_user: { type: string, default: "" }
+  db_password: { type: secret, default: "", env: EXP_INSTALL_DB_PASSWORD }
+  domain:
+    type: string
+    default: ""
+    help: "A public domain that points at this machine; empty serves on a port of this host."
+    env: EXP_INSTALL_DOMAIN
+  port:
+    type: int
+    default: 8087
+    env: EXP_INSTALL_PORT
+  url:
+    type: url
+    default: "{{ ('https://' ~ domain) if domain != '' else ('http://localhost:' ~ port) }}"
+    help: "The address of the site; from --domain, else localhost and the port."
+  title:
+    type: string
+    default: "Exponential"
+    prompt: "Site title"
+  package:
+    type: string
+    default: "sevenx_multisite"
+    help: "The site package with its demo content."
+  version:
+    type: string
+    default: "{{ manifest.exponential.version }}"
+  serve:
+    type: choice
+    choices: [auto, qbix, php, none]
+    default: auto
+steps:
+  - id: php
+    action: php.require
+    with:
+      version: "8.1"
+      extensions: [dom, mbstring, simplexml, iconv, session, zlib, intl, xsl, sqlite3]
+      any_of: [[gd, imagick]]
+  - id: code
+    title: Get Exponential
+    action: composer.create-project
+    with:
+      package: "{{ manifest.exponential.package }}"
+      version: "{{ version }}"
+      path: "{{ path }}"
+  - id: install
+    title: Install the site (exp:install)
+    action: exponential.install
+    with:
+      path: "{{ path }}"
+      url: "{{ url }}"
+      db: "{{ database }}"
+      db_host: "{{ db_host }}"
+      db_user: "{{ db_user }}"
+      db_password: "{{ db_password }}"
+      package: "{{ package }}"
+      title: "{{ title }}"
+      crontab: "{{ not (facts.systemd and facts.root) }}"
+  - id: smarty
+    title: Smarty templates on
+    action: exponential.smarty
+    with: { path: "{{ path }}" }
+  - id: serve
+    title: Serve the site
+    action: exponential.serve
+    when: "{{ domain == '' }}"
+    with:
+      path: "{{ path }}"
+      url: "{{ out.install.url }}"
+      engine: "{{ serve }}"
+  - id: cron
+    title: Cronjobs
+    action: cron.timer
+    with: { path: "{{ path }}" }
+  - id: front-page
+    title: Front page answers
+    action: http.check
+    when: "{{ domain == '' }}"
+    with: { url: "{{ out.install.site_url }}", expect: 200 }
+  - id: login
+    title: Administrator login works
+    action: admin.login
+    when: "{{ domain == '' }}"
+    with:
+      url: "{{ out.install.admin_url }}"
+      user: admin
+      password: "{{ out.install.admin_password }}"

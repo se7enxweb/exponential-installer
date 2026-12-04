@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://install.exponential.earth/schema/telemetry.schema.json",
+  "title": "Exponential Installer reports",
+  "description": "The only two things the installer ever sends. 'outcome' only with telemetry turned on (opt-in); 'verify-failure' always, because a failed signature or checksum may mean an attack on the download path. Neither holds a path, a host name of the machine, a user name, an IP or an environment value.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["kind", "schema", "install_id", "recipe", "ok", "installer", "os", "arch", "php", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "outcome" },
+        "schema": { "const": 1 },
+        "install_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+        "recipe": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$" },
+        "mode": { "enum": ["quickstart", "custom", "recipe", "plan"] },
+        "ok": { "type": "boolean" },
+        "error_class": { "type": "string", "pattern": "^[a-z]+(\\.[a-z-]+)?$" },
+        "failed_step": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "seconds": { "type": "number" },
+        "installer": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$" },
+        "exponential": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{0,32}$" },
+        "php": { "type": "string", "pattern": "^\\d+\\.\\d+(\\.\\d+)?$" },
+        "php_static": { "type": "boolean" },
+        "os": { "enum": ["linux", "darwin", "freebsd"] },
+        "distro": { "type": "string", "pattern": "^[a-z0-9-]{0,24}$" },
+        "distro_version": { "type": "string", "pattern": "^[0-9.]{0,12}$" },
+        "arch": { "enum": ["x86_64", "aarch64", "other"] },
+        "db": { "enum": ["sqlite", "mysql", "pgsql", "other"] },
+        "engine": { "enum": ["qbix", "php", "frankenphp", "apache", "nginx", "none", "other"] },
+        "upgrade_from": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{0,32}$" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "state", "ms"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "state": { "enum": ["ok", "skip", "fail", "plan"] },
+              "ms": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "download_kbps": { "type": "array", "items": { "type": "integer" } }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "schema", "installer", "object", "mirror", "expected", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "verify-failure" },
+        "schema": { "const": 1 },
+        "installer": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$" },
+        "check": { "enum": ["signature", "checksum", "expired", "key"] },
+        "object": { "enum": ["manifest", "launcher", "php", "recipe", "composer", "other"] },
+        "mirror": { "type": "string", "pattern": "^[a-z0-9.-]{1,253}$" },
+        "expected": { "type": "string", "pattern": "^[0-9a-f]{0,64}$" },
+        "received": { "type": "string", "pattern": "^[0-9a-f]{0,64}$" }
+      }
+    }
+  ]
+}

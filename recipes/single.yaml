@@ -1,0 +1,17 @@
+schema: 1
+name: single
+title: Single site
+summary: One Exponential site on this machine with the choices made by you; the questions of a custom install.
+tags: [single]
+include: [quickstart]
+parameters:
+  package:
+    type: choice
+    choices: [sevenx_multisite, sevenx_site, plain_site]
+    default: sevenx_multisite
+    prompt: "Site package"
+  path: { type: path, default: "./exponential", prompt: "Install into", env: EXP_INSTALL_PATH }
+  database: { type: choice, choices: [sqlite, mysql, pgsql], default: sqlite, prompt: "Database", env: EXP_INSTALL_DB }
+  domain: { type: string, default: "", prompt: "Public domain (empty: this machine only)", env: EXP_INSTALL_DOMAIN }
+  title: { type: string, default: "Exponential", prompt: "Site title" }
+steps: []

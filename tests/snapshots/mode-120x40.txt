@@ -1,0 +1,40 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ How do you want to install? ─────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│  ❯ Quickstart        recommended: SQLite, demo site, live in ~2 min                                                  │
+│    Custom install    answer a few questions                                                                          │
+│    Pick a recipe     multisite, cluster, Velocity, headless ...                                                      │
+│    Plan only         show the steps, change nothing                                                                  │
+│                                                                                                                      │
+│    Quickstart (recommended) starts in 4s - press any key to choose instead  ━━━━━━━━━━━━━━━━━━━━━━━━──────           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ choose  ⏎ select  ? help  q quit

@@ -1,0 +1,7 @@
+/vendor/
+/build/
+/var/
+.phpunit.result.cache
+/tests/e2e/fixtures/www/
+*.key
+!keys/*.pub

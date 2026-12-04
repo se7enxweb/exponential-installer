@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Recipes ─────────────────────────╮╭ About ───────────────────────────────────╮
+│    quickstart    Quickstart      ││ Multisite                                │
+│  ❯ multisite     Multisite       ││                                          │
+│    cluster       Cluster         ││ Several sites by host name.              │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+│                                  ││                                          │
+╰──────────────────────────────────╯╰──────────────────────────────────────────╯
+ ↑↓ choose  ⏎ select  ? help  q quit

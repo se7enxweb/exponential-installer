@@ -1,0 +1,9 @@
+schema: 1
+name: multisite
+title: Multisite
+summary: One installation, several sites - the 7x multisite package with siteaccesses matched by host name.
+tags: [multisite]
+include: [quickstart]
+parameters:
+  package: { type: string, default: "sevenx_multisite" }
+steps: []

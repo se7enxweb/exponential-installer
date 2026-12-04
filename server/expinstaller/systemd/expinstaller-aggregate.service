@@ -1,0 +1,11 @@
+[Unit]
+Description=Exponential Installer statistics: aggregates and retention (cronjob part expinstaller)
+After=network.target
+
+[Service]
+Type=oneshot
+# replace SITE_OWNER and the folder with the installation's owner and root before installing the unit
+User=SITE_OWNER
+WorkingDirectory=/path/to/exponential
+ExecStart=/usr/bin/env php runcronjobs.php -q -s install.exponential.earth expinstaller
+Nice=10
