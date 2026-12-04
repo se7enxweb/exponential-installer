@@ -211,7 +211,22 @@ final class TuiView
             ->widgets($this->pane('Host', ParagraphWidget::fromLines(...$factLines)), $this->pane('Steps', ParagraphWidget::fromLines(...($stepLines ?: [Line::fromString('')])), $this->s->focus === 'steps'));
 
         $logLines = array_map(fn (string $l) => Line::fromSpan(Span::styled(mb_strimwidth($l, 0, 400), $this->st(str_contains($l, 'FAIL') || str_contains($l, 'rror') ? 'fail' : 'muted'))), $this->visibleLog());
-        $log = $this->pane('Log', ParagraphWidget::fromLines(...($logLines ?: [Line::fromString('')])), $this->s->focus === 'log');
+        $logBody = ParagraphWidget::fromLines(...($logLines ?: [Line::fromString('')]));
+        if ($this->s->download !== null) {
+            // a download is never a silent wait: a bar with percent, size, speed and ETA above the log
+            $d = $this->s->download;
+            $ratio = $d['total'] > 0 ? min(1.0, $d['done'] / $d['total']) : 0.0;
+            $gauge = GaugeWidget::default()->ratio($ratio)->style($this->st('ok'))
+                ->label(Span::styled(sprintf('%d%%  %s', (int) round($ratio * 100), Glyphs::speed($d['done'], $d['total'], $d['seconds'])), $this->st('ink', true)));
+            $caption = ParagraphWidget::fromLines(Line::fromSpans(
+                Span::styled($this->spinner() . ' ' . $d['label'] . '  ', $this->st('accent', true)),
+                Span::styled(Glyphs::size($d['done'], $d['total']), $this->st('ink')),
+            ));
+            $logBody = GridWidget::default()->direction(Direction::Vertical)
+                ->constraints(Constraint::length(1), Constraint::length(1), Constraint::min(1))
+                ->widgets($caption, $gauge, $logBody);
+        }
+        $log = $this->pane('Log', $logBody, $this->s->focus === 'log');
 
         $progress = $this->s->progress();
         $gauge = GaugeWidget::default()->ratio($progress)->style($this->st('accent'))->label(Span::styled(sprintf('%d%%', (int) round($progress * 100)), $this->st('ink', true)));

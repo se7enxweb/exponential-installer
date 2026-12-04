@@ -56,7 +56,7 @@ abstract class BaseAction implements Action
         if (!is_file($cache) || hash_file('sha256', $cache) !== $artifact['sha256']) {
             @mkdir(dirname($cache), 0700, true);
             try {
-                $context->http->download($artifact['url'], $cache, $artifact['sha256']);
+                $context->http->download($artifact['url'], $cache, $artifact['sha256'], $context->progress('Composer'));
             } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
                 throw new StepFailed($e->getMessage(), ErrorClass::CHECKSUM);
             }

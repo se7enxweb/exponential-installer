@@ -78,6 +78,19 @@ switch ( $view )
         expInstallerServer::finish( 200, 'text/plain; charset=utf-8', implode( "\n", $lines ) . "\n", array( 'Cache-Control' => 'public, max-age=300' ) );
         break;
     case 'download':
+        if ( $name === 'count' )
+        {
+            // the front nginx sends /dl/ files itself (sendfile) and mirrors each request here: count it, send nothing
+            $file = isset( $_GET['file'] ) ? (string)$_GET['file'] : '';
+            if ( !preg_match( '#^[A-Za-z0-9._/-]{1,200}$#', $file ) || strpos( $file, '..' ) !== false )
+                expInstallerServer::finish( 400, 'text/plain', "Bad file\n" );
+            $route = expInstallerRequest::route( '/dl/' . $file );
+            $version = preg_match( '/exp-install-([0-9A-Za-z.+-]+)\.phar$/', $file, $m ) ? $m[1] : '';
+            $hash = expInstallerServer::begin( $route === 'other' ? 'other' : $route, array( 'version' => $version ) );
+            if ( !is_file( expInstallerServer::filesDir() . '/dl/' . $file ) )
+                expInstallerServer::security()->record( $route === 'launcher' ? 'unknown-version' : 'not-found', $hash, 0, '', array( 'route' => $route ) );
+            expInstallerServer::finish( 204, 'text/plain', '' );
+        }
         $route = expInstallerRequest::route( '/dl/' . $name );
         $version = preg_match( '/exp-install-([0-9A-Za-z.+-]+)\.phar$/', $name, $m ) ? $m[1] : '';
         $hash = expInstallerServer::begin( $route === 'other' ? 'other' : $route, array( 'version' => $version ) );

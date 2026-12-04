@@ -74,7 +74,7 @@ class Http
     }
 
     /** Downloads to $target and checks sha256 before the file is moved into place. */
-    public function download(string $url, string $target, string $sha256): void
+    public function download(string $url, string $target, string $sha256, ?\Closure $progress = null): void
     {
         // streamed in chunks: bundles are hundreds of MB, far above PHP's memory_limit
         $ctx = stream_context_create([
@@ -101,9 +101,16 @@ class Http
             fclose($in);
             throw new \RuntimeException("Cannot write $tmp");
         }
+        $total = 0;
+        foreach (stream_get_meta_data($in)['wrapper_data'] ?? [] as $line) {
+            if (is_string($line) && preg_match('/^Content-Length:\s*(\d+)/i', $line, $m)) {
+                $total = (int) $m[1];
+            }
+        }
         $hash = hash_init('sha256');
         $start = microtime(true);
         $bytes = 0;
+        $lastTick = 0.0;
         while (!feof($in)) {
             $chunk = fread($in, 1 << 20);
             if ($chunk === false) {
@@ -112,9 +119,16 @@ class Http
             hash_update($hash, $chunk);
             fwrite($out, $chunk);
             $bytes += strlen($chunk);
+            if ($progress !== null && microtime(true) - $lastTick >= 0.2) {
+                $lastTick = microtime(true);
+                $progress($bytes, $total, $lastTick - $start);
+            }
         }
         fclose($in);
         fclose($out);
+        if ($progress !== null) {
+            $progress($bytes, $total ?: $bytes, microtime(true) - $start);
+        }
         $this->lastDownload = ['bytes' => $bytes, 'seconds' => microtime(true) - $start];
         $actual = hash_final($hash);
         if (!hash_equals(strtolower($sha256), $actual)) {

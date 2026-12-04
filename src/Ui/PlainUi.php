@@ -77,6 +77,20 @@ class PlainUi implements Ui
         }
     }
 
+    private float $lastProgress = 0.0;
+
+    /** Plain: a line every 2 seconds and at the end; never a silent wait. */
+    public function progress(string $label, int $done, int $total, float $seconds): void
+    {
+        $end = $total > 0 && $done >= $total;
+        if (!$end && microtime(true) - $this->lastProgress < 2.0) {
+            return;
+        }
+        $this->lastProgress = microtime(true);
+        $pct = $total > 0 ? sprintf('%3d%% ', (int) (100 * $done / max(1, $total))) : '';
+        $this->out->writeln('    ' . $label . ': ' . $pct . Glyphs::download($done, $total, $seconds));
+    }
+
     public function stepFinished(PlannedStep $step, string $state, string $detail, float $seconds): void
     {
         $role = ['ok' => 'ok', 'skip' => 'muted', 'fail' => 'fail', 'plan' => 'accent'][$state] ?? 'ink';

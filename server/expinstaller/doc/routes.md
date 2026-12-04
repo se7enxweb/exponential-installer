@@ -15,7 +15,7 @@ The front nginx maps the clean paths to the module expinstaller of the siteacces
 | `/api/v1/checksums` | `/expinstaller/checksums` |
 | `/api/v1/report` | `/expinstaller/report` |
 | `/api/v1/stats/<metric>` | `/expinstaller/stats/<metric>` |
-| `/dl/<file>`, `/dl/php/<file>` | `/expinstaller/download/<file>` (`.tar.gz` written as `~targz`) |
+| `/dl/<file>`, `/dl/php/<file>` | sent by nginx itself (sendfile); each request mirrored to `/expinstaller/download/count?file=<file>`, which counts it |
 
 ```nginx
 rewrite ^/installer\.sh$ /expinstaller/script last;
@@ -28,16 +28,23 @@ rewrite ^/api/v1/checksums$ /expinstaller/checksums last;
 rewrite ^/api/v1/report$ /expinstaller/report last;
 rewrite ^/api/v1/recipes/([a-z0-9-]+)$ /expinstaller/recipe/$1 last;
 rewrite ^/api/v1/stats/([a-z_]+)$ /expinstaller/stats/$1 last;
-# .tar.gz downloads: Velocity answers static file types itself, so the module gets them as ~targz
-rewrite ^/dl/php/([A-Za-z0-9._-]+)\.tar\.gz$ /expinstaller/download/php/$1~targz last;
-rewrite ^/dl/([A-Za-z0-9._-]+)\.tar\.gz$ /expinstaller/download/$1~targz last;
-# the module counts a download and hands the file to nginx ([InstallerSettings] AccelRedirectPrefix=/expinstaller-files)
-location ^~ /expinstaller-files/ {
-	internal;
-	alias /path/to/exponential/var/expinstaller/;
+# /dl/: sent by nginx (sendfile), counted by a mirrored request to the module
+location ~ ^/dl/(?<expi_dl>[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?)$ {
+	alias /path/to/exponential/var/expinstaller/dl/$expi_dl;
+	sendfile on;
+	default_type application/octet-stream;
+	types { }
+	mirror /expinstaller-count;
+	mirror_request_body off;
 }
-rewrite ^/dl/php/([A-Za-z0-9._-]+)$ /expinstaller/download/php/$1 last;
-rewrite ^/dl/([A-Za-z0-9._-]+)$ /expinstaller/download/$1 last;
+location = /expinstaller-count {
+	internal;
+	proxy_pass http://127.0.0.1:<velocity port>/expinstaller/download/count?file=$expi_dl;
+	proxy_set_header Host install.exponential.earth;
+	proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+	proxy_pass_request_body off;
+	proxy_set_header Content-Length "";
+}
 ```
 
 Apache (only when nginx hands a request back) has the same rules in vhost_ssl.conf, per-directory form:

@@ -20,7 +20,7 @@ final class TuiSnapshotTest extends TestCase
     public static function screens(): array
     {
         $cases = [];
-        foreach (['splash', 'mode', 'recipe', 'apply', 'done', 'help', 'ascii-apply'] as $screen) {
+        foreach (['splash', 'mode', 'recipe', 'apply', 'download', 'done', 'help', 'ascii-apply'] as $screen) {
             foreach ([[80, 24], [120, 40]] as [$w, $h]) {
                 $cases["$screen-{$w}x$h"] = [$screen, $w, $h];
             }
@@ -53,12 +53,15 @@ final class TuiSnapshotTest extends TestCase
         $s->log = ['▶ install: Install the site (exp:install)', 'Creating the database exponential.db', 'Importing the package sevenx_multisite'];
         $s->activity = [1, 3, 2, 5, 8, 3, 1, 0, 4];
         $s->screen = match ($screen) {
-            'ascii-apply', 'help' => 'apply',
+            'ascii-apply', 'help', 'download' => 'apply',
             default => $screen,
         };
         if ($screen === 'ascii-apply') {
             $s->utf8 = false;
             $s->log = ['> install: Install the site (exp:install)', 'Creating the database exponential.db'];
+        }
+        if ($screen === 'download') {
+            $s->download = ['label' => 'Exponential dev-main', 'done' => 211812352, 'total' => 562402469, 'seconds' => 4.0];
         }
         if ($screen === 'help') {
             $s->help = true;
@@ -102,6 +105,15 @@ final class TuiSnapshotTest extends TestCase
         self::assertStringContainsString('http://localhost:8087/admin/user/login', $text);
         self::assertStringContainsString('Share anonymous install results?', $text);
         self::assertStringContainsString('[ No ]', $text, 'the answer is No until changed');
+    }
+
+    public function testADownloadShowsPercentSpeedAndEta(): void
+    {
+        $text = self::render(self::state('download'), 120, 40);
+        self::assertStringContainsString('Exponential dev-main', $text);
+        self::assertStringContainsString('38%', $text);
+        self::assertStringContainsString('50.5 MB/s', $text);
+        self::assertStringContainsString('ETA', $text);
     }
 
     public function testModeScreenOffersTheFourChoicesAndTheCountdown(): void

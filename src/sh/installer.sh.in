@@ -101,6 +101,75 @@ fetch() {
     fi
 }
 
+# human_bytes N: 31.4 MB style (integer arithmetic only)
+human_bytes() {
+    if [ "$1" -ge 1073741824 ]; then printf '%d.%d GB' $(($1 / 1073741824)) $(($1 % 1073741824 * 10 / 1073741824))
+    elif [ "$1" -ge 1048576 ]; then printf '%d.%d MB' $(($1 / 1048576)) $(($1 % 1048576 * 10 / 1048576))
+    elif [ "$1" -ge 1024 ]; then printf '%d KB' $(($1 / 1024))
+    else printf '%d B' "$1"; fi
+}
+
+# remote_size URL: Content-Length of the final answer, or 0
+remote_size() {
+    _ua=$(user_agent)
+    if [ "$EXP_DL" = curl ]; then
+        curl -fsSLI -A "$_ua" "$1" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
+    else
+        wget -q -S --spider -U "$_ua" "$1" 2>&1 | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
+    fi
+}
+
+# fetch_progress URL FILE LABEL: a download with a live line on the terminal (bar, percent, bytes, speed, ETA);
+# without a terminal, with --plain or NO_COLOR one line before and one after. The line goes to stderr: stdin is
+# the script itself when it runs as curl | sh.
+fetch_progress() {
+    _size=$(remote_size "$1")
+    [ -n "$_size" ] || _size=0
+    if [ "$EXP_PROGRESS" != live ]; then
+        _t0=$(date +%s)
+        if [ "$_size" -gt 0 ]; then say "downloading $3 ($(human_bytes "$_size"))"; else say "downloading $3"; fi
+        fetch "$1" "$2" || return 1
+        _t=$(( $(date +%s) - _t0 )); [ "$_t" -gt 0 ] || _t=1
+        _got=$(wc -c <"$2" | tr -d ' ')
+        say "downloaded $3: $(human_bytes "$_got") in ${_t}s ($(human_bytes $((_got / _t)))/s)"
+        return 0
+    fi
+    : >"$2"
+    fetch "$1" "$2" &
+    _pid=$!
+    _t0=$(date +%s)
+    _frames='|/-+'
+    _i=0
+    while kill -0 "$_pid" 2>/dev/null; do
+        _got=$(wc -c <"$2" 2>/dev/null | tr -d ' '); [ -n "$_got" ] || _got=0
+        _t=$(( $(date +%s) - _t0 )); [ "$_t" -gt 0 ] || _t=1
+        _speed=$((_got / _t))
+        _i=$(( (_i + 1) % 4 ))
+        _spin=$(printf '%s' "$_frames" | cut -c$((_i + 1)))
+        if [ "$_size" -gt 0 ]; then
+            _pct=$((_got * 100 / _size)); [ "$_pct" -le 100 ] || _pct=100
+            _fill=$((_pct * 30 / 100))
+            _bar=$(awk -v f="$_fill" 'BEGIN { for (i = 0; i < 30; i++) printf (i < f ? "#" : ".") }')
+            if [ "$_speed" -gt 0 ]; then _eta=$(( (_size - _got) / _speed ))s; else _eta='?'; fi
+            printf '\r\033[35m%s\033[0m %s \033[36m[%s]\033[0m %3d%%  %s / %s  %s/s  ETA %s   ' "$_spin" "$3" "$_bar" "$_pct" \
+                "$(human_bytes "$_got")" "$(human_bytes "$_size")" "$(human_bytes "$_speed")" "$_eta" >&2
+        else
+            printf '\r\033[35m%s\033[0m %s  %s  %s/s   ' "$_spin" "$3" "$(human_bytes "$_got")" "$(human_bytes "$_speed")" >&2
+        fi
+        sleep 0.2 2>/dev/null || sleep 1
+    done
+    wait "$_pid"
+    _rc=$?
+    _got=$(wc -c <"$2" | tr -d ' ')
+    _t=$(( $(date +%s) - _t0 )); [ "$_t" -gt 0 ] || _t=1
+    if [ "$_rc" = 0 ]; then
+        printf '\r\033[32mok\033[0m %s: %s in %ss (%s/s)                              \n' "$3" "$(human_bytes "$_got")" "$_t" "$(human_bytes $((_got / _t)))" >&2
+    else
+        printf '\r\033[31mfailed\033[0m %s                                                  \n' "$3" >&2
+    fi
+    return "$_rc"
+}
+
 # post_json URL JSON (best effort, never fails the run)
 post_json() {
     _ua=$(user_agent)
@@ -215,8 +284,7 @@ install_static_php() {
         say "using the static PHP $EXP_PHP_VERSION ($EXP_PHP)"
         return
     fi
-    say "downloading the static PHP $EXP_STATIC_PHP_VERSION for $EXP_PLATFORM"
-    fetch "$_url" "$EXP_TMP/php.tar.gz" || err "download failed: $_url"
+    fetch_progress "$_url" "$EXP_TMP/php.tar.gz" "static PHP $EXP_STATIC_PHP_VERSION" || err "download failed: $_url"
     verify_sha256 "$EXP_TMP/php.tar.gz" "$_sum" php "$_url"
     mkdir -p "$_dir" || err "cannot create $_dir"
     tar -xzf "$EXP_TMP/php.tar.gz" -C "$_dir" php || err "cannot unpack the static PHP"
@@ -256,8 +324,7 @@ install_launcher() {
     if [ -f "$_phar" ] && [ "$(sha256_of "$_phar")" = "$EXP_LAUNCHER_SUM" ]; then
         :
     else
-        say "downloading exp-install $EXP_LAUNCHER_VERSION"
-        fetch "$EXP_LAUNCHER_URL" "$EXP_TMP/exp-install.phar" || err "download failed: $EXP_LAUNCHER_URL"
+        fetch_progress "$EXP_LAUNCHER_URL" "$EXP_TMP/exp-install.phar" "exp-install $EXP_LAUNCHER_VERSION" || err "download failed: $EXP_LAUNCHER_URL"
         verify_sha256 "$EXP_TMP/exp-install.phar" "$EXP_LAUNCHER_SUM" launcher "$EXP_LAUNCHER_URL"
         mv "$EXP_TMP/exp-install.phar" "$_phar"
     fi
@@ -280,6 +347,11 @@ main() {
     esac
     detect_platform
     detect_tty
+    EXP_PROGRESS=plain
+    if [ -t 2 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then EXP_PROGRESS=live; fi
+    for _a in "$@"; do
+        case "$_a" in --plain|--json) EXP_PROGRESS=plain ;; esac
+    done
     detect_downloader
     EXP_TMP=$(mktemp -d 2>/dev/null || mktemp -d -t exp-install) || err "cannot create a temporary folder"
     chmod 700 "$EXP_TMP"

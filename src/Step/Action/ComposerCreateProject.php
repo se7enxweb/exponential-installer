@@ -98,7 +98,7 @@ final class ComposerCreateProject extends BaseAction
         if (!is_file($file) || hash_file('sha256', $file) !== $bundle['sha256']) {
             $context->line('downloading the Exponential bundle');
             try {
-                $context->http->download($bundle['url'], $file, $bundle['sha256']);
+                $context->http->download($bundle['url'], $file, $bundle['sha256'], $context->progress('Exponential ' . ($bundle['version'] ?? '')));
             } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
                 throw new StepFailed($e->getMessage(), ErrorClass::CHECKSUM);
             } catch (\RuntimeException $e) {

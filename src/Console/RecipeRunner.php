@@ -44,6 +44,7 @@ final class RecipeRunner
             ['channel' => $channel, 'manifest' => $manifest?->toVars() ?? [], 'cache_dir' => Journal::stateDir() . '/cache'] + $plan->parameters,
             $dryRun,
             fn (string $line) => $this->ui->line($line),
+            fn (string $label, int $done, int $total, float $seconds) => $this->ui->progress($label, $done, $total, $seconds),
         );
         return $this->kernel->executor()->run($plan, $context, $this->ui);
     }

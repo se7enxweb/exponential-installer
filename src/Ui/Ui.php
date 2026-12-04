@@ -33,6 +33,9 @@ interface Ui
 
     public function line(string $text): void;
 
+    /** A download: bytes so far of total (0 = unknown) after seconds; called often, renderers throttle. */
+    public function progress(string $label, int $done, int $total, float $seconds): void;
+
     public function stepFinished(PlannedStep $step, string $state, string $detail, float $seconds): void;
 
     public function notice(string $level, string $text): void;

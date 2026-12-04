@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Host ─────────────────────────╮╭ Log ────────────────────────────────────────╮
+│  ✔ system   debian 12         ││ ▶ Exponential dev-main  202/536 MB          │
+│  ✔ arch     x86_64            ││ █████████38%  50.5 MB/s  ETA 6.6s           │
+│  ✔ php      8.3.14            ││ ▶ install: Install the site (exp:install)   │
+│  ✔ database sqlite            ││ Creating the database exponential.db        │
+│  ✔ serve    Velocity          ││ Importing the package sevenx_multisite      │
+╰───────────────────────────────╯│                                             │
+╭ Steps ────────────────────────╮│                                             │
+│  ↷ php              skip      ││                                             │
+│  ✔ code             21s       ││                                             │
+│  ▶ install                    ││                                             │
+│  · serve                      ││                                             │
+│  · login                      ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+│                               ││                                             │
+╰───────────────────────────────╯╰─────────────────────────────────────────────╯
+ tab focus  l log  z zoom  ↑↓ scroll  ? help  q quit

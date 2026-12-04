@@ -267,8 +267,21 @@ final class TuiUi implements Ui
         $this->draw();
     }
 
+    public function progress(string $label, int $done, int $total, float $seconds): void
+    {
+        $this->state->download = ['label' => $label, 'done' => $done, 'total' => $total, 'seconds' => $seconds];
+        $this->state->linesThisTick += 1;
+        if ($total > 0 && $done >= $total) {
+            $this->state->addLog($label . ': ' . \Exponential\Installer\Ui\Glyphs::download($done, $total, $seconds));
+            $this->state->download = null;
+        }
+        $this->input();
+        $this->draw();
+    }
+
     public function stepFinished(PlannedStep $step, string $state, string $detail, float $seconds): void
     {
+        $this->state->download = null;
         foreach ($this->state->steps as $i => $s) {
             if ($s['id'] === $step->id) {
                 $this->state->steps[$i] = ['id' => $s['id'], 'title' => $s['title'], 'state' => $state, 'seconds' => $seconds, 'detail' => $detail];

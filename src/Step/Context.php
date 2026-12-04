@@ -22,6 +22,8 @@ final class Context
         public readonly bool $dryRun = false,
         /** @var \Closure(string):void|null */
         public readonly ?\Closure $output = null,
+        /** @var \Closure(string,int,int,float):void|null label, bytes so far, total (0: unknown), seconds */
+        public readonly ?\Closure $progressOut = null,
     ) {
     }
 
@@ -30,6 +32,18 @@ final class Context
         if ($this->output !== null) {
             ($this->output)($text);
         }
+    }
+
+    /** A closure for Http::download that reports a download to the interface (bar, speed, ETA). */
+    public function progress(string $label): ?\Closure
+    {
+        if ($this->progressOut === null) {
+            return null;
+        }
+        $out = $this->progressOut;
+        return static function (int $done, int $total, float $seconds) use ($out, $label): void {
+            $out($label, $done, $total, $seconds);
+        };
     }
 
     public function php(): string

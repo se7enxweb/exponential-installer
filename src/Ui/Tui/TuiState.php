@@ -54,6 +54,9 @@ final class TuiState
     public bool $questionDefault = false;
     public bool $questionAnswer = false;
 
+    /** @var array{label:string,done:int,total:int,seconds:float}|null the running download */
+    public ?array $download = null;
+
     public const MODES = [
         'quickstart' => ['Quickstart', 'recommended: SQLite, demo site, live in ~2 min'],
         'custom' => ['Custom install', 'answer a few questions'],
