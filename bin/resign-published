@@ -1,0 +1,19 @@
+#!/bin/sh
+# The weekly re-sign on the build host: every manifest-<channel>.json in the published folder gets new issued and
+# expires dates and a new signature (bin/release resign), then the folder's manifests go to the other nodes.
+#   bin/resign-published <published folder> <secret key file> [ssh host ...]
+set -eu
+DIR=${1:?published folder}
+KEY=${2:?secret key file}
+shift 2
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+OWNER=$(stat -c '%U:%G' "$DIR")
+for m in "$DIR"/manifest-*.json; do
+    [ -f "$m" ] || continue
+    php "$ROOT/bin/release" resign "$m" --key="$KEY"
+    chown "$OWNER" "$m" "$m.minisig"
+done
+for host in "$@"; do
+    rsync -a "$DIR"/manifest-*.json "$DIR"/manifest-*.json.minisig "$host:$DIR/"
+    echo "PASS: manifests copied to $host"
+done
