@@ -117,7 +117,7 @@ jobs:
         run: |
           docker run --rm --network host -e EXP_INSTALL_TELEMETRY=0 ubuntu:24.04 sh -c '
             apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates php8.3-cli php8.3-intl php8.3-xsl php8.3-mbstring php8.3-sqlite3 php8.3-gd php8.3-xml php8.3-curl php8.3-zip >/dev/null &&
-            cd /root && curl -fsSL http://127.0.0.1:8099/installer.sh | sh -s -- --yes --quickstart --plain' | tee build/e2e.log
+            cd /root && curl -fsSL http://127.0.0.1:8099/installer.sh | sh -s -- --yes --quickstart --plain' 2>&1 | tee build/e2e.log
           grep -q 'using PHP 8.3' build/e2e.log
       - if: always()
         run: tail -50 build/www/access.log || true
@@ -141,3 +141,22 @@ jobs:
           sleep 1
           mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site"
           curl -fsSL http://127.0.0.1:8099/installer.sh | EXP_INSTALL_PHP=static EXP_INSTALL_TELEMETRY=0 sh -s -- --yes --quickstart --plain
+
+  server:
+    name: Server extension inside a real Exponential (routes, reports, stats, no IPs)
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - run: sh tests/e2e/server-in-container.sh docker.io/library/debian:12 http://127.0.0.1:8099

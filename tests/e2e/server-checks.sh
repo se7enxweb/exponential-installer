@@ -14,14 +14,14 @@ cp /src/www/recipes/*.yaml "$SITE/var/expinstaller/recipes/"
 cp /src/www/dl/exp-install-*.phar "$SITE/var/expinstaller/dl/"
 # activate the extension and open the routes (Public=enabled only in this throwaway site)
 OVR="$SITE/settings/override/site.ini.append.php"
-sed -i 's/^\[ExtensionSettings\]$/[ExtensionSettings]\nActiveExtensions[]=expinstaller/' "$OVR"
+sed -i '0,/^ActiveExtensions\[\]$/s/^ActiveExtensions\[\]$/ActiveExtensions[]\nActiveExtensions[]=expinstaller/' "$OVR"
 grep -q 'ActiveExtensions\[\]=expinstaller' "$OVR" || printf '\n[ExtensionSettings]\nActiveExtensions[]=expinstaller\n' >>"$OVR"
 printf '<?php /* #?ini charset="utf-8"?\n[InstallerSettings]\nPublic=enabled\nTrustForwardedFor=disabled\n*/ ?>\n' >"$SITE/settings/override/expinstaller.ini.append.php"
 cd "$SITE"
 "$PHP" bin/php/ezpgenerateautoloads.php -e --allow-root-user >/dev/null 2>&1 || true
 "$PHP" bin/php/ezexec.php extension/expinstaller/bin/expinstaller_tables.php --allow-root-user
 "$PHP" bin/php/ezcache.php --clear-all --allow-root-user >/dev/null 2>&1
-"$PHP" bin/php/console exp:velocity restart --allow-root-user >/dev/null 2>&1 || true
+"$PHP" bin/php/console exp:velocity restart --engine=qbix --allow-root-user >/dev/null 2>&1 || "$PHP" bin/php/console exp:velocity restart --engine=php --allow-root-user >/dev/null 2>&1 || true
 sleep 2
 
 UA='exp-install-sh/0.1.0 (linux; x86_64; php 8.4; sh; stable)'
