@@ -18,9 +18,14 @@ final class SymfonyProcessRunner implements ProcessRunner
                 return;
             }
             $buffer .= $chunk;
-            while (($pos = strpos($buffer, "\n")) !== false) {
-                $onLine(rtrim(substr($buffer, 0, $pos), "\r"));
-                $buffer = substr($buffer, $pos + 1);
+            // a carriage return (a progress line redrawn in place) ends a line too
+            while (preg_match('/\r\n|\r|\n/', $buffer, $m, PREG_OFFSET_CAPTURE)) {
+                $pos = (int) $m[0][1];
+                $line = substr($buffer, 0, $pos);
+                if (trim($line) !== '') {
+                    $onLine($line);
+                }
+                $buffer = substr($buffer, $pos + strlen($m[0][0]));
             }
         });
         if ($onLine !== null && $buffer !== '') {

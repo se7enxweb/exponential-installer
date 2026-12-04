@@ -66,6 +66,13 @@ final class TuiState
 
     public function addLog(string $line): void
     {
+        // a progress line redrawn in place ("[kickstart] Installing ... 54%") replaces the previous one
+        $last = end($this->log);
+        if ($last !== false && strlen($line) > 24 && substr($last, 0, 24) === substr($line, 0, 24) && preg_match('/\d+(\.\d+)?%/', $line)) {
+            $this->log[count($this->log) - 1] = $line;
+            $this->linesThisTick++;
+            return;
+        }
         $this->log[] = $line;
         if (count($this->log) > 500) {
             array_splice($this->log, 0, count($this->log) - 500);
