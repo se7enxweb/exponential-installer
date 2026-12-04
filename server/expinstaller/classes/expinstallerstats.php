@@ -197,6 +197,18 @@ class expInstallerStats
         return $rows;
     }
 
+    /** Median duration in seconds of successful opt-in reports of a recipe (raw rows: the last 30 days), or null. */
+    public function medianSeconds( $recipe, $from, $to )
+    {
+        $rows = $this->db->rows( 'SELECT seconds FROM expinstaller_report WHERE recipe = :r AND ok = 1 AND day >= :f AND day <= :t ORDER BY seconds',
+            array( ':r' => $recipe, ':f' => $from, ':t' => $to ) );
+        $n = count( $rows );
+        if ( $n === 0 )
+            return null;
+        $mid = intdiv( $n, 2 );
+        return $n % 2 ? (int)$rows[$mid]['seconds'] : (int)round( ( $rows[$mid - 1]['seconds'] + $rows[$mid]['seconds'] ) / 2 );
+    }
+
     /** Totals of a metric by one dimension over a period, largest first. */
     public function totals( $metric, $dim, $from, $to )
     {

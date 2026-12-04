@@ -29,8 +29,29 @@ if ( $metric === 'summary' )
         if ( $o['key'] === '1' )
             $ok += $o['hits'];
     }
+    $byStage = array();
+    foreach ( $funnel as $f )
+        $byStage[$f['key']] = $f;
+    $php = $stats->totals( 'php', 'php', $from, $to );
+    $os = $stats->totals( 'os_arch', 'os', $from, $to );
+    $top = function ( array $rows ) {
+        foreach ( $rows as $r )
+        {
+            if ( $r['key'] !== '' && $r['key'] !== 'none' && $r['key'] !== 'other' )
+                return $r['key'];
+        }
+        return null;
+    };
     expInstallerServer::json( array(
         'from' => $from, 'to' => $to,
+        // the landing page's strip: installs = launcher downloads (an install started), the rest from aggregates
+        'strip' => array(
+            'installs_30d' => isset( $byStage['3-launcher'] ) ? $byStage['3-launcher']['hits'] : 0,
+            'success_rate' => $all > 0 ? round( $ok / $all, 4 ) : null,
+            'median_time' => $stats->medianSeconds( 'quickstart', $from, $to ),
+            'top_php' => $top( $php ),
+            'top_os' => $top( $os ),
+        ),
         'funnel' => $funnel,
         'success_rate' => $all > 0 ? round( $ok / $all, 4 ) : null,
         'success_rate_note' => 'from opt-in install reports only',
@@ -40,7 +61,7 @@ if ( $metric === 'summary' )
 }
 $public = in_array( $metric, expInstallerStats::PUBLIC_METRICS, true );
 if ( !$public && !$isAdmin )
-    expInstallerServer::finish( 403, 'application/json', json_encode( array( 'error' => 'installer/admin needed for this metric' ) ) . "\n" );
+    expInstallerServer::finish( 403, 'application/json', json_encode( array( 'error' => 'expinstaller/admin needed for this metric' ) ) . "\n" );
 if ( !$public && !in_array( $metric, array( 'security', 'hotlink', 'route_status', 'client', 'ttfb', 'error_class', 'upgrade_path' ), true ) )
     expInstallerServer::finish( 404, 'application/json', json_encode( array( 'error' => 'unknown metric' ) ) . "\n" );
 expInstallerServer::json( array( 'metric' => $metric, 'from' => $from, 'to' => $to, 'rows' => $stats->series( $metric, $from, $to ) ), 200, 300 );
