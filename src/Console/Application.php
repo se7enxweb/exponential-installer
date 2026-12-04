@@ -29,6 +29,7 @@ final class Application extends SymfonyApplication
             new Command\RollbackCommand($kernel),
             new Command\SelfUpdateCommand($kernel),
             new Command\TelemetryCommand($kernel),
+            new Command\DemoCommand($kernel),
         ];
         foreach ($commands as $c) {
             if (method_exists($this, 'addCommand')) {

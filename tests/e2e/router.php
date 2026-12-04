@@ -37,5 +37,13 @@ if (!is_file("$www/$file")) {
 }
 header("Content-Type: $type");
 header('Content-Length: ' . filesize("$www/$file"));
-readfile("$www/$file");
+while (ob_get_level() > 0) {
+    ob_end_flush();
+}
+$fh = fopen("$www/$file", 'rb');
+while (!feof($fh)) {
+    echo fread($fh, 1 << 20);
+    flush();
+}
+fclose($fh);
 return true;

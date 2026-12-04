@@ -47,7 +47,10 @@ final class ExponentialInstall extends BaseAction
     {
         $path = rtrim($with['path'], '/');
         if (self::installed($path)) {
-            return Check::done('Exponential is installed in ' . $path);
+            $pwFile = "$path/var/log/initial-admin-password";
+            $password = is_file($pwFile) && preg_match('/^Password: (.+)$/m', (string) file_get_contents($pwFile), $m) ? rtrim($m[1]) : '';
+            $url = rtrim($with['url'], '/');
+            return Check::done('Exponential is installed in ' . $path, self::exports($url, $pwFile), $password !== '' ? ['admin_password' => $password] : []);
         }
         return Check::needed();
     }
@@ -124,12 +127,12 @@ final class ExponentialInstall extends BaseAction
         }
         @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
         $url = rtrim($with['url'], '/');
-        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), null, [
-            'url' => $url,
-            'site_url' => $url . '/site/',
-            'admin_url' => $url . '/admin/user/login',
-            'admin_user' => 'admin',
-            'password_file' => $pwFile,
-        ], ['admin_password' => $password]);
+        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), null, self::exports($url, $pwFile), ['admin_password' => $password]);
+    }
+
+    /** @return array<string,string> */
+    public static function exports(string $url, string $pwFile): array
+    {
+        return ['url' => $url, 'site_url' => $url . '/site/', 'admin_url' => $url . '/admin/user/login', 'admin_user' => 'admin', 'password_file' => $pwFile];
     }
 }

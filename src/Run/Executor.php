@@ -58,6 +58,13 @@ final class Executor
                 $check = $action->check($with, $context);
                 $journal->log('step.check', ['step' => $step->id, 'done' => $check->done, 'detail' => $check->detail]);
                 if ($check->done) {
+                    foreach ($check->secrets as $secret) {
+                        $journal->secret($secret);
+                    }
+                    if ($check->exports !== [] || $check->secrets !== []) {
+                        $exports[$step->id] = $check->exports + $check->secrets;
+                        $context->vars['out'] = $exports;
+                    }
                     $states[$step->id] = ['state' => 'skip', 'seconds' => microtime(true) - $t0, 'detail' => $check->detail];
                     $ui->stepFinished($step, 'skip', $check->detail, microtime(true) - $t0);
                     continue;

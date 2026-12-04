@@ -46,6 +46,28 @@ final class ExponentialServe extends BaseAction
         return $hasVelocity && $facts->get('velocity_supported') && $facts->hasExtension('sockets') ? 'qbix' : 'php';
     }
 
+    /**
+     * Each engine has its own default port (velocity.ini: php 8087, qbix 8088, frankenphp 8089). The site's URL
+     * decides: when it differs, the engine's Port goes into settings/override/velocity.ini.append.php.
+     */
+    public static function portSetting(string $path, string $engine, int $port): bool
+    {
+        $defaults = ['php' => 8087, 'qbix' => 8088, 'frankenphp' => 8089];
+        $group = ['php' => 'PHPServerSettings', 'qbix' => 'ServerSettings', 'frankenphp' => 'FrankenPHPSettings'][$engine] ?? null;
+        if ($group === null || ($defaults[$engine] ?? 0) === $port) {
+            return false;
+        }
+        $file = "$path/settings/override/velocity.ini.append.php";
+        $text = is_file($file) ? (string) file_get_contents($file) : "<?php /* #?ini charset=\"utf-8\"?\n\n*/ ?>\n";
+        if (preg_match('/^\[' . $group . '\]\s*\nPort=' . $port . '\s*$/m', $text)) {
+            return false;
+        }
+        $block = "[$group]\n# written by exp-install: the site's URL uses this port\nPort=$port\n\n";
+        $text = str_contains($text, '*/ ?>') ? preg_replace('#\*/ \?>\s*$#', $block . '*/ ?>' . "\n", $text, 1) : $text . "\n" . $block;
+        @mkdir(dirname($file), 0755, true);
+        return file_put_contents($file, (string) $text) !== false;
+    }
+
     private function answers(Context $context, string $url): bool
     {
         try {
@@ -68,6 +90,7 @@ final class ExponentialServe extends BaseAction
     {
         $path = rtrim($with['path'], '/');
         $engine = self::engine($with, $context->facts, $path);
+        self::portSetting($path, $engine, (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80));
         $args = ['exp:velocity', 'start', '--engine=' . $engine];
         if ($context->facts->get('root')) {
             $args[] = '--allow-root-user';

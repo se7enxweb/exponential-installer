@@ -3,7 +3,7 @@
  * Creates the statistics tables of the extension (idempotent: CREATE ... IF NOT EXISTS) for the installation's
  * database engine. Run through the kernel's bootstrap:
  *   php bin/php/ezexec.php extension/expinstaller/bin/expinstaller_tables.php
- * --dry-run prints the statements only.
+ * EXPI_DRY=1 prints the statements only.
  *
  * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
@@ -14,7 +14,7 @@ $engine = $db->databaseName();
 $map = array( 'mysql' => 'mysql', 'postgresql' => 'postgresql', 'sqlite' => 'sqlite' );
 $folder = isset( $map[$engine] ) ? $map[$engine] : 'mysql';
 $sql = file_get_contents( __DIR__ . "/../sql/$folder/schema.sql" );
-$dry = in_array( '--dry-run', $GLOBALS['argv'], true );
+$dry = getenv( 'EXPI_DRY' ) === '1';
 $n = 0;
 foreach ( preg_split( '/;\s*\n/', $sql ) as $stmt )
 {

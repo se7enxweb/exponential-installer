@@ -29,6 +29,6 @@ if [ -n "${EXP_E2E_BUNDLE:-}" ] && [ -f "$EXP_E2E_BUNDLE" ]; then
 fi
 for c in stable beta main; do
     php "$ROOT/bin/release" manifest --out="$OUT" --channel=$c --base="$BASE" --key="$KEYDIR/minisign.key" \
-        --phar="$OUT/dl/exp-install-$VERSION.phar" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE} $BUNDLE_OPT
+        --phar="$OUT/dl/exp-install-$VERSION.phar" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE} ${BUNDLE_OPT:+"$BUNDLE_OPT"}
 done
 echo "PASS: fixtures in $OUT"

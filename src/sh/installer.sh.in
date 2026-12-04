@@ -64,6 +64,7 @@ detect_platform() {
     fi
     [ "$EXP_OS" = linux ] || EXP_LIBC=none
     EXP_PLATFORM="$EXP_OS-$EXP_ARCH"
+    say "platform $EXP_PLATFORM (libc: $EXP_LIBC)"
 }
 
 detect_tty() {
@@ -132,7 +133,7 @@ verify_sha256() {
 
 # report_failure CHECK OBJECT URL EXPECTED RECEIVED: always sent, minimal (no paths, hosts of this machine, users)
 report_failure() {
-    _host=$(printf '%s' "$3" | sed -n 's#^[a-z]*://\([^/:]*\).*#\1#p' | tr 'A-Z' 'a-z')
+    _host=$(printf '%s' "$3" | sed -n 's#^[a-z]*://\([^/:]*\).*#\1#p' | tr '[:upper:]' '[:lower:]')
     post_json "$EXP_BASE/api/v1/report" "{\"kind\":\"verify-failure\",\"schema\":1,\"installer\":\"$EXP_SH_VERSION\",\"check\":\"$1\",\"object\":\"$2\",\"mirror\":\"${_host:-unknown}\",\"expected\":\"$4\",\"received\":\"$5\"}"
 }
 

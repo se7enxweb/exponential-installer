@@ -17,7 +17,7 @@ jobs:
       matrix:
         php: ['8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -33,7 +33,7 @@ jobs:
     name: minisign tool interoperability
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: sodium, coverage: none }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign
@@ -56,7 +56,7 @@ jobs:
     name: installer.sh (shellcheck, dash, busybox, bash --posix)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'sodium, intl, xsl, sqlite3, gd', coverage: none }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck dash busybox
@@ -80,7 +80,7 @@ jobs:
     name: Exponential bundle for the fast path
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'intl, xsl, sqlite3, gd, sodium', coverage: none }
       - run: composer install --no-interaction --no-progress
@@ -98,7 +98,7 @@ jobs:
       matrix:
         image: ['debian:12', 'ubuntu:24.04', 'rockylinux:9', 'almalinux:9', 'alpine:3.20', 'php-system']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: sodium, coverage: none }
       - run: composer install --no-interaction --no-progress
@@ -125,10 +125,10 @@ jobs:
   macos:
     name: Quickstart on macOS
     needs: [bundle]
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: sodium, coverage: none }
       - run: composer install --no-interaction --no-progress

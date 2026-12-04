@@ -1,9 +1,8 @@
 #!/bin/sh
 # installer.sh against the fixture server: tampered manifest, wrong key, tampered phar, expired manifest.
 # Each must stop with exit 3, install nothing, and report the failure (always sent, minimal).
-#   SHELL_UNDER_TEST=dash tests/sh/installer_test.sh http://127.0.0.1:8099
+#   SHELL_UNDER_TEST=dash tests/sh/installer_test.sh   (the fixture server of build/www must run)
 set -u
-BASE=${1:-http://127.0.0.1:8099}
 SH=${SHELL_UNDER_TEST:-sh}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WWW="$ROOT/build/www"
@@ -28,7 +27,7 @@ cp "$WORK/manifest.bak" "$WWW/manifest-stable.json"
 if [ "$rc" = 3 ] && grep -q '"check":"signature"' "$WWW/reports.log" && [ ! -f "$WORK/home-tamper/bin/exp-install.phar" ]; then pass "$SH: tampered manifest refused and reported"; else fail "$SH: tampered manifest (exit $rc)"; cat "$WORK/tamper.log"; fi
 
 # 2. tampered launcher
-PHAR=$(ls "$WWW"/dl/exp-install-*.phar | head -1)
+for PHAR in "$WWW"/dl/exp-install-*.phar; do break; done
 cp "$PHAR" "$WORK/phar.bak"
 printf 'x' >>"$PHAR"
 : >"$WWW/reports.log"
