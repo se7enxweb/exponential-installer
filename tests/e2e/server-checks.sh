@@ -2,12 +2,12 @@
 # Runs inside the container of server-in-container.sh, after the quickstart.
 set -eu
 SITE=/root/exponential
-PHP=$(ls -d /root/.exp-install/php/*/php | head -1)
+for PHP in /root/.exp-install/php/*/php; do break; done
 URL=http://localhost:8087/site
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 
-cp -r /src/expinstaller "$SITE/extension/expinstaller"
+cp -R /src/expinstaller "$SITE/extension/expinstaller"
 mkdir -p "$SITE/var/expinstaller/recipes" "$SITE/var/expinstaller/dl"
 cp /src/www/installer.sh /src/www/minisign.pub /src/www/manifest-* "$SITE/var/expinstaller/"
 cp /src/www/recipes/*.yaml "$SITE/var/expinstaller/recipes/"
@@ -38,8 +38,7 @@ check "a report with an extra field is refused (400)" "[ \$(curl -s -o /dev/null
 VF='{"kind":"verify-failure","schema":1,"installer":"0.1.0","check":"checksum","object":"launcher","mirror":"install.exponential.earth","expected":"aa","received":"bb"}'
 check "verification failure is stored (204)" "[ \$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data '$VF' $URL/installer/report) = 204 ]"
 "$PHP" runcronjobs.php -q expinstaller --allow-root-user >/dev/null 2>&1 || true
-DB=$(ls var/*/storage/*.db var/storage/sqlite3/*.db var/*.db 2>/dev/null | head -1 || true)
-[ -n "$DB" ] || DB=$(find var -name '*.db' -size +100k | head -1)
+DB=$(find var -name '*.db' -size +100k | head -1)
 check "events were counted" "[ \$(sqlite3 '$DB' 'SELECT COUNT(*) FROM expinstaller_event') -gt 5 ]"
 check "aggregates were written" "[ \$(sqlite3 '$DB' 'SELECT COUNT(*) FROM expinstaller_daily') -gt 3 ]"
 check "the report is in the funnel" "sqlite3 '$DB' \"SELECT dims FROM expinstaller_daily WHERE metric='funnel'\" | grep -q 5-success"
