@@ -68,7 +68,7 @@ final class ReportUninstallTest extends TestCase
         $r = $this->report('php');
         $stop = ServiceCommand::commands($r, 'stop', 'all');
         self::assertSame(['web', 'cron'], array_column($stop, 'service'));
-        self::assertStringContainsString("pkill -f -- '-S 127.0.0.1:8087 index.php'", $stop[0]['command']);
+        self::assertStringContainsString("pkill -f -- '-S 127.0.0.1:8087 index[.]php'", $stop[0]['command']);
         self::assertSame([['service' => 'cron', 'command' => 'systemctl restart exp-cron-1234abcd.timer']], ServiceCommand::commands($r, 'reload', 'cron'), 'reload falls back to restart');
     }
 

@@ -16,7 +16,7 @@ P=${EXP_E2E_PATH:-/root/exponential}
 PORT=${EXP_E2E_PORT:-8087}
 STATIC=${EXP_E2E_STATIC:-}
 case "$IMAGE" in
-    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils >/dev/null 2>&1' ;;
+    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd >/dev/null 2>&1' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps >/dev/null' ;;
 esac
 LOG=$(mktemp)

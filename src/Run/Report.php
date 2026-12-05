@@ -57,9 +57,9 @@ final class Report
             $services[] = [
                 'name' => 'web', 'what' => "PHP's own server on port " . ($port ?: 8087) . ' (development only; use Velocity or a web server in production)', 'kind' => 'php-server',
                 'commands' => [
-                    'start' => $cmd, 'stop' => sprintf("pkill -f -- '-S 127.0.0.1:%d index.php'", $port ?: 8087),
-                    'restart' => sprintf("pkill -f -- '-S 127.0.0.1:%d index.php'; %s", $port ?: 8087, $cmd), 'reload' => '',
-                    'status' => sprintf("pgrep -af -- '-S 127.0.0.1:%d index.php'", $port ?: 8087),
+                    'start' => $cmd, 'stop' => sprintf("pkill -f -- '-S 127.0.0.1:%d index[.]php'", $port ?: 8087),
+                    'restart' => sprintf("pkill -f -- '-S 127.0.0.1:%d index[.]php'; %s", $port ?: 8087, $cmd), 'reload' => '',
+                    'status' => sprintf("pgrep -af -- '-S 127.0.0.1:%d index[.]php'", $port ?: 8087),
                 ],
                 'logs' => ["$real/var/log/php-server.log"],
             ];

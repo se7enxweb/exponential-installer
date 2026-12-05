@@ -12,7 +12,7 @@ ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
 case "$IMAGE" in
-    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils nftables >/dev/null 2>&1'; STOP='httpd -k stop'; START='httpd -k start' ;;
+    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd nftables >/dev/null 2>&1'; STOP='httpd -k stop'; START='httpd -k start' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null'; STOP='apache2ctl stop'; START='apache2ctl start' ;;
 esac
 LOG=$(mktemp)

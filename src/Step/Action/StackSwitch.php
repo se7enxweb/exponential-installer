@@ -256,8 +256,9 @@ final class StackSwitch extends BaseAction
                 'reload' => $l['reload'], 'server_start' => $l['start'], 'server_stop' => $l['stop'], 'service' => $l['service'], 'web_user' => $l['web_user']];
         }
         $stop = (string) ($web['stop'] ?? '');
-        if ($from === 'php' && $stop === '') {
-            $stop = "pkill -f -- '-S 127.0.0.1:$front index.php'";
+        if ($from === 'php') {
+            // never the report's own line of an older release: its pattern also matched the shell that ran it
+            $stop = "pkill -f -- '-S 127.0.0.1:$front index[.]php'";
         }
         return ['kind' => 'process', 'stop' => $stop, 'start' => (string) ($web['start'] ?? '')];
     }

@@ -15,7 +15,7 @@ ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
 case "$IMAGE" in
-    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils nftables >/dev/null 2>&1' ;;
+    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd nftables >/dev/null 2>&1' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null' ;;
 esac
 case "$TO" in
@@ -51,7 +51,7 @@ grep -vE ' (200|301|302)$' /root/probe.log | sed 's/^/  failed at /' || true
 grep -h '\"switch' \$(ls -t /var/log/exp-install/runs/*.jsonl | head -1) | cut -c1-200 || true
 echo \"server now: \$(curl -sI http://localhost:$PORT/design/standard/stylesheets/core.css | grep -i '^server:' || echo none)\"
 /root/.exp-install/bin/exp-install report --path=$P --json | grep -o '\"engine\": *\"[a-z-]*\"'
-nft list tables
+echo \"tables: \$(nft list tables | tr '\\n' ' ')\"
 echo '--- uninstall'
 curl -fsSL $BASE/installer.sh | sh -s -- --uninstall --yes --path=$P --plain
 cd /root && snap after
@@ -62,7 +62,7 @@ echo '--- end'
 grep -q '^probe failures: 0$' "$LOG" || { echo "FAIL: $IMAGE $FROM -> $TO: requests failed during the switch"; exit 1; }
 grep -qi "^server now: server: $SERVER" "$LOG" || { echo "FAIL: $IMAGE: $TO does not serve the site after the switch"; exit 1; }
 grep -q "\"engine\": *\"$TO\"" "$LOG" || { echo "FAIL: $IMAGE: the report does not name $TO"; exit 1; }
-if grep -q 'exp_switch_' "$LOG"; then echo "FAIL: $IMAGE: the nftables redirect is still there"; exit 1; fi
+if grep -q '^tables: .*exp_switch_' "$LOG"; then echo "FAIL: $IMAGE: the nftables redirect is still there"; exit 1; fi
 sed -n '/--- package changes/,/--- file changes/p' "$LOG" | grep -q '^none' || { echo "FAIL: $IMAGE: packages differ after uninstall"; exit 1; }
 sed -n '/--- file changes/,/--- end/p' "$LOG" | grep -q '^none' || { echo "FAIL: $IMAGE: files differ after uninstall"; exit 1; }
 echo "PASS: $IMAGE: $FROM -> $TO without a failed request, then uninstalled back to the state before"

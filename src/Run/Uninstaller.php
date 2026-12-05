@@ -388,7 +388,30 @@ final class Uninstaller
                 }
                 return $left === [] ? '' : 'cannot remove ' . implode(', ', $left);
             case 'packages':
+                // the folders these packages own: the package manager may leave them behind empty
+                $list = match ((string) $d['pm']) {
+                    'apt' => ['dpkg', '-L', ...(array) $d['packages']],
+                    'dnf', 'yum' => ['rpm', '-ql', ...(array) $d['packages']],
+                    default => null,
+                };
+                $owned = [];
+                if ($list !== null) {
+                    foreach (preg_split('/\R/', $this->runner->run($list, null, [], null, 120)->out) ?: [] as $f) {
+                        $f = trim($f);
+                        if ($f !== '' && $f[0] === '/' && is_dir($f) && !is_link($f)) {
+                            $owned[] = $f;
+                        }
+                    }
+                }
                 $r = $this->runner->run(self::removeCommand((string) $d['pm'], (array) $d['packages']), null, ['DEBIAN_FRONTEND' => 'noninteractive'], $onLine, 1200);
+                usort($owned, fn ($a, $b) => strlen($b) <=> strlen($a));
+                $owner = (string) $d['pm'] === 'apt' ? ['dpkg', '-S'] : ['rpm', '-qf'];
+                foreach (array_unique($owned) as $dir) {
+                    // only when empty and no package still installed owns it
+                    if (is_dir($dir) && (scandir($dir) ?: []) === ['.', '..'] && !$this->runner->run([...$owner, $dir], null, [], null, 30)->ok()) {
+                        @rmdir($dir);
+                    }
+                }
                 return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
