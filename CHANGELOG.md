@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.0.6
 
 Added: Windows: install.ps1 (irm https://install.exponential.earth/expinstaller/script/ps1 | iex) brings PHP for Windows (NTS
 x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
@@ -33,6 +33,11 @@ apply in phases, parallel per phase, verified, the phase rolled back on failure;
 every node and a state table in the cluster database; cluster adopt reads an existing machine's roles. Docs in
 English and German (cluster.md). Galera, Patroni, Exponential across several web nodes and cluster TLS come next.
 Added: installer.sh --bootstrap: PHP and the verified launcher only (how the cluster controller prepares a node).
+Updated: HAProxy on Debian reads the installer's /etc/haproxy/conf.d (a systemd drop-in; Debian's unit loads only
+haproxy.cfg, so the recipe cluster's backends were not used there), and the load balancer recipes restart HAProxy,
+which may not run yet after its install.
+Updated: The cache node starts valkey-server on Debian and Ubuntu (valkey is only an alias unit there); the web node
+no longer asks apt for the virtual php-xsl (php-xml carries XSL).
 
 ## 0.0.0.5
 
