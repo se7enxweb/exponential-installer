@@ -121,15 +121,17 @@ final class StackSwitch extends BaseAction
         $gap = 0.0;
         try {
             if ($nft) {
-                $err = $handover->redirect($id, $front, $side);
+                // the switch's own checks leave from the probe ports, past the redirect
+                $err = $handover->redirect($id, $front, $side, \Exponential\Installer\Stack\Failover::PROBE_PORTS);
                 if ($err !== null) {
                     throw new StepFailed("nftables refused the redirect: $err", ErrorClass::SERVE);
                 }
-                $context->journal->log('switch.redirect', ['front' => $front, 'side' => $side, 'table' => PortHandover::table($id)]);
+                $context->journal->log('switch.redirect', ['front' => $front, 'side' => $side, 'table' => PortHandover::table($id), 'at' => self::at()]);
                 $this->verify($context, $report, $url, $path);
             }
             $gapStart = microtime(true);
             $this->stopOld($context, $old, $systemd);
+            $context->journal->log('switch.old-let-go', ['at' => self::at()]);
             if (!$this->waitFree($front)) {
                 if (empty($old['ours'])) {
                     throw new StepFailed("Port $front is still held by the old web server after this site's vhost went: it serves other sites there", ErrorClass::SERVE,
@@ -151,14 +153,20 @@ final class StackSwitch extends BaseAction
             if (!PortHandover::listening($front)) {
                 throw new StepFailed("$to did not take port $front", ErrorClass::SERVE);
             }
+            // the new stack answers on the front port itself (asked past the redirect) before the redirect goes
+            for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
+                Heartbeat::sleep(0.25);
+            }
+            $context->journal->log('switch.new-on-front', ['at' => self::at()]);
             if ($nft) {
                 $handover->release($id);
-                $context->journal->log('switch.released', ['table' => PortHandover::table($id)]);
+                $context->journal->log('switch.released', ['table' => PortHandover::table($id), 'at' => self::at()]);
             }
             $this->verify($context, $report, $url, $path);
             $gap = $nft ? 0.0 : microtime(true) - $gapStart;
             $this->writeVhost($context, $l, $site + ['extra_ports' => []], $to);
             $this->reloadNew($context, $l, $systemd);
+            $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
             $this->verify($context, $report, $url, $path);
         } catch (\Throwable $e) {
             $context->line('the switch failed: ' . $e->getMessage() . '; putting the old stack back');
@@ -181,6 +189,13 @@ final class StackSwitch extends BaseAction
             'services' => $serve->services(['path' => $path, 'url' => $url, 'stack' => $to], $context),
             'drop_services' => ['web', 'php'],
         ]);
+    }
+
+    /** A time with milliseconds for the journal (the handover steps are a fraction of a second apart). */
+    private static function at(): string
+    {
+        $t = microtime(true);
+        return gmdate('H:i:s', (int) $t) . sprintf('.%03d', (int) (($t - floor($t)) * 1000));
     }
 
     public static function withPort(string $url, int $port): string

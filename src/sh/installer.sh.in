@@ -373,8 +373,12 @@ install_launcher() {
         mv "$EXP_TMP/exp-install.phar" "$_phar"
     fi
     # a small wrapper so exp-install keeps using the PHP chosen here
+    # it also keeps what this run chose: the static PHP flag, the release key and the manifest of this server
     cat >"$EXP_HOME/bin/exp-install" <<EOF
 #!/bin/sh
+export EXP_INSTALL_PHP_STATIC="\${EXP_INSTALL_PHP_STATIC:-$EXP_PHP_STATIC}"
+export EXP_INSTALL_PUBLIC_KEY_FILE="\${EXP_INSTALL_PUBLIC_KEY_FILE:-$EXP_HOME/minisign.pub}"
+export EXP_INSTALL_MANIFEST_URL="\${EXP_INSTALL_MANIFEST_URL:-$EXP_BASE/api/v1/manifest}"
 exec "$EXP_PHP" "$_phar" "\$@"
 EOF
     chmod 755 "$EXP_HOME/bin/exp-install"

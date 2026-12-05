@@ -363,6 +363,8 @@ final class Uninstaller
                     if (is_dir($x) && !is_link($x) && in_array($x, ['/var/lib/nginx', '/var/lib/httpd', '/var/lib/apache2'], true)) {
                         self::removeTree($x);
                     }
+                }
+                foreach ($paths as $x) {
                     if (is_dir($x) && !is_link($x) && !@rmdir($x)) {
                         $kept[] = $x;
                     }

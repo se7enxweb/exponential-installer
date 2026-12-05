@@ -26,7 +26,7 @@ LOG=$(mktemp)
 # shellcheck disable=SC2016
 SNAP='snap() { { dpkg-query -W -f="\${Package} \${Version}\n" 2>/dev/null || rpm -qa 2>/dev/null; } | sort > /root/pkgs.$1; find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp -o -path /var/cache -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/rpm -o -path /var/lib/dnf -o -path /var/log -o -path /root/install.log -o -path /root/switch.log -o -path /root/probe.log -o -path /root/pkgs.before -o -path /root/files.before -o -path /root/pkgs.after -o -path /root/files.after -o -path /root/.cache -o -path /root/.local/share -o -path /var/lib/systemd \) -prune -o -print | sort > /root/files.$1; }'
 # shellcheck disable=SC2016
-PROBE='probe() { while [ ! -e /root/probe.stop ]; do c=$(curl -s -o /dev/null -m 5 -w "%{http_code}" http://localhost:'"$PORT"'/ || true); echo "$c" >> /root/probe.log; sleep 0.05; done; }'
+PROBE='probe() { while [ ! -e /root/probe.stop ]; do c=$(curl -s -o /dev/null -m 5 -w "%{http_code}" http://localhost:'"$PORT"'/ || true); echo "$(date +%T.%N | cut -c1-12) $c" >> /root/probe.log; sleep 0.05; done; }'
 "$ENGINE" run --rm --network host --cap-add NET_ADMIN -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "
 set -e
 $PREP
@@ -45,8 +45,10 @@ sleep 2
 touch /root/probe.stop
 wait
 cat /root/switch.log | tail -25
-echo \"probe: \$(wc -l < /root/probe.log) requests, codes: \$(sort /root/probe.log | uniq -c | tr '\n' ' ')\"
-echo \"probe failures: \$(grep -cvE '^(200|301|302)$' /root/probe.log || true)\"
+echo \"probe: \$(wc -l < /root/probe.log) requests, codes: \$(cut -d' ' -f2 /root/probe.log | sort | uniq -c | tr '\n' ' ')\"
+echo \"probe failures: \$(grep -cvE ' (200|301|302)$' /root/probe.log || true)\"
+grep -vE ' (200|301|302)$' /root/probe.log | sed 's/^/  failed at /' || true
+grep -h '\"switch' \$(ls -t /var/log/exp-install/runs/*.jsonl | head -1) | cut -c1-200 || true
 echo \"server now: \$(curl -sI http://localhost:$PORT/design/standard/stylesheets/core.css | grep -i '^server:' || echo none)\"
 /root/.exp-install/bin/exp-install report --path=$P --json | grep -o '\"engine\": *\"[a-z-]*\"'
 nft list tables

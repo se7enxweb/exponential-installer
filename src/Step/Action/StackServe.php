@@ -27,7 +27,7 @@ use Exponential\Installer\Telemetry\ErrorClass;
 final class StackServe extends BaseAction
 {
     /** Where the web server packages put files of their own outside the package database. */
-    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd'];
+    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd'];
 
     public function name(): string
     {
