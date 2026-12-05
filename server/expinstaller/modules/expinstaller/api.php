@@ -1,6 +1,6 @@
 <?php
 /**
- * GET routes of install.exponential.earth: script, key, manifest[.minisig], channels, recipe/<name>, checksums,
+ * GET routes of install.exponential.earth: script[/ps1], key, manifest[.minisig], channels, recipe/<name>, checksums,
  * download/<file>. Each counts its hit, then serves the signed files verbatim.
  *
  * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
@@ -22,6 +22,13 @@ $channel = expInstallerServer::channel();
 switch ( $view )
 {
     case 'script':
+        // script/ps1: the Windows bootstrap (/install.ps1 once the vhost maps it), text for irm | iex, never cached long
+        if ( $name === 'ps1' )
+        {
+            expInstallerServer::begin( 'install.ps1' );
+            expInstallerServer::serveFile( 'dl/install.ps1', 'text/plain; charset=utf-8', 300 );
+            break;
+        }
         expInstallerServer::begin( 'installer.sh' );
         expInstallerServer::serveFile( 'installer.sh', 'text/x-shellscript; charset=utf-8', 300 );
         break;
