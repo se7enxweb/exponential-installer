@@ -9,7 +9,9 @@ set -eu
 IMAGE=$1
 BASE=${2:-http://127.0.0.1:8099}
 shift 2 2>/dev/null || shift $#
-ENGINE=$(command -v podman || command -v docker)
+# EXP_E2E_ENGINE: the container engine (default podman, else docker). A web server stack binds port 80 on the host
+# network, which a rootless engine may not: the stack jobs use docker.
+ENGINE=${EXP_E2E_ENGINE:-$(command -v podman || command -v docker)}
 P=${EXP_E2E_PATH:-/root/exponential}
 PORT=${EXP_E2E_PORT:-8087}
 STATIC=${EXP_E2E_STATIC:-}

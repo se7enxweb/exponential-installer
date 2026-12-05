@@ -233,7 +233,7 @@ jobs:
           EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1
       - name: Install served by the stack (front page, a static file from the web server), report, uninstall back to the state before
-        run: EXP_E2E_PATH=/srv/exponential EXP_E2E_STATIC=/design/standard/stylesheets/core.css sh tests/e2e/uninstall.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099 --version=${{ matrix.version }} --set=serve=${{ matrix.stack }}
+        run: EXP_E2E_ENGINE=docker EXP_E2E_PATH=/srv/exponential EXP_E2E_STATIC=/design/standard/stylesheets/core.css sh tests/e2e/uninstall.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099 --version=${{ matrix.version }} --set=serve=${{ matrix.stack }}
 
   interactive:
     name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})

@@ -31,7 +31,7 @@ Was der Installer einrichtet und eine Deinstallation wieder entfernt:
 | Der Webserver | das Paket der Distribution (apache2 / httpd / nginx) | nur wenn er fehlt; die dabei installierten Pakete werden vermerkt und bei der Deinstallation wieder entfernt. Ein neuer Webserver wird nicht installiert, wenn ein anderes Programm Port 80 oder 443 belegt. |
 | PHP-FPM | `phpX.Y-fpm` der Distribution zum System-PHP, oder der PHP-FPM-Build zum statischen PHP des Installers (sha256 aus dem signierten Manifest) | ein Pool pro Site, läuft als Eigentümer des Installationsordners, auf eigenem Socket `/run/exp<id>-fpm.sock` |
 | Der Master des Pools | eine systemd-Unit `exp<id>-fpm.service` (ohne systemd: ein einfacher Prozess) | `systemctl status exp<id>-fpm` |
-| Der virtuelle Host | Debian/Ubuntu `/etc/apache2/sites-available/exp<id>.conf` (aktiviert), RHEL-Familie `/etc/httpd/conf.d/exp<id>.conf`, nginx `/etc/nginx/conf.d/exp<id>.conf`, Alpine `/etc/apache2/conf.d/` und `/etc/nginx/http.d/` | geprüft (`apachectl configtest`, `nginx -t`), bevor der Server neu lädt; bei einem Fehler wieder entfernt |
+| Der virtuelle Host | Debian/Ubuntu `/etc/apache2/sites-available/exp<id>.conf` (aktiviert), RHEL-Familie `/etc/httpd/conf.d/exp<id>.conf`, nginx `/etc/nginx/conf.d/exp<id>.conf`, Alpine `/etc/apache2/conf.d/` und `/etc/nginx/http.d/` | geprüft (`apache2ctl configtest`, `httpd -t`, `nginx -t`), bevor der Server neu lädt; bei einem Fehler wieder entfernt |
 
 Die Regeln sind die des Kernels:
 

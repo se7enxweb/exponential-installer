@@ -20,8 +20,8 @@ use Exponential\Installer\Telemetry\ErrorClass;
  * - PHP-FPM: the distribution's FPM of the system PHP, or the static FPM build of the installer's static PHP
  *   (sha256 from the signed manifest). One pool per site, run as the install's owner, on its own socket, by its own
  *   master: a systemd unit, or a plain process where there is no systemd (containers, development).
- * - The virtual host carries the kernel's own rules (Vhost); the configuration is tested (apachectl configtest,
- *   nginx -t) before the server reloads, and taken out again when the test fails.
+ * - The virtual host carries the kernel's own rules (Vhost); the configuration is tested (apache2ctl configtest,
+ *   httpd -t, nginx -t) before the server reloads, and taken out again when the test fails.
  * - It exports its services with their native commands, for the report, the service commands and uninstall.
  */
 final class StackServe extends BaseAction
@@ -48,7 +48,8 @@ final class StackServe extends BaseAction
     }
 
     /**
-     * Where things go on this distribution family.
+     * Where things go on this distribution family. The commands call the server binary itself where the distribution's
+     * control script would go through systemctl (apachectl on RHEL does), so they also work without systemd.
      *
      * @return array{packages:list<string>,vhost:string,enable_link:?string,service:string,web_user:string,test:list<string>,reload:list<string>,start:list<string>,stop:list<string>}
      */
@@ -68,7 +69,7 @@ final class StackServe extends BaseAction
                    'test' => ['nginx', '-t'], 'reload' => ['nginx', '-s', 'reload'], 'start' => ['nginx'], 'stop' => ['nginx', '-s', 'quit']],
             default => $apache
                 ? ['packages' => ['httpd'], 'vhost' => "/etc/httpd/conf.d/$id.conf", 'enable_link' => null, 'service' => 'httpd', 'web_user' => 'apache',
-                   'test' => ['apachectl', 'configtest'], 'reload' => ['apachectl', 'graceful'], 'start' => ['apachectl', 'start'], 'stop' => ['apachectl', 'stop']]
+                   'test' => ['httpd', '-t'], 'reload' => ['httpd', '-k', 'graceful'], 'start' => ['httpd', '-k', 'start'], 'stop' => ['httpd', '-k', 'stop']]
                 : ['packages' => ['nginx'], 'vhost' => "/etc/nginx/conf.d/$id.conf", 'enable_link' => null, 'service' => 'nginx', 'web_user' => 'nginx',
                    'test' => ['nginx', '-t'], 'reload' => ['nginx', '-s', 'reload'], 'start' => ['nginx'], 'stop' => ['nginx', '-s', 'quit']],
         };

@@ -31,7 +31,7 @@ What the installer sets up, and what an uninstall takes out again:
 | The web server | the distribution's package (apache2 / httpd / nginx) | only when missing; the packages that arrive are recorded and removed again by an uninstall. A new web server is not installed when another program holds port 80 or 443. |
 | PHP-FPM | the distribution's `phpX.Y-fpm` for the system PHP, or the PHP-FPM build of the installer's static PHP (sha256 from the signed manifest) | one pool per site, run as the owner of the install folder, on its own socket `/run/exp<id>-fpm.sock` |
 | The pool's master | a systemd unit `exp<id>-fpm.service` (without systemd: a plain process) | `systemctl status exp<id>-fpm` |
-| The virtual host | Debian/Ubuntu `/etc/apache2/sites-available/exp<id>.conf` (enabled), RHEL family `/etc/httpd/conf.d/exp<id>.conf`, nginx `/etc/nginx/conf.d/exp<id>.conf`, Alpine `/etc/apache2/conf.d/` and `/etc/nginx/http.d/` | tested (`apachectl configtest`, `nginx -t`) before the server reloads; taken out again when the test fails |
+| The virtual host | Debian/Ubuntu `/etc/apache2/sites-available/exp<id>.conf` (enabled), RHEL family `/etc/httpd/conf.d/exp<id>.conf`, nginx `/etc/nginx/conf.d/exp<id>.conf`, Alpine `/etc/apache2/conf.d/` and `/etc/nginx/http.d/` | tested (`apache2ctl configtest`, `httpd -t`, `nginx -t`) before the server reloads; taken out again when the test fails |
 
 The rules are the kernel's own:
 

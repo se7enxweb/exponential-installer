@@ -61,6 +61,9 @@ final class StackServeTest extends TestCase
         self::assertSame('/etc/apache2/sites-available/expX.conf', StackServe::layout('apache-fpm', 'apt', 'expX')['vhost']);
         self::assertSame('/etc/httpd/conf.d/expX.conf', StackServe::layout('apache-fpm', 'dnf', 'expX')['vhost']);
         self::assertSame('/etc/nginx/http.d/expX.conf', StackServe::layout('nginx-fpm', 'apk', 'expX')['vhost']);
+        // without systemd the RHEL family's apachectl cannot start Apache (it calls systemctl): httpd itself does
+        self::assertSame(['httpd', '-k', 'start'], StackServe::layout('apache-fpm', 'dnf', 'expX')['start']);
+        self::assertSame(['httpd', '-t'], StackServe::layout('apache-fpm', 'dnf', 'expX')['test']);
         self::assertSame(['package' => 'php8.3-fpm', 'binary' => '/usr/sbin/php-fpm8.3'], StackServe::systemFpm('apt', '8.3.6'));
         self::assertSame(['package' => 'php-fpm', 'binary' => '/usr/sbin/php-fpm'], StackServe::systemFpm('dnf', '8.3.6'));
     }
