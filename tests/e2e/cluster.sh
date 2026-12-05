@@ -6,10 +6,11 @@
 # the apply verified, a row written on the primary is read on the replica, the web node reaches the database with
 # the cluster's password over the mesh, HAProxy lists the backend, a second apply changes nothing, the journal is on
 # every node without a secret in it, the state table has every node, and adopt reads the web node's roles back.
-#   tests/e2e/cluster.sh <fixtures-dir> [base-url]   (needs a rootful docker, privileged containers)
+#   tests/e2e/cluster.sh <fixtures-dir>   (needs a rootful docker, privileged containers; the fixtures served on
+#   0.0.0.0:8099 and built for http://127.0.0.1:8099, which each node forwards to the runner at 172.31.0.1)
 set -eu
 WWW=$1
-BASE=${2:-http://172.31.0.1:8099}
+BASE=http://127.0.0.1:8099
 ENGINE=${EXP_E2E_ENGINE:-docker}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=$(mktemp -d)
@@ -39,6 +40,7 @@ $X cluster node add lb1 --host=172.31.0.11 --roles=lb --host-key="$(fp lb1)"
 $X cluster node add web1 --host=172.31.0.12 --roles=web,cache --host-key="$(fp web1)"
 $X cluster node add db1 --host=172.31.0.13 --roles=db --host-key="$(fp db1)"
 $X cluster node add db2 --host=172.31.0.14 --roles=db --host-key="$(fp db2)"
+check "every node has its own host key" "[ \$(for n in lb1 web1 db1 db2; do fp \$n; done | sort -u | wc -l) -eq 4 ]"
 check "a wrong host key is refused" "! $X cluster trust lb1 --fingerprint=SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA >/dev/null 2>&1"
 check "host keys pinned from the cluster file" "$X cluster trust --all"
 $X cluster key
@@ -55,7 +57,7 @@ set -e
 check "the apply ends with PASS" "grep -q '^PASS: the cluster is applied and verified' '$WORK/apply.log'"
 check "every node reaches every other one over WireGuard" "grep -c 'every peer answers' '$WORK/apply.log' | grep -qx 4"
 DIR="$XDG_CONFIG_HOME/exp-install/clusters/ci"
-on db1 "mysql -e 'CREATE TABLE exponential.ci_probe (i INT PRIMARY KEY); INSERT INTO exponential.ci_probe VALUES (42)'"
+on db1 "mysql -e 'CREATE TABLE exponential.ci_probe (i INT PRIMARY KEY); INSERT INTO exponential.ci_probe VALUES (42)'" || true
 sleep 3
 on_replica() { on db2 "mysql -N -e 'SELECT i FROM exponential.ci_probe'" | grep -qx 42; }
 check "a row written on the primary is on the replica" on_replica

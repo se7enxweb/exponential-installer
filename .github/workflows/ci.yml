@@ -314,14 +314,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: sodium, coverage: none }
       - run: composer install --no-interaction --no-progress
-      - name: Fixtures and server (on the containers' gateway)
+      - name: Fixtures and server (every node forwards its loopback 8099 to the gateway)
         run: |
           sudo modprobe wireguard
-          sh tests/e2e/build-fixtures.sh http://172.31.0.1:8099
+          sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
           EXP_E2E_WWW=$PWD/build/www php -S 0.0.0.0:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1
       - name: Init, nodes, trust, authorize, apply, verify, adopt
-        run: sh tests/e2e/cluster.sh build/www http://172.31.0.1:8099
+        run: sh tests/e2e/cluster.sh build/www
       - if: failure()
         run: tail -50 build/server.log || true
 
