@@ -10,7 +10,8 @@ shift 2 2>/dev/null || shift $#
 ENGINE=$(command -v podman || command -v docker)
 LOG=$(mktemp)
 # what is compared: every file outside the volatile places (proc, sys, dev, run, tmp, caches of apt) and outside the
-# journals, which stay as the record of what was done
+# journals, which stay as the record of what was done. The function is defined inside the container (single quotes).
+# shellcheck disable=SC2016
 SNAP='snap() { dpkg-query -W -f="\${Package} \${Version}\n" 2>/dev/null | sort > /root/pkgs.$1; find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp -o -path /var/cache -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/log -o -path /root/pkgs.before -o -path /root/files.before -o -path /root/pkgs.after -o -path /root/files.after -o -path /root/.cache -o -path /root/.local/share -o -path /var/lib/systemd \) -prune -o -print | sort > /root/files.$1; }'
 "$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "
 set -e

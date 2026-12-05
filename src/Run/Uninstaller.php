@@ -229,6 +229,7 @@ final class Uninstaller
                     return "$p does not carry the installer's marker: left in place";
                 }
                 self::removeTree($p);
+                clearstatcache(true, $p);
                 return is_dir($p) ? "$p could not be removed completely" : '';
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";

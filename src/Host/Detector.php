@@ -102,7 +102,7 @@ final class Detector
     public static function isCi(array $env): bool
     {
         foreach (['CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'BUILDKITE', 'JENKINS_URL'] as $k) {
-            if (!empty($env[$k]) && $env[$k] !== 'false' && $env[$k] !== '0') {
+            if (!empty($env[$k]) && $env[$k] !== 'false') {
                 return true;
             }
         }

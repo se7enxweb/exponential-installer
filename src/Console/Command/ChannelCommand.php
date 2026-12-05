@@ -30,6 +30,10 @@ final class ChannelCommand extends BaseCommand
             file_put_contents($this->kernel->configHome() . '/channel', $new . "\n");
         }
         $channel = $this->kernel->channel();
-        return $in->getOption('json') ? $this->json($out, 'channel', true, self::PASS, ['channel' => $channel]) : (int) $out->writeln($channel);
+        if ($in->getOption('json')) {
+            return $this->json($out, 'channel', true, self::PASS, ['channel' => $channel]);
+        }
+        $out->writeln($channel);
+        return self::PASS;
     }
 }

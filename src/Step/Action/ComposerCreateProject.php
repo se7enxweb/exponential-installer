@@ -174,7 +174,7 @@ final class ComposerCreateProject extends BaseAction
         return $changes;
     }
 
-    /** @param array{url:string,sha256:string} $bundle */
+    /** @param array{url:string,sha256:string,version?:string} $bundle */
     private function fromBundle(array $bundle, string $path, Context $context): Outcome
     {
         $file = ($context->vars['cache_dir'] ?? sys_get_temp_dir()) . '/exponential-' . substr($bundle['sha256'], 0, 12) . '.tar.gz';

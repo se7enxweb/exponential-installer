@@ -1,0 +1,23 @@
+# Static analysis of the launcher: php build/tools/phpstan.phar analyse (CI downloads the pinned phar).
+# Ignored below are only findings that depend on the analysing PHP or library version, each with its reason.
+parameters:
+    level: 5
+    paths:
+        - src
+        - bin/exp-install
+    ignoreErrors:
+        # the entry point refuses PHP below 8.1 at run time; the analyser runs a newer PHP
+        - message: '#Comparison operation "<" between int<\d+, \d+> and 80100 is always false#'
+          path: bin/exp-install
+        # Symfony Console 7.4 renamed add() to addCommand(); both versions are supported
+        - message: "#method_exists\\(\\) with \\$this\\(Exponential\\\\Installer\\\\Console\\\\Application\\) and 'addCommand'#"
+          path: src/Console/Application.php
+        # the http:// wrapper sets it only when a request was made
+        - message: '#Variable \$http_response_header on left side of \?\? always exists#'
+          path: src/Support/Http.php
+        # a closure that probes a port: its result changes between calls
+        - message: '#Negated boolean expression is always true#'
+          path: src/Step/Action/ExponentialInstall.php
+        # optional capture groups of the tokenizer regex: unmatched groups are absent, which ?? handles
+        - message: '#Offset 1 on array\{non-falsy-string#'
+          path: src/Recipe/Expression.php

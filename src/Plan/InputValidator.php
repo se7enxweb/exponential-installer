@@ -68,7 +68,7 @@ final class InputValidator
         // the port: only when the site is served on a port of this machine
         $port = (int) ($p['port'] ?? 0);
         if (($p['domain'] ?? '') === '' && $port > 0) {
-            if ($port < 1 || $port > 65535) {
+            if ($port > 65535) {
                 $problems[] = "Port $port is not a port number.";
             } elseif (!$installed && ($this->portInUse)($port)) {
                 $problems[] = "Port $port is already in use on this machine. Choose another with --port=<port>.";

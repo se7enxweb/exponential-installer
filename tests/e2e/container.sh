@@ -33,7 +33,7 @@ fi
 START=$(date +%s)
 LOG=$(mktemp)
 # the second command proves the site still answers after the installer exited (the server outlives it)
-"$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "$PREP && cd /root && curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain $* && sleep 2 && curl -fsS -o /dev/null -w 'front page after exit: %{http_code}\n' http://localhost:8087/site/" | tee "$LOG"
+"$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "$PREP && cd /root && { curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain $* || { echo '--- the site error log'; tail -40 /root/exponential/var/log/error.log 2>/dev/null; tail -20 /root/exponential/var/log/php-server.log 2>/dev/null; exit 1; }; } && sleep 2 && curl -fsS -o /dev/null -w 'front page after exit: %{http_code}\n' http://localhost:8087/site/" | tee "$LOG"
 END=$(date +%s)
 grep -q '^PASS' "$LOG" || { echo "FAIL: $IMAGE: the installer did not end in PASS"; exit 1; }
 grep -q '^\[ok\] login' "$LOG" || { echo "FAIL: $IMAGE: no administrator login"; exit 1; }

@@ -22,7 +22,7 @@ final class SetupWizard
     {
     }
 
-    /** @param array<string,string|array<string,string>> $blocks section => settings */
+    /** @param array<string,array<string,string|list<string>>> $blocks section => settings (a list writes key[] lines) */
     public static function kickstartIni(array $blocks): string
     {
         $out = "# written by exp-install for the setup wizard; removed when the install has finished\n";
