@@ -28,7 +28,7 @@ final class ServerCommand extends BaseCommand
     protected function configure(): void
     {
         $this->setName('server')
-            ->setDescription('server switch <apache-fpm|nginx-fpm> | server failover enable <stack>|check|status|disable: web stack changes without downtime')
+            ->setDescription('server switch <apache-fpm|nginx-fpm|caddy-frankenphp|velocity> | server failover enable <stack>|check|status|disable: web stack changes without downtime')
             ->addArgument('verb', InputArgument::REQUIRED, 'switch or failover')
             ->addArgument('what', InputArgument::REQUIRED, 'switch: the stack; failover: enable, check, status or disable')
             ->addArgument('stack', InputArgument::OPTIONAL, 'failover enable: the fallback stack')
@@ -42,6 +42,8 @@ final class ServerCommand extends BaseCommand
         $what = (string) $in->getArgument('what');
         $path = ServiceCommand::installPath($in->getOption('path') ?? ($this->given($in)['path'] ?? null));
         if ($verb === 'switch') {
+            // Velocity by its name or by its engine's
+            $what = ['velocity' => 'qbix', 'caddy' => 'caddy-frankenphp', 'apache' => 'apache-fpm', 'nginx' => 'nginx-fpm'][$what] ?? $what;
             return $this->recipe($in, $out, 'server-switch', ['stack=' . $what, 'path=' . $path]);
         }
         if ($verb !== 'failover') {

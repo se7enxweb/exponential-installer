@@ -23,6 +23,27 @@ final class Report
     {
     }
 
+    /**
+     * Exponential Velocity as a service of the report, with the kernel's own commands (exp:velocity); as root the
+     * kernel's console refuses to run without --allow-root-user.
+     *
+     * @return array<string,mixed>
+     */
+    public static function velocityService(string $real, string $php, string $engine, int $port, bool $root): array
+    {
+        $console = is_file("$real/bin/php/console") ? "$real/bin/php/console" : "$real/console";
+        $base = sprintf('cd %s && %s %s exp:velocity', escapeshellarg($real), escapeshellarg($php), escapeshellarg($console));
+        $asRoot = $root ? ' --allow-root-user' : '';
+        return [
+            'name' => 'web', 'what' => 'Exponential Velocity (' . $engine . ' engine)' . ($port ? " on port $port" : ''), 'kind' => 'velocity',
+            'commands' => [
+                'start' => "$base start --engine=$engine$asRoot", 'stop' => "$base stop --engine=$engine$asRoot",
+                'restart' => "$base restart --engine=$engine$asRoot", 'reload' => "$base restart --engine=$engine$asRoot", 'status' => "$base status --engine=$engine$asRoot",
+            ],
+            'logs' => [self::existing("$real/var/log/velocity.log")],
+        ];
+    }
+
     public static function build(RunResult $result, Plan $plan, Facts $facts, ?string $journalFile): self
     {
         $p = $plan->parameters;
@@ -30,7 +51,6 @@ final class Report
         $path = (string) ($ex['code']['path'] ?? $ex['install']['path'] ?? $p['path'] ?? '');
         $real = $path !== '' ? (realpath($path) ?: $path) : '';
         $php = (string) ($facts->get('php_binary') ?: PHP_BINARY);
-        $console = $real !== '' && is_file("$real/bin/php/console") ? "$real/bin/php/console" : "$real/console";
         $db = (string) ($p['database'] ?? 'sqlite');
         $url = (string) ($ex['install']['url'] ?? $p['url'] ?? '');
         $engine = '';
@@ -41,17 +61,7 @@ final class Report
 
         $services = [];
         if ($engine === 'qbix' || $engine === 'frankenphp' || $engine === 'velocity') {
-            $base = sprintf('cd %s && %s %s exp:velocity', escapeshellarg($real), escapeshellarg($php), escapeshellarg($console));
-            // as root the kernel's console refuses to run without it
-            $asRoot = (bool) $facts->get('root') ? ' --allow-root-user' : '';
-            $services[] = [
-                'name' => 'web', 'what' => 'Exponential Velocity (' . $engine . ' engine)' . ($port ? " on port $port" : ''), 'kind' => 'velocity',
-                'commands' => [
-                    'start' => "$base start --engine=$engine$asRoot", 'stop' => "$base stop --engine=$engine$asRoot",
-                    'restart' => "$base restart --engine=$engine$asRoot", 'reload' => "$base restart --engine=$engine$asRoot", 'status' => "$base status --engine=$engine$asRoot",
-                ],
-                'logs' => [self::existing("$real/var/log/velocity.log")],
-            ];
+            $services[] = self::velocityService($real, $php, $engine, $port, (bool) $facts->get('root'));
         } elseif ($engine === 'php') {
             $cmd = sprintf('cd %s && nohup %s -S 127.0.0.1:%d index.php >> var/log/php-server.log 2>&1 &', escapeshellarg($real), escapeshellarg($php), $port ?: 8087);
             $services[] = [

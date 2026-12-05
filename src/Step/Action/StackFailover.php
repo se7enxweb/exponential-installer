@@ -31,7 +31,7 @@ final class StackFailover extends BaseAction
     {
         return self::object([
             'path' => ['type' => 'string'],
-            'fallback' => ['enum' => StackSwitch::TARGETS],
+            'fallback' => ['enum' => ['apache-fpm', 'nginx-fpm']],
             'side_port' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 65000],
         ], ['path', 'fallback']);
     }

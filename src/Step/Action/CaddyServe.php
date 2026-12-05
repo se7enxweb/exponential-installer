@@ -109,8 +109,55 @@ final class CaddyServe extends BaseAction
         throw new StepFailed("The site does not answer at {$with['url']} through Caddy (see {$f['log']})", ErrorClass::SERVE);
     }
 
+    /**
+     * Writes the Caddyfile for the site on its port and $extraPorts, has Caddy validate it and reload gracefully
+     * through its admin socket (a server switch: the front port and the side port for a moment).
+     *
+     * @param list<int> $extraPorts
+     */
+    public function reconfigure(Context $context, string $path, string $url, array $extraPorts): void
+    {
+        $f = self::files($path);
+        $binary = $this->binary($context);
+        $owner = function_exists('posix_getpwuid') ? (string) (posix_getpwuid((int) @fileowner($path))['name'] ?? 'root') : 'root';
+        $site = StackServe::site(['url' => $url, 'extra_ports' => $extraPorts], $path, $owner, false);
+        $before = (string) @file_get_contents($f['conf']);
+        file_put_contents($f['conf'], Vhost::caddy($site, $f['admin']));
+        $env = ['XDG_DATA_HOME' => $f['data'], 'XDG_CONFIG_HOME' => $f['data']];
+        $test = $context->runner->run([$binary, 'validate', '--config', $f['conf'], '--adapter', 'caddyfile'], $path, $env, null, 60);
+        if (!$test->ok()) {
+            file_put_contents($f['conf'], $before);
+            throw new StepFailed('Caddy refuses the configuration: ' . $test->tail(4), ErrorClass::SERVE);
+        }
+        $argv = [$binary, 'reload', '--config', $f['conf'], '--adapter', 'caddyfile', '--address', 'unix/' . $f['admin']];
+        $context->line('$ ' . implode(' ', $argv));
+        $r = $context->runner->run($argv, $path, $env, null, 60);
+        if (!$r->ok()) {
+            throw new StepFailed('Caddy did not reload: ' . $r->tail(3), ErrorClass::SERVE);
+        }
+    }
+
+    /** Stops the site's Caddy (and keeps it from starting at boot); start() brings it back. */
+    public function stop(Context $context, string $path): void
+    {
+        $id = StackServe::id($path);
+        if ($context->facts->get('root') && $context->facts->get('systemd')) {
+            $context->line("\$ systemctl disable --now $id-caddy");
+            $context->runner->run(['systemctl', 'disable', '--now', "$id-caddy"], null, [], null, 60);
+            return;
+        }
+        $pid = (int) trim((string) @file_get_contents(self::files($path)['pid']));
+        if ($pid > 1 && function_exists('posix_kill')) {
+            $context->line("\$ kill $pid");
+            posix_kill($pid, 15);
+            for ($i = 0; $i < 60 && posix_kill($pid, 0); $i++) {
+                Heartbeat::sleep(0.25);
+            }
+        }
+    }
+
     /** The pinned FrankenPHP binary: downloaded once, checked against the manifest's sha256. */
-    private function binary(Context $context): string
+    public function binary(Context $context): string
     {
         $platform = $context->facts->get('os') . '-' . $context->facts->get('arch');
         $pin = $context->vars['manifest']['frankenphp'][$platform] ?? null;

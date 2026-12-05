@@ -16,10 +16,11 @@ use Exponential\Installer\Support\Heartbeat;
 use Exponential\Installer\Telemetry\ErrorClass;
 
 /**
- * exp-install server switch <stack>: moves a site to another web stack with no refused request.
+ * exp-install server switch <stack>: moves a site to another web stack with no refused request. The stacks: Apache or
+ * nginx with PHP-FPM, Caddy with FrankenPHP, and Exponential Velocity (qbix, Exponential 6.0.15+), in any direction.
  *
- * 1. The new stack starts on a free side port (packages, the site's PHP-FPM pool, its vhost) and is verified there:
- *    the front page, the admin login page and a static file sent by the web server itself.
+ * 1. The new stack starts on a free side port (packages, the site's PHP-FPM pool, its vhost; Caddy's binary and
+ *    Caddyfile; Velocity's port setting) and is verified there: the front page, the admin login page and a static file.
  * 2. Handover: nftables sends new connections for the front port to the side port, the old stack lets go of the
  *    site (its vhost out and a graceful reload, or Velocity / PHP's server stopped), the new stack takes the front
  *    port as well, the redirect goes, the side port goes. Open connections finish where they are.
@@ -31,7 +32,29 @@ use Exponential\Installer\Telemetry\ErrorClass;
  */
 final class StackSwitch extends BaseAction
 {
-    public const TARGETS = ['apache-fpm', 'nginx-fpm'];
+    public const TARGETS = ['apache-fpm', 'nginx-fpm', 'caddy-frankenphp', 'qbix'];
+
+    /** The stacks a site can be switched away from (Velocity's other engines and PHP's own server included). */
+    public const SOURCES = ['qbix', 'frankenphp', 'php', 'apache-fpm', 'nginx-fpm', 'caddy-frankenphp'];
+
+    /** Velocity cannot listen on two ports: while it moves from the side port to the front port, a bridge serves. */
+    public const BRIDGE_WORKERS = 4;
+
+    public static function label(string $stack): string
+    {
+        return ['apache-fpm' => 'Apache with PHP-FPM', 'nginx-fpm' => 'nginx with PHP-FPM', 'caddy-frankenphp' => 'Caddy with FrankenPHP',
+            'qbix' => 'Exponential Velocity', 'frankenphp' => 'Exponential Velocity (FrankenPHP engine)', 'php' => "PHP's own server"][$stack] ?? $stack;
+    }
+
+    /** How a stack takes a second port: 'vhost' (a web server's site), 'caddy' (its Caddyfile) or 'velocity' (it cannot). */
+    public static function kind(string $stack): string
+    {
+        return match ($stack) {
+            'apache-fpm', 'nginx-fpm' => 'vhost',
+            'caddy-frankenphp' => 'caddy',
+            default => 'velocity',
+        };
+    }
 
     public function name(): string
     {
@@ -50,7 +73,7 @@ final class StackSwitch extends BaseAction
 
     public function describe(array $with): string
     {
-        return 'switch the site to ' . ($with['to'] === 'apache-fpm' ? 'Apache' : 'nginx') . ' with PHP-FPM, without downtime';
+        return 'switch the site to ' . self::label((string) $with['to']) . ', without downtime';
     }
 
     public function check(array $with, Context $context): Check
@@ -82,8 +105,12 @@ final class StackSwitch extends BaseAction
         $url = (string) ($report->data['installed']['web']['url'] ?? '');
         $front = (int) (parse_url($url, PHP_URL_PORT) ?: (str_starts_with($url, 'https://') ? 443 : 80));
         $to = (string) $with['to'];
-        if (!in_array($from, ['qbix', 'frankenphp', 'php', 'apache-fpm', 'nginx-fpm'], true)) {
+        if (!in_array($from, self::SOURCES, true)) {
             throw new StepFailed("The report names no web stack this switch knows (\"$from\")", ErrorClass::SERVE);
+        }
+        if ($to === 'qbix' && !is_file("$path/bin/php/velocity.php")) {
+            throw new StepFailed('Exponential Velocity comes with Exponential 6.0.15; this install is older', ErrorClass::SERVE,
+                'Switch to caddy-frankenphp, apache-fpm or nginx-fpm, or upgrade Exponential first (xne upgrade).');
         }
         if (str_starts_with($url, 'https://')) {
             throw new StepFailed('Switching a site served over TLS comes with the TLS work (14.11); this site is https', ErrorClass::SERVE);
@@ -103,20 +130,26 @@ final class StackSwitch extends BaseAction
         $context->journal->log('switch', ['from' => $from, 'to' => $to, 'front' => $front, 'side' => $side, 'handover' => $nft ? 'nft' : 'gap']);
 
         // 1. the new stack on the side port, verified there; nothing of the old stack is touched yet
+        $kind = self::kind($to);
         $serve = new StackServe();
-        $l = StackServe::layout($to, $pm, $id);
+        $l = StackServe::layout($kind === 'vhost' ? $to : 'nginx-fpm', $pm, $id);
+        $new = ['kind' => $kind, 'stack' => $to, 'layout' => $l, 'path' => $path, 'bridge' => 0, 'on_front' => false];
         try {
-            $started = $serve->apply(['path' => $path, 'url' => $sideUrl, 'stack' => $to, 'beside' => true], $context);
+            $started = match ($kind) {
+                'vhost' => $serve->apply(['path' => $path, 'url' => $sideUrl, 'stack' => $to, 'beside' => true], $context),
+                'caddy' => (new CaddyServe())->apply(['path' => $path, 'url' => $sideUrl], $context),
+                default => (new ExponentialServe())->apply(['path' => $path, 'url' => $sideUrl, 'engine' => 'qbix', 'wait' => 180], $context),
+            };
             $this->verify($context, $report, $sideUrl, $path);
         } catch (\Throwable $e) {
-            $this->dropNew($context, $l, $systemd, $from);
+            $this->dropNew($context, $new, $systemd);
             throw $e instanceof StepFailed ? $e : new StepFailed($e->getMessage(), ErrorClass::SERVE);
         }
         $listenDefault = (bool) ($started->exports['listen_default'] ?? false);
         $site = StackServe::site(['url' => $url], $path, $l['web_user'], $listenDefault);
 
         // 2. the handover
-        $old = $this->oldStack($from, $pm, $id, $report, $front);
+        $old = $this->oldStack($from, $pm, $id, $report, $front) + ['path' => $path];
         $old['ours'] = $old['kind'] === 'vhost' && self::installedByInstaller($path, StackServe::layout($from, $pm, $id)['packages'][0]);
         $gap = 0.0;
         try {
@@ -144,66 +177,84 @@ final class StackSwitch extends BaseAction
                     throw new StepFailed("Port $front is still held after the old web server stopped", ErrorClass::SERVE);
                 }
             }
-            // the new stack answers on both ports, then the redirect goes, then the side port goes; while it reloads,
-            // new connections to the side port wait (held) instead of meeting the reload
-            if ($nft) {
-                $handover->hold($id, $side);
+            if ($kind === 'velocity') {
+                $this->velocityToFront($context, $new, $handover, $id, $front, $side, $nft, $url, $report);
+            } else {
+                // the new stack answers on both ports, then the redirect goes, then the side port goes; while it
+                // reloads, new connections to the side port wait (held) instead of meeting the reload
+                if ($nft) {
+                    $handover->hold($id, $side);
+                }
+                $new['on_front'] = true;
+                $this->onPorts($context, $new, $site, $url, [$side], $systemd);
+                for ($i = 0; $i < 60 && !PortHandover::listening($front); $i++) {
+                    Heartbeat::sleep(0.25);
+                }
+                if (!PortHandover::listening($front)) {
+                    throw new StepFailed(self::label($to) . " did not take port $front", ErrorClass::SERVE);
+                }
+                // the new stack answers on the front port itself (asked past the redirect) before the redirect goes
+                $this->waitHealthy($front, $nft);
+                if ($nft) {
+                    $handover->unhold($id);
+                }
+                $context->journal->log('switch.new-on-front', ['at' => self::at()]);
+                if ($nft) {
+                    $handover->release($id);
+                    $context->journal->log('switch.released', ['table' => PortHandover::table($id), 'at' => self::at()]);
+                }
+                $this->verify($context, $report, $url, $path);
+                $gap = $nft ? 0.0 : microtime(true) - $gapStart;
+                if ($nft) {
+                    $handover->hold($id, $front);
+                }
+                $this->onPorts($context, $new, $site, $url, [], $systemd);
+                $this->waitHealthy($front, $nft);
+                if ($nft) {
+                    $handover->unhold($id);
+                }
+                $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
             }
-            $this->writeVhost($context, $l, $site + ['extra_ports' => [$side]], $to);
-            $this->reloadNew($context, $l, $systemd);
-            for ($i = 0; $i < 60 && !PortHandover::listening($front); $i++) {
-                Heartbeat::sleep(0.25);
+            if ($kind === 'velocity') {
+                $gap = $nft ? 0.0 : microtime(true) - $gapStart;
             }
-            if (!PortHandover::listening($front)) {
-                throw new StepFailed("$to did not take port $front", ErrorClass::SERVE);
-            }
-            // the new stack answers on the front port itself (asked past the redirect) before the redirect goes
-            for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
-                Heartbeat::sleep(0.25);
-            }
-            if ($nft) {
-                $handover->unhold($id);
-            }
-            $context->journal->log('switch.new-on-front', ['at' => self::at()]);
-            if ($nft) {
-                $handover->release($id);
-                $context->journal->log('switch.released', ['table' => PortHandover::table($id), 'at' => self::at()]);
-            }
-            $this->verify($context, $report, $url, $path);
-            $gap = $nft ? 0.0 : microtime(true) - $gapStart;
-            if ($nft) {
-                $handover->hold($id, $front);
-            }
-            $this->writeVhost($context, $l, $site + ['extra_ports' => []], $to);
-            $this->reloadNew($context, $l, $systemd);
-            for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
-                Heartbeat::sleep(0.25);
-            }
-            if ($nft) {
-                $handover->unhold($id);
-            }
-            $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
             $this->verify($context, $report, $url, $path);
         } catch (\Throwable $e) {
             $context->line('the switch failed: ' . $e->getMessage() . '; putting the old stack back');
             if ($old['kind'] === 'vhost') {
                 StackServe::socketFor($site['socket'], (string) $old['web_user']);
             }
+            // a new stack that took the front port already lets go of it first, so the old one can have it back
+            if ($new['on_front']) {
+                $this->dropNew($context, $new, $systemd);
+            }
             $this->restoreOld($context, $old, $systemd, $report, $url, $path);
             if ($nft) {
                 $handover->unhold($id);
                 $handover->release($id);
             }
-            $this->dropNew($context, $l, $systemd, $from);
+            if (!$new['on_front']) {
+                $this->dropNew($context, $new, $systemd);
+            }
             throw $e instanceof StepFailed ? $e : new StepFailed($e->getMessage(), ErrorClass::SERVE);
         }
-        // the pool's socket is the new server's alone again
-        StackServe::socketFor($site['socket'], $l['web_user']);
+        if ($kind === 'vhost') {
+            // the pool's socket is the new server's alone again
+            StackServe::socketFor($site['socket'], $l['web_user']);
+        } elseif ($old['kind'] === 'vhost') {
+            // nothing uses the site's PHP-FPM pool any more: it stops (its unit stays for uninstall)
+            $this->stopPool($context, $id, $systemd);
+        }
         $context->journal->log('switch.done', ['from' => $from, 'to' => $to, 'gap_seconds' => round($gap, 3)]);
-        $what = ($to === 'apache-fpm' ? 'Apache' : 'nginx') . " with PHP-FPM serves $url now (was $from)" . ($nft ? ', no request refused' : sprintf(', a gap of %.1f s', $gap));
+        $what = self::label($to) . " serves $url now (was $from)" . ($nft ? ', no request refused' : sprintf(', a gap of %.1f s', $gap));
+        $services = match ($kind) {
+            'vhost' => $serve->services(['path' => $path, 'url' => $url, 'stack' => $to], $context),
+            'caddy' => (new CaddyServe())->services($path, $url, $context),
+            default => [Report::velocityService($path, $context->php(), 'qbix', $front, (bool) $context->facts->get('root'))],
+        };
         return new Outcome($what, null, [
             'engine' => $to, 'url' => $url, 'switched_from' => $from, 'gap_seconds' => round($gap, 3),
-            'services' => $serve->services(['path' => $path, 'url' => $url, 'stack' => $to], $context),
+            'services' => $services,
             'drop_services' => ['web', 'php'],
         ]);
     }
@@ -272,6 +323,9 @@ final class StackSwitch extends BaseAction
             return ['kind' => 'vhost', 'stop' => '', 'start' => '', 'vhost' => $l['vhost'], 'link' => $l['enable_link'], 'text' => (string) @file_get_contents($l['vhost']),
                 'reload' => $l['reload'], 'server_start' => $l['start'], 'server_stop' => $l['stop'], 'service' => $l['service'], 'web_user' => $l['web_user']];
         }
+        if ($from === 'caddy-frankenphp') {
+            return ['kind' => 'caddy', 'stop' => '', 'start' => ''];
+        }
         $stop = (string) ($web['stop'] ?? '');
         if ($from === 'php') {
             // never the report's own line of an older release: its pattern also matched the shell that ran it
@@ -291,6 +345,10 @@ final class StackSwitch extends BaseAction
             $this->reloadServer($context, $old['reload'], (string) $old['service'], $systemd);
             return;
         }
+        if ($old['kind'] === 'caddy') {
+            (new CaddyServe())->stop($context, (string) $old['path']);
+            return;
+        }
         if ($old['stop'] !== '') {
             $context->line('$ ' . $old['stop']);
             $context->runner->run(['sh', '-c', $old['stop']], null, [], null, 120);
@@ -308,16 +366,18 @@ final class StackSwitch extends BaseAction
                     @symlink($old['vhost'], $old['link']);
                 }
                 if (!empty($old['stopped'])) {
-                    $argv = $systemd ? ['systemctl', 'start', (string) $old['service']] : $old['server_start'];
+                    $argv = $systemd ? ['systemctl', 'enable', '--now', (string) $old['service']] : $old['server_start'];
                     $context->line('$ ' . implode(' ', $argv));
                     $context->runner->run($argv, null, [], null, 60);
                 } else {
                     $this->reloadServer($context, $old['reload'], (string) $old['service'], $systemd);
                 }
-            } elseif ($old['start'] !== '' && !$this->answers($context, $url)) {
+            } elseif ($old['kind'] === 'caddy') {
+                (new CaddyServe())->apply(['path' => $path, 'url' => $url], $context);
+            } elseif ($old['start'] !== '' && !$this->answersPastRedirect($url)) {
                 $context->runner->run(['sh', '-c', $old['start']], null, [], null, 120);
             }
-            for ($i = 0; $i < 40 && !$this->answers($context, $url); $i++) {
+            for ($i = 0; $i < 40 && !$this->answersPastRedirect($url); $i++) {
                 Heartbeat::sleep(0.25);
             }
         } catch (\Throwable $e) {
@@ -325,24 +385,158 @@ final class StackSwitch extends BaseAction
         }
     }
 
-    /** Takes the new stack's vhost out again (packages and files stay journaled for uninstall). */
-    private function dropNew(Context $context, array $l, bool $systemd, string $from): void
+    /**
+     * Takes the new stack out again (packages, units and files stay journaled for uninstall): the vhost and a reload,
+     * Caddy stopped, or Velocity stopped with its port setting taken out, and a bridge stopped.
+     *
+     * @param array{kind:string,stack:string,layout:array<string,mixed>,path:string,bridge:int,on_front:bool} $new
+     */
+    private function dropNew(Context $context, array $new, bool $systemd): void
     {
-        @unlink($l['vhost']);
-        if ($l['enable_link'] !== null && is_link($l['enable_link'])) {
-            @unlink($l['enable_link']);
-        }
         try {
-            $this->reloadServer($context, $l['reload'], $l['service'], $systemd);
+            if ($new['bridge'] > 0) {
+                $this->stopBridge($context, $new['bridge']);
+            }
+            if ($new['kind'] === 'caddy') {
+                (new CaddyServe())->stop($context, $new['path']);
+                return;
+            }
+            if ($new['kind'] === 'velocity') {
+                $this->velocity($context, $new['path'], 'stop');
+                ExponentialServe::portSetting($new['path'], 'qbix', 8088);
+                return;
+            }
+            $l = $new['layout'];
+            @unlink((string) $l['vhost']);
+            if ($l['enable_link'] !== null && is_link((string) $l['enable_link'])) {
+                @unlink((string) $l['enable_link']);
+            }
+            $this->reloadServer($context, (array) $l['reload'], (string) $l['service'], $systemd);
         } catch (\Throwable $e) {
-            $context->line('the new web server did not reload: ' . $e->getMessage());
+            $context->line('the new stack did not go away by itself: ' . $e->getMessage());
+        }
+    }
+
+    /** exp:velocity <verb> --engine=qbix for the install, as the kernel's console wants it. */
+    private function velocity(Context $context, string $path, string $verb): \Exponential\Installer\Support\ProcessResult
+    {
+        $argv = [$context->php(), self::console($path), 'exp:velocity', $verb, '--engine=qbix', ...($context->facts->get('root') ? ['--allow-root-user'] : [])];
+        $context->line('$ exp:velocity ' . $verb . ' --engine=qbix');
+        // what Velocity sets up outside the install on a start is journaled, so uninstall removes exactly that
+        $roots = ExponentialServe::velocityRoots();
+        $before = $verb === 'start' ? ExponentialServe::snapshot($roots) : [];
+        $r = $context->runner->run($argv, $path, [], null, 180);
+        if ($verb === 'start') {
+            $created = array_values(array_diff(ExponentialServe::snapshot($roots), $before));
+            if ($created !== []) {
+                $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $created, 'by' => 'exp:velocity start']);
+            }
+        }
+        return $r;
+    }
+
+    /**
+     * Velocity listens on one port: it moves from the side port to the front port by a restart. Meanwhile a bridge,
+     * PHP's own server with a few workers on another side port, takes the redirect, so no request meets the restart;
+     * Velocity is asked on the front port past the redirect before the redirect goes.
+     *
+     * @param array{kind:string,stack:string,layout:array<string,mixed>,path:string,bridge:int,on_front:bool} $new
+     */
+    private function velocityToFront(Context $context, array &$new, PortHandover $handover, string $id, int $front, int $side, bool $nft, string $url, Report $report): void
+    {
+        $path = $new['path'];
+        if ($nft) {
+            $bridgePort = PortHandover::freePort($side + 1);
+            $new['bridge'] = $bridgePort;
+            $context->line("a bridge (PHP's own server, " . self::BRIDGE_WORKERS . " workers) on port $bridgePort serves while Velocity moves to port $front");
+            $context->runner->spawn(self::bridgeCommand($context->php(), $bridgePort), $path, ['PHP_CLI_SERVER_WORKERS' => (string) self::BRIDGE_WORKERS], "$path/var/log/php-server.log");
+            $context->journal->log('spawn', ['what' => 'switch bridge', 'port' => $bridgePort]);
+            $this->verify($context, $report, self::withPort($url, $bridgePort), $path);
+            $err = $handover->redirect($id, $front, $bridgePort, \Exponential\Installer\Stack\Failover::PROBE_PORTS);
+            if ($err !== null) {
+                throw new StepFailed("nftables refused the redirect to the bridge: $err", ErrorClass::SERVE);
+            }
+            $context->journal->log('switch.bridge', ['front' => $front, 'bridge' => $bridgePort, 'at' => self::at()]);
+        }
+        $this->velocity($context, $path, 'stop');
+        for ($i = 0; $i < 120 && PortHandover::listening($side); $i++) {
+            Heartbeat::sleep(0.25);
+        }
+        ExponentialServe::portSetting($path, 'qbix', $front);
+        $new['on_front'] = true;
+        $r = $this->velocity($context, $path, 'start');
+        for ($i = 0; $i < 240 && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, $nft)); $i++) {
+            Heartbeat::sleep(0.25);
+        }
+        if (!\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, $nft))) {
+            throw new StepFailed("Velocity does not answer on port $front after its restart: " . $r->tail(4), ErrorClass::SERVE);
+        }
+        $context->journal->log('switch.new-on-front', ['at' => self::at()]);
+        if ($nft) {
+            $handover->release($id);
+            $context->journal->log('switch.released', ['table' => PortHandover::table($id), 'at' => self::at()]);
+            $this->verify($context, $report, $url, $path);
+            // requests that went to the bridge finish there before it stops
+            Heartbeat::sleep(2.0);
+            $this->stopBridge($context, $new['bridge']);
+            $new['bridge'] = 0;
+        }
+    }
+
+    /** PHP's own server on all addresses (redirected connections from outside arrive on the host's address). @return list<string> */
+    public static function bridgeCommand(string $php, int $port): array
+    {
+        return [$php, '-d', 'memory_limit=512M', '-d', 'date.timezone=' . (ini_get('date.timezone') ?: 'UTC'), ...ExponentialInstall::QUIET_ERRORS, '-S', "0.0.0.0:$port", 'index.php'];
+    }
+
+    private function stopBridge(Context $context, int $port): void
+    {
+        // the pattern never matches pkill's own command line, and the workers go with their parent
+        $context->runner->run(['pkill', '-f', '--', "-S 0[.]0[.]0[.]0:$port index[.]php"], null, [], null, 30);
+        for ($i = 0; $i < 40 && PortHandover::listening($port); $i++) {
+            Heartbeat::sleep(0.25);
+        }
+    }
+
+    /** The new stack (a web server's site, or Caddy) on the front port and $extra side ports, reloaded gracefully. @param list<int> $extra */
+    private function onPorts(Context $context, array $new, array $site, string $url, array $extra, bool $systemd): void
+    {
+        if ($new['kind'] === 'caddy') {
+            (new CaddyServe())->reconfigure($context, $new['path'], $url, $extra);
+            return;
+        }
+        $this->writeVhost($context, $new['layout'], $site + ['extra_ports' => $extra], $new['stack']);
+        $this->reloadNew($context, $new['layout'], $systemd);
+    }
+
+    /** The new stack answers on the front port itself (asked past the redirect). */
+    private function waitHealthy(int $front, bool $nft): void
+    {
+        for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
+            Heartbeat::sleep(0.25);
+        }
+    }
+
+    /** The site's PHP-FPM pool, which no stack uses any more after a switch to Caddy or Velocity. */
+    private function stopPool(Context $context, string $id, bool $systemd): void
+    {
+        if ($systemd) {
+            $context->line("\$ systemctl disable --now $id-fpm");
+            $context->runner->run(['systemctl', 'disable', '--now', "$id-fpm"], null, [], null, 60);
+            return;
+        }
+        $pid = (int) trim((string) @file_get_contents("/run/$id-fpm.pid"));
+        if ($pid > 1 && function_exists('posix_kill')) {
+            $context->line("\$ kill $pid");
+            posix_kill($pid, 15);
         }
     }
 
     /** Stops a whole web server (one the installer brought for this site). */
     private function stopServer(Context $context, array $old, bool $systemd): void
     {
-        $argv = $systemd ? ['systemctl', 'stop', (string) $old['service']] : (array) $old['server_stop'];
+        // and keeps it from taking the port again at the next boot
+        $argv = $systemd ? ['systemctl', 'disable', '--now', (string) $old['service']] : (array) $old['server_stop'];
         $context->line('$ ' . implode(' ', $argv));
         $context->runner->run($argv, null, [], null, 60);
     }
@@ -395,12 +589,9 @@ final class StackSwitch extends BaseAction
         return !PortHandover::listening($port);
     }
 
-    private function answers(Context $context, string $url): bool
+    /** The front port answers by itself (asked from a probe port, past a redirect that may still stand). */
+    private function answersPastRedirect(string $url): bool
     {
-        try {
-            return (int) $context->http->request('GET', $url, null, [], ['follow' => true])['status'] === 200;
-        } catch (\Throwable) {
-            return false;
-        }
+        return \Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe((int) (parse_url($url, PHP_URL_PORT) ?: 80), true));
     }
 }

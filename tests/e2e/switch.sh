@@ -18,9 +18,18 @@ case "$IMAGE" in
     *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd nftables >/dev/null 2>&1' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null' ;;
 esac
+# the Server header the new stack sends (Velocity's is its brand; it is told apart by not being the old one's)
 case "$TO" in
     apache-fpm) SERVER=apache ;;
-    *) SERVER=nginx ;;
+    nginx-fpm) SERVER=nginx ;;
+    caddy-frankenphp) SERVER=caddy ;;
+    *) SERVER='' ;;
+esac
+case "$FROM" in
+    apache-fpm) OLD=apache ;;
+    nginx-fpm) OLD=nginx ;;
+    caddy-frankenphp) OLD=caddy ;;
+    *) OLD=none-expected ;;
 esac
 LOG=$(mktemp)
 # shellcheck disable=SC2016
@@ -50,6 +59,7 @@ echo \"probe failures: \$(grep -cvE ' (200|301|302)$' /root/probe.log || true)\"
 grep -vE ' (200|301|302)$' /root/probe.log | sed 's/^/  failed at /' || true
 grep -h '\"switch' \$(ls -t /var/log/exp-install/runs/*.jsonl | head -1) | cut -c1-200 || true
 echo \"server now: \$(curl -sI http://localhost:$PORT/design/standard/stylesheets/core.css | grep -i '^server:' || echo none)\"
+echo \"static now: \$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$PORT/design/standard/stylesheets/core.css)\"
 /root/.exp-install/bin/exp-install report --path=$P --json | grep -o '\"engine\": *\"[a-z-]*\"'
 echo \"tables: \$(nft list tables | tr '\\n' ' ')\"
 echo '--- uninstall'
@@ -60,7 +70,12 @@ echo '--- file changes'; diff /root/files.before /root/files.after && echo none
 echo '--- end'
 " 2>&1 | tee "$LOG"
 grep -q '^probe failures: 0$' "$LOG" || { echo "FAIL: $IMAGE $FROM -> $TO: requests failed during the switch"; exit 1; }
-grep -qi "^server now: server: $SERVER" "$LOG" || { echo "FAIL: $IMAGE: $TO does not serve the site after the switch"; exit 1; }
+if [ -n "$SERVER" ]; then
+    grep -qi "^server now: server: $SERVER" "$LOG" || { echo "FAIL: $IMAGE: $TO does not serve the site after the switch"; exit 1; }
+elif grep -qi "^server now: server: $OLD" "$LOG"; then
+    echo "FAIL: $IMAGE: $FROM still serves the site after the switch"; exit 1
+fi
+grep -q '^static now: 200' "$LOG" || { echo "FAIL: $IMAGE: the static file does not answer 200 after the switch"; exit 1; }
 grep -q "\"engine\": *\"$TO\"" "$LOG" || { echo "FAIL: $IMAGE: the report does not name $TO"; exit 1; }
 if grep -q '^tables: .*exp_switch_' "$LOG"; then echo "FAIL: $IMAGE: the nftables redirect is still there"; exit 1; fi
 sed -n '/--- package changes/,/--- file changes/p' "$LOG" | grep -q '^none' || { echo "FAIL: $IMAGE: packages differ after uninstall"; exit 1; }

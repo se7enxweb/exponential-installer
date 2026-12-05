@@ -79,26 +79,40 @@ entfernt, und sonst nichts.
 ## Den Webserver wechseln
 
     exp-install server switch nginx-fpm --set=path=/srv/exponential
+    exp-install server switch caddy-frankenphp --set=path=/srv/exponential
+    exp-install server switch velocity --set=path=/srv/exponential                          # qbix, Exponential 6.0.15+
     exp-install server switch apache-fpm --set=path=/srv/exponential --set=allow_gap=1   # ohne nftables
 
-`server switch` bringt eine Installation auf einen anderen Stack, ohne dass eine Anfrage abgewiesen wird. Er liest den
+`server switch` bringt eine Installation auf einen anderen Stack, ohne dass eine Anfrage abgewiesen wird, in jeder
+Richtung zwischen Apache + PHP-FPM (`apache-fpm`), nginx + PHP-FPM (`nginx-fpm`), Caddy + FrankenPHP
+(`caddy-frankenphp`) und Exponential Velocity (`velocity` oder `qbix`); von PHPs eigenem Server und den anderen
+Engines von Velocity kann weggewechselt werden. Die Kurznamen `apache`, `nginx` und `caddy` gehen ebenso. Er liest den
 Bericht der Installation (welcher Stack sie ausliefert, auf welchem Port), dann:
 
 1. **Nebenport.** Der neue Stack startet auf einem freien Port neben dem Frontport (Front + 10000): seine Pakete, wenn
    sie fehlen, der PHP-FPM-Pool der Site (zwischen Apache und nginx wird der laufende Pool geteilt; sein Socket gehört
    dem Benutzer des neuen Servers und bleibt bis zum Ende des Wechsels in der Gruppe des alten), sein virtueller Host.
    Dort wird er geprüft: die Startseite, die Anmeldeseite der Administration und
-   `design/standard/stylesheets/core.css`, vom Webserver selbst ausgeliefert, jeweils mit 200. Am alten Stack ist noch
-   nichts verändert; ein Fehler hier nimmt nur den neuen vhost wieder heraus.
+   `design/standard/stylesheets/core.css`, vom Webserver selbst ausgeliefert, jeweils mit 200. Caddy startet mit seiner
+   festgelegten FrankenPHP-Binärdatei und einer Caddyfile auf dem Nebenport; Velocity startet mit dem Nebenport in
+   `settings/override/velocity.ini.append.php` (der eigene Block des Installers, ersetzt, nie gestapelt). Am alten
+   Stack ist noch nichts verändert; ein Fehler hier nimmt nur den neuen Stack wieder heraus.
 2. **Übergabe.** Eine eigene nftables-Tabelle (`inet exp_switch_<id>`) leitet neue Verbindungen zum Frontport auf den
    Nebenport, nur für die eigenen Adressen des Hosts (`fib daddr type local`, nie ausgehende Verbindungen zu anderen
    Hosts). Der alte Stack gibt die Site frei: ein Apache oder nginx verliert den vhost der Site und lädt sanft neu (er
    wird nie gestoppt, solange er andere Sites ausliefern könnte; einen, den der Installer nur für diese Site gebracht
-   hat, stoppt er, wenn er den Port noch hält); Velocity oder PHPs eigener Server stoppt. Der neue Stack übernimmt
-   zusätzlich den Frontport (kurz beide Ports), die Umleitungstabelle verschwindet, dann der Nebenport. Offene
-   Verbindungen laufen zu Ende, wo sie sind.
+   hat, stoppt und deaktiviert er, wenn er den Port noch hält); Caddy stoppt und seine Unit wird deaktiviert; Velocity
+   oder PHPs eigener Server stoppt. Apache, nginx und Caddy übernehmen dann zusätzlich den Frontport (kurz beide
+   Ports, ein sanftes Neuladen), die Umleitungstabelle verschwindet, dann der Nebenport. Offene Verbindungen laufen zu
+   Ende, wo sie sind.
+   Velocity lauscht auf einem Port und zieht daher mit einem Neustart um: eine Brücke, PHPs eigener Server mit 4
+   Workern auf einem weiteren Nebenport, übernimmt die Umleitung, während Velocity auf dem Nebenport stoppt und auf
+   dem Frontport startet; Velocity wird auf dem Frontport an der Umleitung vorbei gefragt, dann verschwindet die
+   Umleitung und die Brücke stoppt. Nach einem Wechsel von Apache oder nginx zu Caddy oder Velocity wird der
+   PHP-FPM-Pool der Site, den nichts mehr nutzt, gestoppt und deaktiviert (seine Unit bleibt bis zur Deinstallation).
 3. **Zurück.** Ein Fehler nach Beginn der Übergabe stellt den alten Stack wieder her: seinen vhost und ein Neuladen,
-   oder seinen Startbefehl aus dem Bericht, und erst dann verschwindet die Umleitung.
+   Caddy neu gestartet, oder seinen Startbefehl aus dem Bericht, und erst dann verschwindet die Umleitung; der neue
+   Stack und eine Brücke stoppen.
 
 Lauscht die Distributionskonfiguration des neuen Servers auf 80 oder 443 und hält der alte Server diesen Port (die
 Standardsite von nginx unter Debian, `Listen 80` von Apache), wird dieser Listener herausgenommen, damit der neue
@@ -110,9 +124,11 @@ und der neue übernimmt den Port gleich danach, und die Lücke wird gemessen und
 fortgeschrieben, nicht ersetzt (die Web-Dienste, die Engine und ein `history`-Eintrag für den Lauf); die
 Deinstallation entfernt die vermerkten Teile beider Stacks.
 
-Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, Debian 12 von PHPs eigenem Server (Exponential
-6.0.14) zu Apache, Rocky Linux 9 von nginx zu Apache, jeweils unter einer Probe, die während des Wechsels alle 50 ms
-die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, danach deinstalliert bis zum Zustand davor.
+Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, von Apache zu Velocity, von Velocity zu Caddy
+und von PHPs eigenem Server (Exponential 6.0.14) zu Apache; Rocky Linux 9 von nginx zu Apache, von nginx zu Velocity
+und von Caddy (Exponential 6.0.14) zu nginx. Jeder Lauf steht unter einer Probe, die während des Wechsels alle 50 ms
+die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, prüft danach die statische Datei und den Bericht
+und wird dann deinstalliert bis zum Zustand davor.
 
 ## Automatisches Failover
 
@@ -145,4 +161,4 @@ zuvor.
 ## Als Nächstes
 
 OpenLiteSpeed (mit nginx davor), Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
-oder nginx mit Domain und TLS, der Wechsel zu und von Velocity und mit TLS (siehe den Entwurf).
+oder nginx mit Domain und TLS, der Wechsel mit TLS, Caddy und Velocity als Failover-Stacks (siehe den Entwurf).

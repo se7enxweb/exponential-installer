@@ -61,24 +61,40 @@ final class ExponentialServe extends BaseAction
 
     /**
      * Each engine has its own default port (velocity.ini: php 8087, qbix 8088, frankenphp 8089). The site's URL
-     * decides: when it differs, the engine's Port goes into settings/override/velocity.ini.append.php.
+     * decides: when it differs, the engine's Port goes into settings/override/velocity.ini.append.php. A block the
+     * installer wrote before (a server switch moves Velocity from a side port to the front port) is replaced, never
+     * stacked; when the port is the engine's default again, the block goes.
      */
     public static function portSetting(string $path, string $engine, int $port): bool
     {
         $defaults = ['php' => 8087, 'qbix' => 8088, 'frankenphp' => 8089];
         $group = ['php' => 'PHPServerSettings', 'qbix' => 'ServerSettings', 'frankenphp' => 'FrankenPHPSettings'][$engine] ?? null;
-        if ($group === null || ($defaults[$engine] ?? 0) === $port) {
+        if ($group === null) {
             return false;
         }
         $file = "$path/settings/override/velocity.ini.append.php";
-        $text = is_file($file) ? (string) file_get_contents($file) : "<?php /* #?ini charset=\"utf-8\"?\n\n*/ ?>\n";
-        if (preg_match('/^\[' . $group . '\]\s*\nPort=' . $port . '\s*$/m', $text)) {
+        $was = is_file($file) ? (string) file_get_contents($file) : '';
+        $text = self::withPort($was, $group, ($defaults[$engine] ?? 0) === $port ? null : $port);
+        if ($text === $was || ($was === '' && ($defaults[$engine] ?? 0) === $port)) {
             return false;
         }
-        $block = "[$group]\n# written by exp-install: the site's URL uses this port\nPort=$port\n\n";
-        $text = str_contains($text, '*/ ?>') ? preg_replace('#\*/ \?>\s*$#', $block . '*/ ?>' . "\n", $text, 1) : $text . "\n" . $block;
         @mkdir(dirname($file), 0755, true);
-        return file_put_contents($file, (string) $text) !== false;
+        return file_put_contents($file, $text) !== false;
+    }
+
+    /** The override's text with the installer's own Port block for $group replaced (pure, tested); null takes it out. */
+    public static function withPort(string $text, string $group, ?int $port): string
+    {
+        $mark = "# written by exp-install: the site's URL uses this port";
+        $text = (string) preg_replace('/^\[' . preg_quote($group, '/') . '\]\n' . preg_quote($mark, '/') . '\nPort=\d+\n\n?/m', '', $text);
+        if ($port === null) {
+            return $text;
+        }
+        if ($text === '') {
+            $text = "<?php /* #?ini charset=\"utf-8\"?\n\n*/ ?>\n";
+        }
+        $block = "[$group]\n$mark\nPort=$port\n\n";
+        return str_contains($text, '*/ ?>') ? (string) preg_replace('#\*/ \?>\s*$#', $block . '*/ ?>' . "\n", $text, 1) : $text . "\n" . $block;
     }
 
     private function answers(Context $context, string $url): bool

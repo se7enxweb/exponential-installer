@@ -78,24 +78,37 @@ reverse order, and nothing else.
 ## Switching the web server
 
     exp-install server switch nginx-fpm --set=path=/srv/exponential
+    exp-install server switch caddy-frankenphp --set=path=/srv/exponential
+    exp-install server switch velocity --set=path=/srv/exponential                          # qbix, Exponential 6.0.15+
     exp-install server switch apache-fpm --set=path=/srv/exponential --set=allow_gap=1   # without nftables
 
-`server switch` moves an install to another stack without a refused request. It reads the install's report (which
-stack serves it, on which port), then:
+`server switch` moves an install to another stack without a refused request, in any direction between Apache +
+PHP-FPM (`apache-fpm`), nginx + PHP-FPM (`nginx-fpm`), Caddy + FrankenPHP (`caddy-frankenphp`) and Exponential
+Velocity (`velocity` or `qbix`); PHP's own server and Velocity's other engines can be switched away from. The short
+names `apache`, `nginx` and `caddy` work as well. It reads the install's report (which stack serves it, on which
+port), then:
 
 1. **Side port.** The new stack starts on a free port beside the front port (front + 10000): its packages when
    missing, the site's PHP-FPM pool (between Apache and nginx the running pool is shared; its socket belongs to the
    new server's user and stays in the old one's group until the switch is over), its virtual host. It is verified
    there: the front page, the admin login page and `design/standard/stylesheets/core.css` sent by the web server
-   itself, each with 200. Nothing of the old stack has been touched yet; a failure here only takes the new vhost out.
+   itself, each with 200. Caddy starts with its pinned FrankenPHP binary and a Caddyfile on the side port; Velocity
+   starts with the side port in `settings/override/velocity.ini.append.php` (the installer's own block, replaced and
+   never stacked). Nothing of the old stack has been touched yet; a failure here only takes the new stack out again.
 2. **Handover.** An nftables table of its own (`inet exp_switch_<id>`) sends new connections for the front port to
    the side port, for this host's own addresses only (`fib daddr type local`, never outgoing connections to other
    hosts). The old stack lets go of the site: an Apache or nginx loses the site's vhost and reloads gracefully (it is
-   never stopped while it may serve other sites; one the installer brought only for this site is stopped when it
-   still holds the port); Velocity or PHP's own server stops. The new stack takes the front port as well (both ports
-   for a moment), the redirect table goes, then the side port goes. Open connections finish where they are.
-3. **Rollback.** A failure after the handover started puts the old stack back: its vhost and reload, or its start
-   command from the report, and only then does the redirect go.
+   never stopped while it may serve other sites; one the installer brought only for this site is stopped and disabled
+   when it still holds the port); Caddy stops and its unit is disabled; Velocity or PHP's own server stops. Apache,
+   nginx and Caddy then take the front port as well (both ports for a moment, a graceful reload), the redirect table
+   goes, then the side port goes. Open connections finish where they are.
+   Velocity listens on one port, so it moves by a restart: a bridge, PHP's own server with 4 workers on a further
+   side port, takes the redirect while Velocity stops on the side port and starts on the front port; Velocity is
+   asked on the front port past the redirect, then the redirect goes and the bridge stops. After a switch from
+   Apache or nginx to Caddy or Velocity the site's PHP-FPM pool, which nothing uses any more, is stopped and
+   disabled (its unit stays until uninstall).
+3. **Rollback.** A failure after the handover started puts the old stack back: its vhost and reload, Caddy started
+   again, or its start command from the report, and only then does the redirect go; the new stack and a bridge stop.
 
 When the new server's distribution configuration listens on 80 or 443 and the old server holds that port (nginx's
 default site on Debian, `Listen 80` of Apache), that listener is taken out so the new server can start beside the old
@@ -105,9 +118,10 @@ Without nftables, or not as root, the switch refuses, unless `--set=allow_gap=1`
 one takes the port right after, and the gap is measured and shown. The report is updated, not replaced (the web
 services, the engine, and a `history` entry for the run); uninstall removes both stacks' journaled parts.
 
-CI proves it on every change: Debian 12 Apache to nginx, Debian 12 PHP's own server (Exponential 6.0.14) to Apache,
-Rocky Linux 9 nginx to Apache, each under a probe that asks for the front page every 50 ms during the switch, with no
-failed request allowed, then uninstalled back to the state before.
+CI proves it on every change: Debian 12 Apache to nginx, Apache to Velocity, Velocity to Caddy and PHP's own server
+(Exponential 6.0.14) to Apache; Rocky Linux 9 nginx to Apache, nginx to Velocity and Caddy (Exponential 6.0.14) to
+nginx. Each runs under a probe that asks for the front page every 50 ms during the switch, with no failed request
+allowed, checks the static file and the report afterwards, then is uninstalled back to the state before.
 
 ## Automatic failover
 
@@ -138,4 +152,4 @@ starts again, five checks move it back, then uninstall leaves the host as before
 ## Coming next
 
 OpenLiteSpeed (with nginx in front), Apache behind nginx, IIS on Windows, Velocity behind
-Apache or nginx with a domain and TLS, switching to and from Velocity and with TLS (see the design).
+Apache or nginx with a domain and TLS, switching with TLS, Caddy and Velocity as failover stacks (see the design).

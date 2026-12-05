@@ -202,4 +202,38 @@ final class StackSwitchTest extends TestCase
         $items = Uninstaller::plan('/nonexistent/site', ['services' => []], $events);
         self::assertSame(['/usr/share/vim/vimfiles', '/usr/lib64/nginx'], $items[1]['data']['dirs'], 'never outside the package manager\'s places');
     }
+
+    public function testEveryStackIsATargetAndVelocityMovesThroughABridge(): void
+    {
+        self::assertSame(['apache-fpm', 'nginx-fpm', 'caddy-frankenphp', 'qbix'], StackSwitch::TARGETS);
+        self::assertSame('vhost', StackSwitch::kind('nginx-fpm'));
+        self::assertSame('caddy', StackSwitch::kind('caddy-frankenphp'));
+        self::assertSame('velocity', StackSwitch::kind('qbix'));
+        self::assertContains('caddy-frankenphp', StackSwitch::SOURCES);
+        self::assertSame('Exponential Velocity', StackSwitch::label('qbix'));
+        $bridge = StackSwitch::bridgeCommand('/usr/bin/php', 18089);
+        self::assertSame(['-S', '0.0.0.0:18089', 'index.php'], array_slice($bridge, -3), 'redirected connections from outside arrive on the host address');
+    }
+
+    public function testVelocitysPortBlockIsReplacedNeverStacked(): void
+    {
+        $t = \Exponential\Installer\Step\Action\ExponentialServe::withPort('', 'ServerSettings', 18087);
+        self::assertStringContainsString("[ServerSettings]\n# written by exp-install: the site's URL uses this port\nPort=18087\n", $t);
+        $t = \Exponential\Installer\Step\Action\ExponentialServe::withPort($t, 'ServerSettings', 8087);
+        self::assertSame(1, substr_count($t, '[ServerSettings]'));
+        self::assertStringContainsString('Port=8087', $t);
+        self::assertStringNotContainsString('Port=18087', $t);
+        $own = "<?php /* #?ini charset=\"utf-8\"?\n\n[ServerSettings]\nWorkers=8\n\n*/ ?>\n";
+        $t = \Exponential\Installer\Step\Action\ExponentialServe::withPort($own, 'ServerSettings', 18087);
+        $back = \Exponential\Installer\Step\Action\ExponentialServe::withPort($t, 'ServerSettings', null);
+        self::assertSame($own, $back, 'the default port again: only the installer\'s block goes, the owner\'s settings stay');
+    }
+
+    public function testAVelocityServiceCarriesTheKernelsCommands(): void
+    {
+        $s = Report::velocityService('/srv/exponential', '/usr/bin/php', 'qbix', 8087, true);
+        self::assertSame('web', $s['name']);
+        self::assertStringContainsString('exp:velocity stop --engine=qbix --allow-root-user', $s['commands']['stop']);
+        self::assertStringContainsString('on port 8087', $s['what']);
+    }
 }

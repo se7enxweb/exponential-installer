@@ -249,6 +249,10 @@ jobs:
           - { image: 'debian:12', from: apache-fpm, to: nginx-fpm, version: dev-main }
           - { image: 'debian:12', from: php, to: apache-fpm, version: '6.0.14' }
           - { image: 'rockylinux:9', from: nginx-fpm, to: apache-fpm, version: dev-main }
+          - { image: 'debian:12', from: apache-fpm, to: qbix, version: dev-main }
+          - { image: 'debian:12', from: qbix, to: caddy-frankenphp, version: dev-main }
+          - { image: 'rockylinux:9', from: caddy-frankenphp, to: nginx-fpm, version: '6.0.14' }
+          - { image: 'rockylinux:9', from: nginx-fpm, to: qbix, version: dev-main }
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
