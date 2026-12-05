@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Added: Web server stacks beside Velocity: Apache + PHP-FPM and nginx + PHP-FPM (vhosts with the kernel's own rules,
+a PHP-FPM pool per site), Caddy + FrankenPHP (caddy-frankenphp: one pinned binary, every Exponential version, no
+PHP-FPM) and OpenLiteSpeed + PHP-FPM (openlitespeed: LiteSpeed's repository with its key pinned by sha256, Debian and
+Ubuntu). The installer chooses Velocity, Apache, nginx, then PHP's own server, and keeps an Apache or nginx that
+already serves 80/443 as the front. Docs in English and German.
+Added: exp-install server switch <stack> moves an install to another stack without a refused request, in any
+direction among apache-fpm, nginx-fpm, openlitespeed, caddy-frankenphp and Velocity (qbix): the new stack is verified
+on a side port, nftables hands the front port over, new connections wait out every reload, and any failure puts the
+old stack back. Velocity moves to the front port behind a bridge (its php engine).
+Added: exp-install server failover enable <stack>|check|status|disable: a fallback stack and a health watcher (systemd
+timer, 3 failed checks to fail over, 5 good ones to come back).
+Updated: Uninstall stops a web server the installer brought before its packages go, removes what the packages leave
+behind (run-time folders, empty folders, distribution listeners it took out are put back), purges only packages that
+are still installed, and Composer no longer leaves a folder in the home directory.
+Updated: A Velocity port change clears the INI cache, so a site that ran before sees its new port.
+
 ## 0.0.0.4
 
 Updated: A custom install never freezes silently. It stopped after its questions with no sign of life: the full
