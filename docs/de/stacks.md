@@ -6,6 +6,7 @@ Welcher Webserver eine Site ausliefert, und wie Sie einen anderen wählen.
     exp-install --set=serve=qbix          # Exponential Velocity (ab 6.0.15)
     exp-install --set=serve=apache-fpm    # Apache httpd mit einem PHP-FPM-Pool der Site
     exp-install --set=serve=nginx-fpm     # nginx mit einem PHP-FPM-Pool der Site
+    exp-install --set=serve=caddy-frankenphp   # Caddy mit FrankenPHP: ein Programm, PHP eingebaut, kein PHP-FPM
     exp-install --set=serve=php           # PHPs eigener Server: nur für die Entwicklung
 
 ## Wie der Installer wählt
@@ -44,6 +45,21 @@ Die Regeln sind die des Kernels:
 Eine Deinstallation stoppt nie einen Webserver, den andere Sites nutzen könnten: sie entfernt den virtuellen Host der
 Site und lädt den Server neu. Nur wenn der Installer den Webserver selbst installiert hat, entfernt sie die Pakete
 wieder.
+
+## Caddy mit FrankenPHP
+
+`--set=serve=caddy-frankenphp` liefert die Site mit FrankenPHP aus, Caddy mit eingebautem PHP, für jede
+Exponential-Version (ab 6.0.0, auch die vor Velocity). Er wird nur gewählt, wenn er verlangt wird.
+
+| Was | Wo |
+|---|---|
+| Das Programm | FrankenPHPs statischer Linux-Build, per sha256 im signierten Manifest festgelegt (`frankenphp`, derzeit 1.13.6), in `/usr/local/lib/exp-install/frankenphp/<version>/` als root, sonst `~/.exp-install/frankenphp/<version>/` |
+| Die Konfiguration | `var/exp-install/Caddyfile`: die eigenen FrankenPHP-Regeln des Kernels (`doc/eng-us/examples/web-servers/frankenphp.Caddyfile.example`), nie `php_server` (er würde Einstellungen und die SQLite-Datenbank ausliefern); vor der Verwendung mit `frankenphp validate` geprüft |
+| Caddys Zustand | `var/exp-install/caddy` (XDG-Daten und -Konfiguration), sein Admin-Endpunkt der Unix-Socket `var/exp-install/caddy-admin.sock`, damit sich Sites nie auf localhost:2019 treffen |
+| Der Dienst | die systemd-Unit `exp<id>-caddy.service`, als Eigentümer des Ordners, darf einen niedrigen Port binden; ohne systemd ein einfacher Prozess |
+| Logs | `var/log/caddy.log`, `var/log/caddy-access.log` (JSON) |
+
+Die Deinstallation stoppt ihn und entfernt die Unit, das Programm und die Konfiguration.
 
 ## Die Plugin-Schnittstelle für Server-Stacks
 
@@ -128,5 +144,5 @@ zuvor.
 
 ## Als Nächstes
 
-OpenLiteSpeed (mit nginx davor), Caddy mit FrankenPHP, Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
+OpenLiteSpeed (mit nginx davor), Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
 oder nginx mit Domain und TLS, der Wechsel zu und von Velocity und mit TLS (siehe den Entwurf).

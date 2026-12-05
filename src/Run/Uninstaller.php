@@ -196,6 +196,7 @@ final class Uninstaller
             $root = (string) $root;
             $allowed = in_array($root, ['/etc/vc', '/var/lib/vc', '/var/log/vc', '/var/cache/vc', '/run/vc'], true)
                 || in_array($root, \Exponential\Installer\Step\Action\StackServe::PACKAGE_ROOTS, true)
+                || $root === '/usr/local/lib/exp-install' || (bool) preg_match('#^/.+/\.exp-install$#', $root)
                 || (bool) preg_match('#^/.+/config$#', $root);
             if ($allowed && ($path === $root || str_starts_with($path, $root . '/'))) {
                 return true;
@@ -209,7 +210,7 @@ final class Uninstaller
     {
         foreach (['#^/etc/apache2/(sites-available|sites-enabled|conf\.d|mods-enabled)/[^/]+$#', '#^/etc/httpd/conf\.d/exp[0-9a-f]{8}\.conf$#',
                   '#^/etc/nginx/(conf\.d|http\.d)/exp[0-9a-f]{8}\.conf$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-fpm\.service$#',
-                  '#/\.exp-install/php/[^/]+/php-fpm$#'] as $re) {
+                  '#/\.exp-install/php/[^/]+/php-fpm$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-(caddy|failover)\.(service|timer)$#'] as $re) {
             if (preg_match($re, $f)) {
                 return true;
             }

@@ -53,6 +53,7 @@ final class ActionRegistry
             new Action\StackServe(),
             new Action\StackSwitch(),
             new Action\StackFailover(),
+            new Action\CaddyServe(),
             new Action\CronTimer(),
             new Action\HttpCheck(),
             new Action\AdminLogin(),

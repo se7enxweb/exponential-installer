@@ -6,6 +6,7 @@ Which web server serves a site, and how to choose another.
     exp-install --set=serve=qbix          # Exponential Velocity (6.0.15 and later)
     exp-install --set=serve=apache-fpm    # Apache httpd with a PHP-FPM pool of the site
     exp-install --set=serve=nginx-fpm     # nginx with a PHP-FPM pool of the site
+    exp-install --set=serve=caddy-frankenphp   # Caddy with FrankenPHP: one binary, PHP built in, no PHP-FPM
     exp-install --set=serve=php           # PHP's own server: development only
 
 ## How the installer chooses
@@ -43,6 +44,21 @@ The rules are the kernel's own:
 
 An uninstall never stops a web server that other sites may use: it removes the site's virtual host and reloads the
 server. Only when the installer installed the web server itself does it remove the packages again.
+
+## Caddy with FrankenPHP
+
+`--set=serve=caddy-frankenphp` serves the site with FrankenPHP, Caddy with PHP built in, for every Exponential
+version (6.0.0 on, also those before Velocity). It is chosen only when asked for.
+
+| What | Where |
+|---|---|
+| The binary | FrankenPHP's static Linux build, pinned by sha256 in the signed manifest (`frankenphp`, currently 1.13.6), in `/usr/local/lib/exp-install/frankenphp/<version>/` as root, else `~/.exp-install/frankenphp/<version>/` |
+| The configuration | `var/exp-install/Caddyfile`: the kernel's own FrankenPHP rules (`doc/eng-us/examples/web-servers/frankenphp.Caddyfile.example`), never `php_server` (it would serve settings and the SQLite database); validated with `frankenphp validate` before it is used |
+| Caddy's state | `var/exp-install/caddy` (XDG data and config), its admin endpoint the unix socket `var/exp-install/caddy-admin.sock`, so sites never meet on localhost:2019 |
+| The service | the systemd unit `exp<id>-caddy.service`, as the folder's owner, allowed to bind a low port; a plain process where there is no systemd |
+| Logs | `var/log/caddy.log`, `var/log/caddy-access.log` (JSON) |
+
+Uninstall stops it and removes the unit, the binary and the configuration.
 
 ## The server-stack plugin API
 
@@ -121,5 +137,5 @@ starts again, five checks move it back, then uninstall leaves the host as before
 
 ## Coming next
 
-OpenLiteSpeed (with nginx in front), Caddy with FrankenPHP, Apache behind nginx, IIS on Windows, Velocity behind
+OpenLiteSpeed (with nginx in front), Apache behind nginx, IIS on Windows, Velocity behind
 Apache or nginx with a domain and TLS, switching to and from Velocity and with TLS (see the design).

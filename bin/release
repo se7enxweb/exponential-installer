@@ -73,6 +73,16 @@ function staticFpmPins(string $root, string $phpBase): array
     return $pins;
 }
 
+function frankenphpPins(string $root, string $base): array
+{
+    $cfg = json_decode((string) file_get_contents("$root/config/frankenphp.json"), true);
+    $pins = [];
+    foreach ($cfg['platforms'] ?? [] as $platform => $p) {
+        $pins[$platform] = ['url' => rtrim($base !== '' ? $base : $cfg['source'], '/') . '/' . $p['file'], 'sha256' => $p['sha256'], 'size' => $p['size'], 'version' => $cfg['version']];
+    }
+    return $pins;
+}
+
 switch ($cmd) {
     case 'keygen':
         $dir = opt($opts, 'dir');
@@ -187,6 +197,7 @@ switch ($cmd) {
             'launcher' => ['url' => (string) ($opts['launcher-url'] ?? "$base/dl/exp-install-$version.phar"), 'sha256' => hash_file('sha256', $pharFile), 'size' => filesize($pharFile), 'version' => $version],
             'php' => $pins,
             'php_fpm' => staticFpmPins($root, (string) ($opts['php-base'] ?? '')),
+            'frankenphp' => frankenphpPins($root, (string) ($opts['frankenphp-base'] ?? '')),
             'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
             'recipes' => $recipes,
         ];

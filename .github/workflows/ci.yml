@@ -220,6 +220,8 @@ jobs:
           - { image: 'debian:12', stack: nginx-fpm, version: dev-main }
           - { image: 'rockylinux:9', stack: apache-fpm, version: dev-main }
           - { image: 'rockylinux:9', stack: nginx-fpm, version: '6.0.14' }
+          - { image: 'debian:12', stack: caddy-frankenphp, version: dev-main }
+          - { image: 'rockylinux:9', stack: caddy-frankenphp, version: '6.0.14' }
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2

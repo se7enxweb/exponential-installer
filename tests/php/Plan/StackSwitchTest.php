@@ -161,4 +161,23 @@ final class StackSwitchTest extends TestCase
         self::assertStringContainsString('OnUnitActiveSec=10s', $u['timer']);
         self::assertStringContainsString('Type=oneshot', $u['service']);
     }
+
+    public function testCaddyCarriesTheKernelsFrankenphpRulesNeverPhpServer(): void
+    {
+        $c = Vhost::caddy($this->site(['front_controllers' => ['index_rest.php', 'index_image.php']]), '/srv/exponential/var/exp-install/caddy-admin.sock');
+        self::assertStringContainsString("\tadmin unix//srv/exponential/var/exp-install/caddy-admin.sock\n", $c);
+        self::assertStringContainsString("http://:8087 {\n\troot * /srv/exponential\n", $c);
+        self::assertStringNotContainsString('php_server', $c);
+        self::assertStringContainsString('rewrite @image /index_image.php', $c);
+        self::assertStringContainsString('rewrite @rest /index_rest.php', $c);
+        self::assertStringNotContainsString('treemenu', $c, 'a front controller the version lacks is left out');
+        self::assertStringContainsString('@front not path /index_rest.php /index_image.php', $c);
+        self::assertStringContainsString("respond @dot 404", $c);
+        self::assertStringContainsString('http://:8087, http://:18087 {', Vhost::caddy($this->site(['extra_ports' => [18087]]), '/a.sock'));
+        $unit = \Exponential\Installer\Step\Action\CaddyServe::unit('exp1a2b3c4d', '/usr/local/lib/exp-install/frankenphp/1.13.6/frankenphp',
+            \Exponential\Installer\Step\Action\CaddyServe::files('/srv/exponential'), '/srv/exponential', 'site');
+        self::assertStringContainsString("User=site\n", $unit);
+        self::assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $unit);
+        self::assertStringContainsString('reload --config /srv/exponential/var/exp-install/Caddyfile --adapter caddyfile --address unix//srv/exponential/var/exp-install/caddy-admin.sock', $unit);
+    }
 }

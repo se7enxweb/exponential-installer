@@ -1,0 +1,9 @@
+{
+  "comment": "FrankenPHP static Linux binaries (Caddy with PHP built in) for the caddy-frankenphp stack. Pinned by sha256 (the release's own asset digests); a release at least two weeks old. Mirrored to install.exponential.earth/dl/frankenphp/ at release when --frankenphp-base is given.",
+  "version": "1.13.6",
+  "source": "https://github.com/php/frankenphp/releases/download/v1.13.6/",
+  "platforms": {
+    "linux-x86_64": {"file": "frankenphp-linux-x86_64", "sha256": "f0639ab1cdb0dd8c311c1d37b3278952b3c2b328106e09672b23f344f01d110a", "size": 177742640},
+    "linux-aarch64": {"file": "frankenphp-linux-aarch64", "sha256": "6c73e46cd3475098f93d9f1565e1867fe8d034e688c463d0f6d869401521fd1c", "size": 173779784}
+  }
+}

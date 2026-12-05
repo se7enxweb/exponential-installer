@@ -139,6 +139,58 @@ final class Vhost
         return $o;
     }
 
+    /**
+     * The Caddyfile of the caddy-frankenphp stack: the shape of the kernel's own (doc/eng-us/examples/web-servers/
+     * frankenphp.Caddyfile.example, the one exp:velocity generates for its FrankenPHP engine), for one site on one
+     * port. Never php_server: it would serve every file that exists, settings and the SQLite database included. The
+     * admin endpoint is a unix socket in the install, so several sites never meet on localhost:2019.
+     *
+     * @param Site $site
+     */
+    public static function caddy(array $site, string $adminSocket): string
+    {
+        $root = $site['root'];
+        $log = rtrim((string) ($site['log_dir'] ?? ($root . '/var/log')), '/');
+        $fc = $site['front_controllers'] ?? ['index_rest.php', 'index_treemenu.php', 'index_image.php'];
+        $ports = array_values(array_unique([(int) $site['port'], ...array_map('intval', $site['extra_ports'] ?? [])]));
+        $t = "\t";
+        $o = "# Exponential: {$site['server_name']}, written by exp-install (removed by exp-install uninstall)\n";
+        $o .= "# The kernel's FrankenPHP rules (doc/eng-us/examples/web-servers/frankenphp.Caddyfile.example).\n";
+        $o .= "{\n{$t}admin unix/$adminSocket\n{$t}auto_https off\n{$t}grace_period 15s\n{$t}frankenphp {\n";
+        foreach (['display_errors Off', 'log_errors On', 'memory_limit 512M', 'opcache.enable 1', 'post_max_size 64M', 'upload_max_filesize 32M', 'date.timezone UTC'] as $ini) {
+            $o .= "{$t}{$t}php_ini $ini\n";
+        }
+        $o .= "{$t}}\n}\n\n";
+        $o .= implode(', ', array_map(fn ($p) => "http://:$p", $ports)) . " {\n";
+        $o .= "{$t}root * $root\n{$t}log {\n{$t}{$t}output file $log/caddy-access.log\n{$t}{$t}format json\n{$t}}\n{$t}encode zstd br gzip\n";
+        $o .= "{$t}header {\n{$t}{$t}?X-Content-Type-Options \"nosniff\"\n{$t}{$t}?X-Frame-Options \"SAMEORIGIN\"\n{$t}{$t}?Referrer-Policy \"strict-origin-when-cross-origin\"\n{$t}}\n";
+        $o .= "{$t}route {\n";
+        $o .= "{$t}{$t}@dot {\n{$t}{$t}{$t}path_regexp dot /\\.\n{$t}{$t}{$t}not path /.well-known/*\n{$t}{$t}}\n{$t}{$t}respond @dot 404\n";
+        $o .= "{$t}{$t}@script path_regexp script ^/.+/[^/]+\\.(php[0-9]?|phtml|phar)$\n{$t}{$t}respond @script 404\n";
+        $o .= "{$t}{$t}@svg path_regexp svg (?i)\\.svgz?$\n{$t}{$t}header @svg Content-Security-Policy \"sandbox; default-src 'none'; style-src 'unsafe-inline'\"\n";
+        if (in_array('index_image.php', $fc, true)) {
+            $o .= "{$t}{$t}@image {\n{$t}{$t}{$t}path_regexp image ^/var/([^/]+/)?storage/images(-versioned)?/\n{$t}{$t}{$t}not file\n{$t}{$t}}\n{$t}{$t}rewrite @image /index_image.php\n";
+            $o .= "{$t}{$t}@imageview path_regexp imageview ^/([^/]+/)?content/image/\n{$t}{$t}rewrite @imageview /index_image.php\n";
+        }
+        $static = '^/(design/[^/]+/(stylesheets|images|javascript|fonts)/|share/icons/|extension/[^/]+/icons/[A-Za-z0-9_/-]+\\.(svg|png|gif)$|extension/[^/]+/design/[^/]+/(stylesheets|flash|images|lib|javascripts?|fonts|vendor|media)/'
+            . '|var/([^/]+/)?storage/images(-versioned)?/|var/([^/]+/)?storage/pdf/[A-Za-z0-9][A-Za-z0-9._-]*\\.pdf$|var/([^/]+/)?storage/original/image/.+\\.(png|jpe?g|gif|webp|svg)$'
+            . '|var/([^/]+/)?cache/(texttoimage|public)/|packages/styles/.+/(stylesheets|images|javascript)/[^/]+/|packages/styles/.+/thumbnail/|var/storage/packages/.+\\.(png|jpe?g|gif|webp)$'
+            . '|favicon\\.ico$|design/standard/images/favicon\\.ico$|robots\\.txt$|(index|sw)\\.js$|w3c/p3p\\.xml$)';
+        $o .= "{$t}{$t}@static {\n{$t}{$t}{$t}path_regexp static $static\n{$t}{$t}{$t}not path_regexp (?i)(\\.(php\\d?|phtml|phar)$|/\\.)\n{$t}{$t}}\n";
+        $o .= "{$t}{$t}header @static Cache-Control \"public, max-age=31536000\"\n{$t}{$t}file_server @static\n";
+        $not = ['/index_rest.php', '/index_treemenu.php', '/index_image.php'];
+        if (in_array('index_rest.php', $fc, true)) {
+            $o .= "{$t}{$t}@rest path_regexp rest ^/(api/|index_rest\\.php)\n{$t}{$t}rewrite @rest /index_rest.php\n";
+        }
+        if (in_array('index_treemenu.php', $fc, true)) {
+            $o .= "{$t}{$t}@treemenu path_regexp treemenu ^/([^/]+/)?content/treemenu\n{$t}{$t}rewrite @treemenu /index_treemenu.php\n";
+        }
+        $kept = array_values(array_filter($not, fn ($f) => in_array(ltrim($f, '/'), $fc, true)));
+        $o .= "{$t}{$t}@front not path " . ($kept === [] ? '/index.php' : implode(' ', $kept)) . "\n{$t}{$t}rewrite @front /index.php\n";
+        $o .= "{$t}{$t}php\n{$t}}\n}\n";
+        return $o;
+    }
+
     /** One PHP-FPM pool per site, its own master (a systemd unit of the installer), its own socket. @param Site $site */
     public static function fpm(array $site, string $pidFile, string $errorLog): string
     {
