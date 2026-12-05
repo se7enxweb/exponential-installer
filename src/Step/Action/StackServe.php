@@ -584,9 +584,12 @@ final class StackServe extends BaseAction
     /** LiteSpeed's package repository, its key checked against the pinned sha256 first; every file journaled. */
     private function litespeedRepository(Context $context, string $pm): void
     {
-        $family = $pm === 'apt' ? 'apt' : (in_array($pm, ['dnf', 'yum'], true) ? 'dnf' : '');
+        $family = $pm === 'apt' ? 'apt' : '';
         if ($family === '') {
-            throw new StepFailed('OpenLiteSpeed comes from LiteSpeed\'s repository for apt and dnf; this host has ' . ($pm ?: 'no package manager'), ErrorClass::PACKAGE_MANAGER);
+            // LiteSpeed's EL packages need libgd.so.103, which only the Remi repository has (with EPEL and CRB): the
+            // installer does not add third-party repositories beyond LiteSpeed's own
+            throw new StepFailed('OpenLiteSpeed is installed on Debian and Ubuntu (apt); on ' . ($pm ?: 'this host') . ' LiteSpeed\'s packages need the Remi and EPEL repositories as well',
+                ErrorClass::PACKAGE_MANAGER, 'Install OpenLiteSpeed yourself (it is then used as it is), or use apache-fpm, nginx-fpm or caddy-frankenphp.');
         }
         $r = self::LITESPEED_REPO[$family];
         $codename = (string) ($context->facts->get('os_codename') ?: self::osRelease('VERSION_CODENAME'));

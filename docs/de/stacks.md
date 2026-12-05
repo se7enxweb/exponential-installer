@@ -64,8 +64,10 @@ Die Deinstallation stoppt ihn und entfernt die Unit, das Programm und die Konfig
 
 ## OpenLiteSpeed mit PHP-FPM
 
-`--set=serve=openlitespeed` liefert die Site mit OpenLiteSpeed aus, für jede Exponential-Version. Es wird nur gewählt,
-wenn danach gefragt wird. PHP läuft im eigenen PHP-FPM-Pool der Site, wie bei Apache und nginx (eine
+`--set=serve=openlitespeed` liefert die Site mit OpenLiteSpeed aus, für jede Exponential-Version, unter Debian und
+Ubuntu. Es wird nur gewählt, wenn danach gefragt wird. In der RHEL-Familie brauchen LiteSpeeds Pakete zusätzlich die
+Repositories Remi und EPEL (libgd.so.103), die der Installer nicht hinzufügt: ein dort von Hand installiertes
+OpenLiteSpeed wird so verwendet, wie es ist. PHP läuft im eigenen PHP-FPM-Pool der Site, wie bei Apache und nginx (eine
 FastCGI-Anwendung von OpenLiteSpeed auf dem Socket des Pools statt LSAPI), so läuft jeder Stack mit demselben PHP und
 ein Wechsel zwischen ihnen teilt sich den Pool.
 
@@ -150,7 +152,7 @@ Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, von Apache
 und von PHPs eigenem Server (Exponential 6.0.14) zu Apache; Rocky Linux 9 von nginx zu Apache, von nginx zu Velocity
 und von Caddy (Exponential 6.0.14) zu nginx. Jeder Lauf steht unter einer Probe, die während des Wechsels alle 50 ms
 die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, prüft danach die statische Datei und den Bericht
-und wird dann deinstalliert bis zum Zustand davor; dazu Debian 12 von nginx zu OpenLiteSpeed und Rocky Linux 9 von
+und wird dann deinstalliert bis zum Zustand davor; dazu Debian 12 von nginx zu OpenLiteSpeed und Ubuntu 24.04 von
 OpenLiteSpeed (Exponential 6.0.14) zu Apache.
 
 ## Automatisches Failover

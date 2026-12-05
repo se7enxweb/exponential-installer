@@ -63,8 +63,9 @@ Uninstall stops it and removes the unit, the binary and the configuration.
 
 ## OpenLiteSpeed with PHP-FPM
 
-`--set=serve=openlitespeed` serves the site with OpenLiteSpeed, for every Exponential version. It is chosen only when
-asked for. PHP runs in the site's own PHP-FPM pool, as with Apache and nginx (an OpenLiteSpeed FastCGI app on the
+`--set=serve=openlitespeed` serves the site with OpenLiteSpeed, for every Exponential version, on Debian and Ubuntu.
+It is chosen only when asked for. On the RHEL family LiteSpeed's packages need the Remi and EPEL repositories as well
+(libgd.so.103), which the installer does not add: an OpenLiteSpeed installed there by hand is used as it is. PHP runs in the site's own PHP-FPM pool, as with Apache and nginx (an OpenLiteSpeed FastCGI app on the
 pool's socket instead of LSAPI), so every stack runs the same PHP and a switch between them shares the pool.
 
 | What | Where |
@@ -141,7 +142,7 @@ services, the engine, and a `history` entry for the run); uninstall removes both
 CI proves it on every change: Debian 12 Apache to nginx, Apache to Velocity, Velocity to Caddy and PHP's own server
 (Exponential 6.0.14) to Apache; Rocky Linux 9 nginx to Apache, nginx to Velocity and Caddy (Exponential 6.0.14) to
 nginx. Each runs under a probe that asks for the front page every 50 ms during the switch, with no failed request
-allowed, checks the static file and the report afterwards; also Debian 12 nginx to OpenLiteSpeed and Rocky Linux 9
+allowed, checks the static file and the report afterwards; also Debian 12 nginx to OpenLiteSpeed and Ubuntu 24.04
 OpenLiteSpeed (Exponential 6.0.14) to Apache, then is uninstalled back to the state before.
 
 ## Automatic failover
