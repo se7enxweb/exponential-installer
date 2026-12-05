@@ -36,7 +36,8 @@ final class Detector
             'php_extensions' => array_map('strtolower', get_loaded_extensions()),
             'php_static' => ($this->env['EXP_INSTALL_PHP_STATIC'] ?? '') === '1',
             'package_manager' => $this->packageManager($os),
-            'systemd' => is_dir('/run/systemd/system'),
+            // EXP_INSTALL_NO_SYSTEMD=1: act as if there were no systemd (tests on a shared host, containers)
+            'systemd' => is_dir('/run/systemd/system') && ($this->env['EXP_INSTALL_NO_SYSTEMD'] ?? '') !== '1',
             'root' => function_exists('posix_geteuid') && posix_geteuid() === 0,
             'tty' => $tty,
             'term' => $this->env['TERM'] ?? '',

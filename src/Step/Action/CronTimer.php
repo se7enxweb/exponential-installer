@@ -58,7 +58,7 @@ final class CronTimer extends BaseAction
         $context->journal->log('created', ['kind' => 'systemd.unit', 'unit' => "$unit.timer", 'files' => ["/etc/systemd/system/$unit.timer", "/etc/systemd/system/$unit.service"], 'path' => $path]);
         $this->exec($context, ['systemctl', 'daemon-reload'], ErrorClass::SYSTEMD);
         $this->exec($context, ['systemctl', 'enable', '--now', "$unit.timer"], ErrorClass::SYSTEMD);
-        return new Outcome("$unit.timer enabled", ['unit' => $unit]);
+        return new Outcome("$unit.timer enabled", ['unit' => $unit], ['unit' => $unit]);
     }
 
     public function undo(array $undo, Context $context): void

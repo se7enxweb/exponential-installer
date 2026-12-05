@@ -16,7 +16,7 @@ mkdir -p "$WORK"
 LOG="$DIR.log"
 START=$(date +%s)
 EXP_INSTALL_MANIFEST_URL="$BASE/api/v1/manifest" EXP_INSTALL_PUBLIC_KEY_FILE="$ROOT/build/test-key/minisign.pub" \
-EXP_INSTALL_TELEMETRY=0 EXP_INSTALL_CACHE_DIR="$WORK/cache" COMPOSER_HOME="$WORK/composer-home" \
+EXP_INSTALL_TELEMETRY=0 EXP_INSTALL_NO_SYSTEMD=1 EXP_INSTALL_CACHE_DIR="$WORK/cache" COMPOSER_HOME="$WORK/composer-home" \
     "$PHP" "$ROOT/bin/exp-install" --yes --plain --quickstart --version="$V" --path="$DIR" --port="$PORT" > "$LOG" 2>&1
 RC=$?
 END=$(date +%s)
