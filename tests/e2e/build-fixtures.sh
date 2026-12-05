@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds a complete test double of install.exponential.earth in build/www: a throwaway signing key, the phar,
-# installer.sh, signed manifests for every channel, the recipes and (when given) local copies of the static PHP.
+# installer.sh, install.ps1, installer.bat, signed manifests for every channel, the recipes and (when given) local
+# copies of the static PHP.
 #   tests/e2e/build-fixtures.sh http://127.0.0.1:8099 [folder with php-*-cli-*.tar.gz]
 set -eu
 BASE=${1:-http://127.0.0.1:8099}
@@ -22,6 +23,9 @@ if [ -n "$PHPDIR" ]; then
 fi
 php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$KEYDIR/minisign.pub" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE}
 php "$ROOT/bin/release" installer-ps1 --out="$OUT/install.ps1" --base="$BASE" --pubkey="$KEYDIR/minisign.pub" --version=$VERSION
+cp "$OUT/install.ps1" "$OUT/dl/install-$VERSION.ps1"
+# the cmd launcher, pinned to this install.ps1
+php "$ROOT/bin/release" installer-bat --out="$OUT/installer.bat" --base="$BASE" --ps1="$OUT/install.ps1" --version=$VERSION
 cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
 BUNDLE_OPT=""
 if [ -n "${EXP_E2E_BUNDLE:-}" ] && [ -f "$EXP_E2E_BUNDLE" ]; then

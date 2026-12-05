@@ -7,6 +7,8 @@ The front nginx maps the clean paths to the module expinstaller of the siteacces
 |---|---|
 | `/installer.sh` | `/expinstaller/script` |
 | `/install.ps1` (proposed, not in the vhost yet) | `/expinstaller/script/ps1` |
+| `/installer.bat` (proposed, not in the vhost yet) | `/expinstaller/script/bat` |
+| any other `/expinstaller/script/<name>` | 404 (never another script) |
 | `/minisign.pub` | `/expinstaller/key` |
 | `/api/v1/manifest` | `/expinstaller/manifest` |
 | `/api/v1/manifest.minisig` | `/expinstaller/manifest/minisig` |
@@ -51,24 +53,43 @@ location = /expinstaller-count {
 Apache (only when nginx hands a request back) has the same rules in vhost_ssl.conf, per-directory form:
 `RewriteRule ^installer\.sh$ index.php/expinstaller/script [L]` and so on.
 
-## Proposed: `/install.ps1`
+## Proposed: `/install.ps1` and `/installer.bat`
 
-Not applied; the vhost is changed only with the owner's approval. Until then the documented address is
-`/expinstaller/script/ps1` itself. A release publishes `install.ps1` beside `installer.sh` (served by the module) and
-a versioned copy `dl/install-<version>.ps1`; never an unversioned name under `/dl/`.
+Not applied; the vhost is changed only with the owner's approval. Until then the module addresses
+`/expinstaller/script/ps1` and `/expinstaller/script/bat` work and installer.bat itself fetches install.ps1 from the
+module address. A release publishes `install.ps1` and `installer.bat` beside `installer.sh` (served by the module) and
+versioned copies `dl/install-<version>.ps1` and `dl/installer-<version>.bat`; never an unversioned name under `/dl/`.
 
-1. One line in the vhost's additional nginx directives, beside the other clean routes (cluster and web):
+The cmd one-liner, once `/installer.bat` is mapped:
+
+    curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat
+
+1. Two lines in the vhost's additional nginx directives, beside the other clean routes (cluster and web):
 
    ```nginx
    rewrite ^/install\.ps1$ /expinstaller/script/ps1 last;
+   rewrite ^/installer\.bat$ /expinstaller/script/bat last;
    ```
 
-   Apache, when nginx hands a request back: `RewriteRule ^install\.ps1$ index.php/expinstaller/script/ps1 [L]`.
+   Apache, when nginx hands a request back: `RewriteRule ^install\.ps1$ index.php/expinstaller/script/ps1 [L]` and
+   `RewriteRule ^installer\.bat$ index.php/expinstaller/script/bat [L]`. The rewrite must come before anything that
+   answers a path with a file extension itself (Velocity sends static file types without PHP).
+1b. The request-shield site block names the clean paths beside `/installer.sh` (doc/request-shield.rules carries
+   them): `challenge-exempt` and the `installerapi` limit for `/install.ps1 /installer.bat`. Checked with
+   `request-shield test`: the four paths (`/installer.bat`, `/install.ps1`, `/dl/installer-<V>.bat`,
+   `/expinstaller/script/bat`) are answered under the live rules already.
 2. Why the module and not `/dl/`: `/dl/` is sent with `Cache-Control: public, max-age=31536000, immutable` (right for
    content-hashed bundles and versioned phars), but `install.ps1` keeps its name and changes with every release, so a
    cache would hand out an old bootstrap for a year. The module sends it like `installer.sh`: `text/plain;
    charset=utf-8` (what `irm | iex` and `[scriptblock]::Create(irm ...)` expect), a five-minute cache, an ETag from
    its sha256, and the hit counted as route `install.ps1`.
+   installer.bat the same way, as `text/plain; charset=us-ascii` with `Content-Disposition: attachment;
+   filename="exp-installer.bat"` (a browser saves it under the name the one-liner uses; curl ignores it), counted
+   as route `installer.bat`. installer.bat pins the sha256 of its release's install.ps1, so both must come from the
+   same release: when the route still answers an older cached install.ps1, the launcher takes the versioned
+   `dl/install-<version>.ps1` instead, and refuses (exit 3) when neither matches.
 3. Check after applying: `curl -sI https://install.exponential.earth/install.ps1` answers 200 with
-   `content-type: text/plain; charset=utf-8`, and its body's sha256 equals `install.ps1`'s line in `SHA256SUMS`.
-4. Undo: remove the line, reload nginx.
+   `content-type: text/plain; charset=utf-8`, `curl -sI https://install.exponential.earth/installer.bat` answers 200
+   with `content-disposition: attachment; filename="exp-installer.bat"`, and each body's sha256 equals its line in
+   `SHA256SUMS`. `bin/publish-release verify <version>` compares `/installer.bat` with the release once it answers.
+4. Undo: remove the lines, reload nginx.

@@ -1,0 +1,130 @@
+@echo off
+rem Exponential Installer launcher for the Windows command prompt (installer.bat) @VERSION@
+rem
+rem   curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat
+rem   %TEMP%\exp-installer.bat --plan
+rem   %TEMP%\exp-installer.bat --yes --quickstart --path=C:\sites\exponential
+rem   %TEMP%\exp-installer.bat --uninstall --path=C:\sites\exponential
+rem
+rem A thin launcher and nothing more: it checks for Windows 10 or Windows Server 2019 and later and for an elevated
+rem prompt, fetches install.ps1, refuses it unless its sha256 is the one pinned below when this file was built, and
+rem runs it with Windows PowerShell, passing every argument through. Its exit code is this file's exit code.
+rem install.ps1 then checks the signed manifest (minisign) and the launcher's sha256 before anything is installed.
+rem
+rem Environment: EXP_INSTALL_BASE=URL (a mirror; install.ps1 must still match the pinned sha256),
+rem   EXP_INSTALL_USER=1 (run without elevation: a development install served by PHP's own server, no IIS),
+rem   and everything install.ps1 reads (EXP_INSTALL_CHANNEL, EXP_INSTALL_HOME, EXP_INSTALL_TELEMETRY).
+rem
+rem Exit codes: those of install.ps1 and exp-install, and 2 unsupported Windows, 3 install.ps1 not the pinned one,
+rem 5 not elevated, 6 install.ps1 could not be downloaded.
+rem
+rem GPL-2.0-or-later. https://github.com/se7enxweb/exponential-installer
+
+setlocal EnableExtensions DisableDelayedExpansion
+set "EXP_BAT_VERSION=@VERSION@"
+rem sha256 of install.ps1 @VERSION@, the only install.ps1 this file runs
+set "EXP_BAT_PS1_SHA256=@PS1_SHA256@"
+set "EXP_BAT_BASE=@BASE_URL@"
+if defined EXP_INSTALL_BASE set "EXP_BAT_BASE=%EXP_INSTALL_BASE%"
+rem full paths: never a powershell.exe or curl.exe found first in the current folder or on PATH
+set "EXP_BAT_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+set "EXP_BAT_CURL=%SystemRoot%\System32\curl.exe"
+
+if "%~1"=="--self-version" goto :self_version
+
+rem Windows 10 (any build) or Windows Server 2019 (build 17763) and later
+set "EXP_BAT_VER="
+for /f "tokens=2 delims=[]" %%v in ('ver') do set "EXP_BAT_VER=%%v"
+set "EXP_BAT_MAJOR=0"
+set "EXP_BAT_BUILD=0"
+for /f "tokens=2,4 delims=. " %%a in ("%EXP_BAT_VER%") do (set "EXP_BAT_MAJOR=%%a" & set "EXP_BAT_BUILD=%%b")
+set "EXP_BAT_SERVER="
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v InstallationType 2>nul | find /i "Server" >nul && set "EXP_BAT_SERVER=1"
+if %EXP_BAT_MAJOR% LSS 10 goto :old_windows
+if defined EXP_BAT_SERVER if %EXP_BAT_BUILD% LSS 17763 goto :old_windows
+if not exist "%EXP_BAT_PS%" goto :no_powershell
+
+rem an elevated prompt (IIS, its features and the scheduled task for cron need it)
+fltmc >nul 2>&1 && goto :elevated
+net session >nul 2>&1 && goto :elevated
+if "%EXP_INSTALL_USER%"=="1" goto :elevated
+goto :not_elevated
+:elevated
+
+set "EXP_BAT_TMP=%TEMP%\exp-installer-%RANDOM%%RANDOM%"
+mkdir "%EXP_BAT_TMP%" >nul 2>&1
+if not exist "%EXP_BAT_TMP%\" goto :no_tmp
+set "EXP_BAT_PS1=%EXP_BAT_TMP%\install.ps1"
+
+rem install.ps1 from its route (a five-minute cache); right after a release an older cached copy may still be
+rem answered, so the versioned copy under /dl/ (which never changes) is the second try
+set "EXP_BAT_URL=%EXP_BAT_BASE%/expinstaller/script/ps1"
+call :fetch
+call :sha256
+if /i "%EXP_BAT_GOT%"=="%EXP_BAT_PS1_SHA256%" goto :verified
+set "EXP_BAT_FIRST=%EXP_BAT_GOT%"
+set "EXP_BAT_URL=%EXP_BAT_BASE%/dl/install-%EXP_BAT_VERSION%.ps1"
+call :fetch
+call :sha256
+if /i "%EXP_BAT_GOT%"=="%EXP_BAT_PS1_SHA256%" goto :verified
+goto :mismatch
+
+:verified
+rem every argument as given (--quickstart, --custom, --plan, --uninstall, --version=..., --path=...)
+"%EXP_BAT_PS%" -NoProfile -ExecutionPolicy Bypass -File "%EXP_BAT_PS1%" %*
+set "EXP_BAT_RC=%ERRORLEVEL%"
+rd /s /q "%EXP_BAT_TMP%" >nul 2>&1
+endlocal & exit /b %EXP_BAT_RC%
+
+:fetch
+del /f /q "%EXP_BAT_PS1%" >nul 2>&1
+if exist "%EXP_BAT_CURL%" goto :fetch_curl
+"%EXP_BAT_PS%" -NoProfile -NonInteractive -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; $w = New-Object Net.WebClient; $w.Headers.Add('User-Agent', 'exp-installer.bat/' + $env:EXP_BAT_VERSION + ' windows'); $w.DownloadFile($env:EXP_BAT_URL, $env:EXP_BAT_PS1)" >nul 2>&1
+exit /b 0
+:fetch_curl
+"%EXP_BAT_CURL%" -fsSL -A "exp-installer.bat/%EXP_BAT_VERSION% windows" -o "%EXP_BAT_PS1%" "%EXP_BAT_URL%"
+exit /b 0
+
+:sha256
+set "EXP_BAT_GOT=none"
+if not exist "%EXP_BAT_PS1%" exit /b 0
+del /f /q "%EXP_BAT_TMP%\sha256.txt" >nul 2>&1
+"%EXP_BAT_PS%" -NoProfile -NonInteractive -Command "[IO.File]::WriteAllText($env:EXP_BAT_TMP + '\sha256.txt', (Get-FileHash -Algorithm SHA256 -LiteralPath $env:EXP_BAT_PS1).Hash.ToLowerInvariant())" >nul 2>&1
+if exist "%EXP_BAT_TMP%\sha256.txt" set /p EXP_BAT_GOT=<"%EXP_BAT_TMP%\sha256.txt"
+exit /b 0
+
+:mismatch
+rd /s /q "%EXP_BAT_TMP%" >nul 2>&1
+if "%EXP_BAT_GOT%"=="none" if "%EXP_BAT_FIRST%"=="none" goto :no_download
+echo exp-installer: ERROR: install.ps1 from %EXP_BAT_BASE% is not the one this launcher was built for. 1>&2
+echo exp-installer:   expected sha256 %EXP_BAT_PS1_SHA256% 1>&2
+echo exp-installer:   got      %EXP_BAT_FIRST% (route), %EXP_BAT_GOT% (dl/install-%EXP_BAT_VERSION%.ps1) 1>&2
+echo exp-installer: Nothing was run. Download installer.bat again in a few minutes (a new release may be on its way). 1>&2
+endlocal & exit /b 3
+
+:no_download
+echo exp-installer: ERROR: install.ps1 could not be downloaded from %EXP_BAT_BASE%. Nothing was run. 1>&2
+endlocal & exit /b 6
+
+:no_tmp
+echo exp-installer: ERROR: cannot create a folder in %TEMP%. 1>&2
+endlocal & exit /b 1
+
+:old_windows
+echo exp-installer: ERROR: Exponential on Windows needs Windows 10 or 11, or Windows Server 2019 or later (this is %EXP_BAT_VER%). 1>&2
+endlocal & exit /b 2
+
+:no_powershell
+echo exp-installer: ERROR: Windows PowerShell was not found at %EXP_BAT_PS%. 1>&2
+endlocal & exit /b 2
+
+:not_elevated
+echo exp-installer: This needs an elevated command prompt: IIS, its features and the scheduled task for cron are 1>&2
+echo exp-installer: set up as Administrator. Open the Start menu, type cmd, right-click "Command Prompt", 1>&2
+echo exp-installer: choose "Run as administrator" and run the same line again. 1>&2
+echo exp-installer: For a development install without IIS (PHP's own server), run "set EXP_INSTALL_USER=1" first. 1>&2
+endlocal & exit /b 5
+
+:self_version
+echo installer.bat %EXP_BAT_VERSION% (install.ps1 sha256 %EXP_BAT_PS1_SHA256%)
+endlocal & exit /b 0

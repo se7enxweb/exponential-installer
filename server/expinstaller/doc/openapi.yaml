@@ -15,6 +15,21 @@ paths:
       summary: The POSIX sh bootstrap
       responses:
         '200': { description: The script, content: { text/x-shellscript: {} }, headers: { X-Content-Sha256: { schema: { type: string } } } }
+  /expinstaller/script/ps1:
+    get:
+      summary: The Windows PowerShell bootstrap install.ps1 (/install.ps1 once the vhost maps it)
+      responses:
+        '200': { description: The script, content: { text/plain: {} }, headers: { X-Content-Sha256: { schema: { type: string } } } }
+  /expinstaller/script/bat:
+    get:
+      summary: The cmd launcher installer.bat (/installer.bat once the vhost maps it); it runs only the install.ps1 whose sha256 it pins
+      responses:
+        '200': { description: The script, sent as a download named exp-installer.bat, content: { text/plain: {} }, headers: { X-Content-Sha256: { schema: { type: string } } } }
+  /expinstaller/script/{name}:
+    get:
+      summary: Any other script name
+      parameters: [ { name: name, in: path, required: true, schema: { type: string } } ]
+      responses: { '404': { description: Not found; never another script } }
   /minisign.pub:
     get:
       summary: The release public key (minisign)

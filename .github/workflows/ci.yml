@@ -183,6 +183,36 @@ jobs:
           Get-ChildItem C:\inetpub\logs\LogFiles -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 20 }
           Get-ChildItem "$env:ProgramData\Exponential\installer\state\exp-install\runs" -File -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName -Tail 60 }
 
+  windows-cmd:
+    name: Windows ${{ matrix.os }} from cmd.exe (the installer.bat one-liner, IIS, exit codes, uninstall, pinned install.ps1)
+    needs: [bundle]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'sodium, intl', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures (installer.bat pinned to the fixtures' install.ps1)
+        shell: bash
+        run: EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+      - name: curl -fsSLo %TEMP%\exp-installer.bat .../installer.bat && %TEMP%\exp-installer.bat, then --uninstall (cmd.exe)
+        shell: cmd
+        run: call tests\e2e\windows-cmd.cmd http://127.0.0.1:8099
+      - if: failure()
+        shell: pwsh
+        run: |
+          Get-Content build\server.log, build\server.err -Tail 30 -ErrorAction SilentlyContinue
+          Get-Content build\www\access.log -Tail 40 -ErrorAction SilentlyContinue
+          Get-ChildItem C:\inetpub\logs\LogFiles -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 20 }
+          Get-ChildItem "$env:ProgramData\Exponential\installer\state\exp-install\runs" -File -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+
   macos:
     name: Quickstart on macOS
     needs: [bundle]

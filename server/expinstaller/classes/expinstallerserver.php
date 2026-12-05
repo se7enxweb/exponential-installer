@@ -129,7 +129,7 @@ class expInstallerServer
     }
 
     /** Serves a file of the files folder verbatim, with its sha256 and an ETag; 404 when it is missing. */
-    public static function serveFile( $relative, $type, $maxAge )
+    public static function serveFile( $relative, $type, $maxAge, array $extraHeaders = array() )
     {
         $relative = ltrim( (string)$relative, '/' );
         if ( strpos( $relative, '..' ) !== false || !preg_match( '#^[A-Za-z0-9._/-]+$#', $relative ) )
@@ -141,7 +141,7 @@ class expInstallerServer
         $size = filesize( $file );
         $sidecar = $file . '.sha256';
         $sha = is_file( $sidecar ) ? substr( trim( (string)file_get_contents( $sidecar ) ), 0, 64 ) : hash_file( 'sha256', $file );
-        $headers = array( 'ETag' => '"' . $sha . '"', 'X-Content-Sha256' => $sha, 'Cache-Control' => 'public, max-age=' . (int)$maxAge );
+        $headers = array( 'ETag' => '"' . $sha . '"', 'X-Content-Sha256' => $sha, 'Cache-Control' => 'public, max-age=' . (int)$maxAge ) + $extraHeaders;
         if ( isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) && trim( $_SERVER['HTTP_IF_NONE_MATCH'], '"' ) === $sha )
             self::finish( 304, $type, '', array( 'ETag' => '"' . $sha . '"' ) );
         if ( $size <= 8 * 1048576 )

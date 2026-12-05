@@ -12,6 +12,8 @@ $map = [
     '/installer.sh' => ['installer.sh', 'text/x-shellscript'],
     '/minisign.pub' => ['minisign.pub', 'text/plain'],
     '/expinstaller/script/ps1' => ['install.ps1', 'text/plain'],
+    '/installer.bat' => ['installer.bat', 'text/plain'],
+    '/expinstaller/script/bat' => ['installer.bat', 'text/plain'],
     '/api/v1/manifest' => ["manifest-$channel.json", 'application/json'],
     '/api/v1/manifest.minisig' => ["manifest-$channel.json.minisig", 'text/plain'],
 ];
