@@ -15,7 +15,7 @@ ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
 case "$IMAGE" in
-    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng nftables >/dev/null 2>&1' ;;
+    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils nftables >/dev/null 2>&1' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null' ;;
 esac
 case "$TO" in
@@ -33,6 +33,8 @@ $PREP
 $SNAP
 $PROBE
 cd /root && snap before
+# exp-install run on its own (not through installer.sh) reads the test server's manifest with the test key
+export EXP_INSTALL_MANIFEST_URL=$BASE/api/v1/manifest EXP_INSTALL_PUBLIC_KEY_FILE=/root/.exp-install/minisign.pub
 curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain --path=$P --port=$PORT --set=serve=$FROM $* > /root/install.log 2>&1 || { cat /root/install.log; exit 1; }
 grep -q '^PASS' /root/install.log
 echo \"installed with $FROM: \$(curl -sI http://localhost:$PORT/ | grep -i '^server:' || echo 'no Server header')\"

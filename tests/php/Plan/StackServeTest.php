@@ -79,10 +79,18 @@ final class StackServeTest extends TestCase
             ['event' => 'created', 'kind' => 'files', 'files' => ['/etc/systemd/system/exp1a2b3c4d-fpm.service'], 'unit' => 'exp1a2b3c4d-fpm.service'],
             ['event' => 'created', 'kind' => 'files', 'files' => ['/etc/nginx/conf.d/exp1a2b3c4d.conf', '/etc/passwd']],
         ];
+        // nginx was there before: only the site goes, nginx reloads
+        $events[0]['packages'] = ['nginx-extras-not-the-server', 'php8.3-fpm'];
         $items = Uninstaller::plan('/nonexistent/site', $report, $events);
         self::assertSame(['stop', 'files', 'files', 'reload', 'packages', 'release'], array_column($items, 'kind'));
         self::assertSame('systemctl stop exp1a2b3c4d-fpm', $items[0]['native'], 'the site\'s own PHP-FPM is stopped; nginx is not');
         self::assertSame(['/etc/nginx/conf.d/exp1a2b3c4d.conf'], $items[1]['data']['files'], 'never a file the installer did not write');
-        self::assertSame('apt-get purge -y nginx nginx-common php8.3-fpm', $items[4]['native']);
+        self::assertSame('apt-get purge -y nginx-extras-not-the-server php8.3-fpm', $items[4]['native']);
+        // the installer brought nginx: it stops before its packages go, and is not reloaded
+        $events[0]['packages'] = ['nginx', 'nginx-common', 'php8.3-fpm'];
+        $report['services'][0]['kind'] = 'nginx-fpm';
+        $items = Uninstaller::plan('/nonexistent/site', $report, $events);
+        self::assertSame(['stop', 'stop', 'files', 'files', 'packages', 'release'], array_column($items, 'kind'));
+        self::assertSame('systemctl stop nginx 2>/dev/null || nginx -s quit', $items[0]['native']);
     }
 }

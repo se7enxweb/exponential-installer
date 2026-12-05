@@ -12,7 +12,7 @@ ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
 case "$IMAGE" in
-    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng nftables >/dev/null 2>&1'; STOP='httpd -k stop'; START='httpd -k start' ;;
+    *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils nftables >/dev/null 2>&1'; STOP='httpd -k stop'; START='httpd -k start' ;;
     *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null'; STOP='apache2ctl stop'; START='apache2ctl start' ;;
 esac
 LOG=$(mktemp)
@@ -24,6 +24,8 @@ set -e
 $PREP
 $SNAP
 cd /root && snap before
+# exp-install run on its own (not through installer.sh) reads the test server's manifest with the test key
+export EXP_INSTALL_MANIFEST_URL=$BASE/api/v1/manifest EXP_INSTALL_PUBLIC_KEY_FILE=/root/.exp-install/minisign.pub
 curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain --path=$P --port=$PORT --set=serve=apache-fpm $* > /root/install.log 2>&1 || { cat /root/install.log; exit 1; }
 $X server failover enable nginx-fpm --path=$P --yes --plain | tail -8
 $X server failover check --path=$P

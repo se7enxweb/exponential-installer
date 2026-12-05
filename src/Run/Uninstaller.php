@@ -87,8 +87,25 @@ final class Uninstaller
         $real = realpath($path) ?: self::normalize($path);
         $items = [];
         $reloads = [];
+        // web servers the installer itself brought (their packages are journaled): they go with the install, so they
+        // stop before their packages are removed (a container without systemd would keep the process running)
+        $ours = [];
+        foreach ($events as $e) {
+            if (($e['kind'] ?? '') === 'packages') {
+                $ours = array_merge($ours, array_values(array_intersect(['nginx', 'apache2', 'httpd'], (array) ($e['packages'] ?? []))));
+            }
+        }
+        $ours = array_values(array_unique($ours));
+        $stopServer = ['nginx' => 'systemctl stop nginx 2>/dev/null || nginx -s quit', 'apache2' => 'systemctl stop apache2 2>/dev/null || apache2ctl stop', 'httpd' => 'systemctl stop httpd 2>/dev/null || httpd -k stop'];
+        foreach ($ours as $server) {
+            $items[] = ['kind' => 'stop', 'what' => "stop $server (the installer installed it; its packages go)", 'native' => $stopServer[$server], 'data' => ['command' => $stopServer[$server]]];
+        }
         foreach ($report['services'] ?? [] as $s) {
             $stop = (string) ($s['commands']['stop'] ?? '');
+            $kindServers = ['nginx-fpm' => ['nginx'], 'apache-fpm' => ['apache2', 'httpd']][(string) ($s['kind'] ?? '')] ?? [];
+            if (!empty($s['shared']) && array_intersect($kindServers, $ours) !== []) {
+                continue;
+            }
             if (!empty($s['shared'])) {
                 // a web server other sites may use: never stopped; it reloads once the site's configuration is gone
                 $reload = (string) ($s['commands']['reload'] ?? '');
@@ -277,8 +294,15 @@ final class Uninstaller
                 if ($d['dump'] !== '') {
                     $what[] = Report::DIR . '/database.sql';
                 }
-                $r = $this->runner->run(['tar', '-czf', (string) $d['archive'], '-C', (string) $d['path'], ...array_values(array_filter($what, fn ($w) => file_exists($d['path'] . '/' . $w)))], null, [], $onLine, 1800);
-                return $r->ok() ? '' : 'the archive failed: ' . $r->tail(2);
+                // a service that was just told to stop may still write for a moment (a SQLite journal): tried again
+                for ($try = 0; $try < 5; $try++) {
+                    $r = $this->runner->run(['tar', '-czf', (string) $d['archive'], '-C', (string) $d['path'], ...array_values(array_filter($what, fn ($w) => file_exists($d['path'] . '/' . $w)))], null, [], $onLine, 1800);
+                    if ($r->ok()) {
+                        return '';
+                    }
+                    \Exponential\Installer\Support\Heartbeat::sleep(1.0);
+                }
+                return 'the archive failed: ' . $r->tail(2);
             case 'systemd':
                 $this->runner->run(['systemctl', 'disable', '--now', (string) $d['unit']], null, [], $onLine, 120);
                 foreach ($d['files'] ?? [] as $f) {
@@ -334,6 +358,11 @@ final class Uninstaller
                     }
                 }
                 foreach ($paths as $x) {
+                    // a web server's own state folder the installer's packages created: what the server wrote there
+                    // at run time (temporary request bodies) goes with it
+                    if (is_dir($x) && !is_link($x) && in_array($x, ['/var/lib/nginx', '/var/lib/httpd', '/var/lib/apache2'], true)) {
+                        self::removeTree($x);
+                    }
                     if (is_dir($x) && !is_link($x) && !@rmdir($x)) {
                         $kept[] = $x;
                     }
