@@ -41,7 +41,7 @@ curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer
 ```
 
 ```powershell
-irm https://install.exponential.earth/expinstaller/script/ps1 | iex
+irm https://install.exponential.earth/install.ps1 | iex
 ```
 
 IIS with PHP over FastCGI as Administrator. installer.bat runs only the install.ps1 whose sha256 it pins, and passes

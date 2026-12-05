@@ -21,13 +21,13 @@ setzen.)
 
 **PowerShell** (Als Administrator ausführen):
 
-    irm https://install.exponential.earth/expinstaller/script/ps1 | iex
+    irm https://install.exponential.earth/install.ps1 | iex
 
 Mit Optionen läuft das Skript als Skriptblock:
 
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --yes --quickstart --path=C:\sites\exponential
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --plan
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --yes --quickstart --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --uninstall --path=C:\sites\exponential
 
 **WSL** (Windows-Subsystem für Linux): in der Linux-Distribution ist es eine Linux-Installation wie jede andere, mit
 demselben Einzeiler wie auf einem Linux-Server:
@@ -132,11 +132,12 @@ Daten-Zip mit der SQLite-Datenbank).
 ## Noch nicht
 
 Velocity läuft nicht unter Windows (es braucht pcntl und posix). Der Stack-Wechsel (`exp-install server switch`) und
-das Failover gibt es nur unter Linux. Die kurzen Pfade `/installer.bat` und `/install.ps1` auf
-install.exponential.earth warten auf eine Änderung am vhost; bis dahin sind die Adressen `/expinstaller/script/bat`
-und `/expinstaller/script/ps1` (beide mit fünf Minuten Cache, damit ein neues Release alle sofort erreicht):
+das Failover gibt es nur unter Linux.
 
-    curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/expinstaller/script/bat && %TEMP%\exp-installer.bat
+## Adressen
 
+`/installer.bat` und `/install.ps1` auf install.exponential.earth sind die kurzen Adressen der Modul-Routen
+`/expinstaller/script/bat` und `/expinstaller/script/ps1`; beide Formen liefern dasselbe Skript mit fünf Minuten
+Cache, damit ein neues Release alle sofort erreicht.
 Unter `/dl/` liegen nur versionierte Kopien (`dl/install-<Version>.ps1`, `dl/installer-<Version>.bat`), weil dort
 alles ein Jahr lang als unveränderlich gecacht wird.

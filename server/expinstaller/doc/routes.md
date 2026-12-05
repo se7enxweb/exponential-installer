@@ -6,8 +6,8 @@ The front nginx maps the clean paths to the module expinstaller of the siteacces
 | Path | Module view |
 |---|---|
 | `/installer.sh` | `/expinstaller/script` |
-| `/install.ps1` (proposed, not in the vhost yet) | `/expinstaller/script/ps1` |
-| `/installer.bat` (proposed, not in the vhost yet) | `/expinstaller/script/bat` |
+| `/install.ps1` | `/expinstaller/script/ps1` |
+| `/installer.bat` | `/expinstaller/script/bat` |
 | any other `/expinstaller/script/<name>` | 404 (never another script) |
 | `/minisign.pub` | `/expinstaller/key` |
 | `/api/v1/manifest` | `/expinstaller/manifest` |
@@ -53,16 +53,16 @@ location = /expinstaller-count {
 Apache (only when nginx hands a request back) has the same rules in vhost_ssl.conf, per-directory form:
 `RewriteRule ^installer\.sh$ index.php/expinstaller/script [L]` and so on.
 
-## Proposed: `/install.ps1` and `/installer.bat`
+## `/install.ps1` and `/installer.bat`
 
-Not applied; the vhost is changed only with the owner's approval. Until then the module addresses
-`/expinstaller/script/ps1` and `/expinstaller/script/bat` work and installer.bat itself fetches install.ps1 from the
-module address. A release publishes `install.ps1` and `installer.bat` beside `installer.sh` (served by the module) and
+In the vhost on cluster and web since 0.0.0.6 (the module addresses `/expinstaller/script/ps1` and
+`/expinstaller/script/bat` keep working, and installer.bat itself fetches install.ps1 from the module address). A release publishes `install.ps1` and `installer.bat` beside `installer.sh` (served by the module) and
 versioned copies `dl/install-<version>.ps1` and `dl/installer-<version>.bat`; never an unversioned name under `/dl/`.
 
-The cmd one-liner, once `/installer.bat` is mapped:
+The cmd and PowerShell one-liners:
 
     curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat
+    irm https://install.exponential.earth/install.ps1 | iex
 
 1. Two lines in the vhost's additional nginx directives, beside the other clean routes (cluster and web):
 
@@ -88,8 +88,8 @@ The cmd one-liner, once `/installer.bat` is mapped:
    as route `installer.bat`. installer.bat pins the sha256 of its release's install.ps1, so both must come from the
    same release: when the route still answers an older cached install.ps1, the launcher takes the versioned
    `dl/install-<version>.ps1` instead, and refuses (exit 3) when neither matches.
-3. Check after applying: `curl -sI https://install.exponential.earth/install.ps1` answers 200 with
+3. Check: `curl -sI https://install.exponential.earth/install.ps1` answers 200 with
    `content-type: text/plain; charset=utf-8`, `curl -sI https://install.exponential.earth/installer.bat` answers 200
    with `content-disposition: attachment; filename="exp-installer.bat"`, and each body's sha256 equals its line in
-   `SHA256SUMS`. `bin/publish-release verify <version>` compares `/installer.bat` with the release once it answers.
+   `SHA256SUMS`. `bin/publish-release verify <version>` compares `/installer.bat` and `/install.ps1` with the release.
 4. Undo: remove the lines, reload nginx.

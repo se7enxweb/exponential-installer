@@ -16,6 +16,8 @@ Updated: installer.bat says when a newer installer.bat is out (the route answere
 own versioned copy from dl/), with the one-liner that fetches it. installer.sh and install.ps1 are always fetched
 fresh and need no such notice.
 
+## 0.0.0.6
+
 Added: installer.bat, the launcher for the Windows command prompt:
 `curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat`.
 It checks for Windows 10 or Windows Server 2019 and later and an elevated prompt (or says how to get one), fetches
@@ -26,9 +28,10 @@ dl/installer-<version>.bat, and publish-release verify checks both. CI runs the 
 windows-2022 and windows-2025, install through uninstall. Docs in English and German.
 Updated: The server answers expinstaller/script/bat with installer.bat (a download named exp-installer.bat, five-minute
 cache), and any script name it does not know with 404. Before, every name (ps1 included, on 0.0.0.5) answered
-installer.sh. /installer.bat and /install.ps1 at the site root are a documented vhost proposal (doc/routes.md).
+installer.sh. /installer.bat and /install.ps1 at the site root map to those routes in the vhost (doc/routes.md);
+the docs and the landing page give the short addresses, and publish-release verify checks them.
 
-Added: Windows: install.ps1 (irm https://install.exponential.earth/expinstaller/script/ps1 | iex) brings PHP for Windows (NTS
+Added: Windows: install.ps1 (irm https://install.exponential.earth/install.ps1 | iex) brings PHP for Windows (NTS
 x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
 same launcher as on Linux and macOS.
 Added: The iis stack (Windows, as Administrator): IIS with CGI and URL Rewrite 2.1 (MSI pinned by sha256), PHP over
@@ -59,6 +62,11 @@ apply in phases, parallel per phase, verified, the phase rolled back on failure;
 every node and a state table in the cluster database; cluster adopt reads an existing machine's roles. Docs in
 English and German (cluster.md). Galera, Patroni, Exponential across several web nodes and cluster TLS come next.
 Added: installer.sh --bootstrap: PHP and the verified launcher only (how the cluster controller prepares a node).
+Updated: HAProxy on Debian reads the installer's /etc/haproxy/conf.d (a systemd drop-in; Debian's unit loads only
+haproxy.cfg, so the recipe cluster's backends were not used there), and the load balancer recipes restart HAProxy,
+which may not run yet after its install.
+Updated: The cache node starts valkey-server on Debian and Ubuntu (valkey is only an alias unit there); the web node
+no longer asks apt for the virtual php-xsl (php-xml carries XSL).
 
 ## 0.0.0.5
 

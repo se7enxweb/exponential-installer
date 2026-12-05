@@ -20,13 +20,13 @@ a user name with a space in it; where it does not, put both `%TEMP%\exp-installe
 
 **PowerShell** (Run as Administrator):
 
-    irm https://install.exponential.earth/expinstaller/script/ps1 | iex
+    irm https://install.exponential.earth/install.ps1 | iex
 
 With options, run the script as a script block:
 
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --yes --quickstart --path=C:\sites\exponential
-    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --plan
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --yes --quickstart --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/install.ps1))) --uninstall --path=C:\sites\exponential
 
 **WSL** (Windows Subsystem for Linux): inside the Linux distribution it is a Linux install like any other, with
 the same one-liner as on a Linux server:
@@ -127,11 +127,12 @@ pool and task gone, the install folder removed, the data zip next to it holding 
 ## Not yet
 
 Velocity does not run on Windows (it needs pcntl and posix). Switching stacks (`exp-install server switch`) and
-failover are Linux only. The short paths `/installer.bat` and `/install.ps1` on install.exponential.earth wait for a
-vhost change; until then the addresses are `/expinstaller/script/bat` and `/expinstaller/script/ps1` (both sent with a
-five-minute cache, so a new release reaches everyone at once):
+failover are Linux only.
 
-    curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/expinstaller/script/bat && %TEMP%\exp-installer.bat
+## Addresses
 
+`/installer.bat` and `/install.ps1` on install.exponential.earth are the short addresses of the module routes
+`/expinstaller/script/bat` and `/expinstaller/script/ps1`; both forms answer the same script with a five-minute
+cache, so a new release reaches everyone at once.
 `/dl/` keeps only versioned copies (`dl/install-<version>.ps1`, `dl/installer-<version>.bat`, for a pinned install),
 because everything there is cached as immutable for a year.
