@@ -151,6 +151,12 @@ final class Uninstaller
                             'native' => implode(' ', self::removeCommand($pm, $pkgs)), 'data' => ['pm' => $pm, 'packages' => $pkgs]];
                     }
                     break;
+                case 'nft.table':
+                    $t = (string) ($e['table'] ?? '');
+                    if (preg_match('/^exp_switch_[a-z0-9_]+$/', $t)) {
+                        $items[] = ['kind' => 'nft', 'what' => "the redirect table $t (when it is there)", 'native' => "nft delete table inet $t", 'data' => ['table' => $t]];
+                    }
+                    break;
                 case 'mysql.database':
                     if (empty($options['keep_db'])) {
                         $items[] = ['kind' => 'drop-db', 'what' => "the database {$e['name']} the installer created", 'native' => "mysql -e 'DROP DATABASE `{$e['name']}`'", 'data' => $e];
@@ -354,6 +360,10 @@ final class Uninstaller
                 return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
+            case 'nft':
+                // not there (the primary was serving): nothing to do
+                $this->runner->run(['nft', 'delete', 'table', 'inet', (string) $d['table']], null, [], null, 30);
+                return '';
             case 'relink':
                 if (is_link((string) $d['path']) || file_exists((string) $d['path'])) {
                     return '';

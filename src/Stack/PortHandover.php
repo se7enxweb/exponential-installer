@@ -26,13 +26,20 @@ final class PortHandover
         return 'exp_switch_' . preg_replace('/[^a-z0-9_]/', '_', strtolower($id));
     }
 
-    /** The nftables ruleset that redirects $front to $side for this host's own addresses (pure, tested). */
-    public static function ruleset(string $id, int $front, int $side): string
+    /**
+     * The nftables ruleset that redirects $front to $side for this host's own addresses (pure, tested). $bypass, a
+     * source port range [from, to], lets local connections from those ports through: the failover watcher asks the
+     * primary that way while the redirect stands.
+     *
+     * @param array{0:int,1:int}|null $bypass
+     */
+    public static function ruleset(string $id, int $front, int $side, ?array $bypass = null): string
     {
         $t = self::table($id);
+        $skip = $bypass !== null ? sprintf("        tcp sport %d-%d return\n", $bypass[0], $bypass[1]) : '';
         return "table inet $t {\n"
             . "    chain pre {\n        type nat hook prerouting priority dstnat; policy accept;\n        fib daddr type local tcp dport $front redirect to :$side\n    }\n"
-            . "    chain out {\n        type nat hook output priority -100; policy accept;\n        fib daddr type local tcp dport $front redirect to :$side\n    }\n"
+            . "    chain out {\n        type nat hook output priority -100; policy accept;\n$skip        fib daddr type local tcp dport $front redirect to :$side\n    }\n"
             . "}\n";
     }
 
@@ -43,11 +50,14 @@ final class PortHandover
         return $r->ok();
     }
 
-    public function redirect(string $id, int $front, int $side): ?string
+    /** @param array{0:int,1:int}|null $bypass */
+    public function redirect(string $id, int $front, int $side, ?array $bypass = null): ?string
     {
         @mkdir($this->stateDir, 0700, true);
         $file = rtrim($this->stateDir, '/') . '/' . self::table($id) . '.nft';
-        file_put_contents($file, self::ruleset($id, $front, $side));
+        // one transaction: a table that is there already is replaced as a whole, with no moment without it
+        $t = self::table($id);
+        file_put_contents($file, "add table inet $t\ndelete table inet $t\n" . self::ruleset($id, $front, $side, $bypass));
         $r = $this->runner->run(['nft', '-f', $file], null, [], null, 30);
         return $r->ok() ? null : trim($r->tail(3));
     }

@@ -52,6 +52,7 @@ final class ActionRegistry
             new Action\ExponentialServe(),
             new Action\StackServe(),
             new Action\StackSwitch(),
+            new Action\StackFailover(),
             new Action\CronTimer(),
             new Action\HttpCheck(),
             new Action\AdminLogin(),

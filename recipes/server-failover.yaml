@@ -1,0 +1,25 @@
+schema: 1
+name: server-failover
+title: Automatic failover to a second web stack
+summary: "A fallback stack (Apache or nginx with PHP-FPM) serves the site on a side port, and a health watcher (systemd timer, every 10 s) sends the front port to it when the primary fails 3 checks in a row, and back after 5 good ones. Every flip is journaled."
+tags: [day2, stack]
+requires:
+  php: ">=8.1"
+parameters:
+  path:
+    type: path
+    default: "./exponential"
+    prompt: "The install folder"
+    env: EXP_INSTALL_PATH
+  fallback:
+    type: choice
+    choices: [apache-fpm, nginx-fpm]
+    required: true
+    prompt: "The fallback stack"
+steps:
+  - id: failover
+    title: Fallback stack and health watcher
+    action: stack.failover
+    with:
+      path: "{{ path }}"
+      fallback: "{{ fallback }}"

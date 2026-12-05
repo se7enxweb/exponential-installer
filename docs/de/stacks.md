@@ -98,8 +98,35 @@ Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, Debian 12 
 6.0.14) zu Apache, Rocky Linux 9 von nginx zu Apache, jeweils unter einer Probe, die während des Wechsels alle 50 ms
 die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, danach deinstalliert bis zum Zustand davor.
 
+## Automatisches Failover
+
+    exp-install server failover enable nginx-fpm --path=/srv/exponential
+    exp-install server failover status --path=/srv/exponential
+    exp-install server failover disable --path=/srv/exponential
+
+Ein zweiter Stack liefert die Site als Ausweich auf einem Nebenport (Front + 20000) aus, so wie ein Wechsel seinen
+neuen Stack startet. Ein Gesundheitswächter, ein systemd-Timer alle 10 s (`exp<id>-failover.timer`, er führt
+`exp-install server failover check` aus), fragt den primären Stack auf dem Frontport und den Ausweich auf seinem Port:
+
+| Wenn | Dann |
+|---|---|
+| der primäre Stack 3 Prüfungen nacheinander nicht besteht und der Ausweich antwortet | der Frontport wird auf den Ausweich umgeleitet (die nftables-Tabelle des Wechsels) |
+| der primäre Stack 5 Prüfungen nacheinander besteht, während der Ausweich ausliefert | die Umleitung verschwindet, der primäre Stack hat den Frontport wieder |
+| dazwischen schlägt eine Prüfung fehl | die Zählung beginnt neu (Hysterese: ein flatternder Stack schaltet die Site nicht hin und her) |
+| die Umleitung ist verschwunden, während der primäre Stack ausfällt (ein Neustart, ein neu geladener Firewall) | sie wird wieder gesetzt |
+
+Der Wächter fragt den primären Stack an der Umleitung vorbei: seine Probe geht von einem Quellport zwischen 61000 und
+61099 aus, den die Tabelle durchlässt, so wird ein zurückgekehrter primärer Stack erkannt, während der Ausweich noch
+ausliefert. Jeder Wechsel steht in `/var/log/exp-install/failover/<id>.jsonl`; `status` zeigt beide Stacks, welcher
+ausliefert, und die letzten Wechsel. Ohne systemd (ein Container) wird der Wächter nicht geplant: führen Sie
+`exp-install server failover check` aus Ihrem eigenen Planer aus. Die Deinstallation entfernt den Wächter, den vhost
+des Ausweichs und die Umleitungstabelle.
+
+Die CI beweist es unter Debian 12 und Rocky Linux 9: Apache wird gestoppt, drei Prüfungen bringen den Frontport zu
+nginx, Apache startet wieder, fünf Prüfungen bringen ihn zurück, danach hinterlässt die Deinstallation den Host wie
+zuvor.
+
 ## Als Nächstes
 
 OpenLiteSpeed (mit nginx davor), Caddy mit FrankenPHP, Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
-oder nginx mit Domain und TLS, der Wechsel zu und von Velocity und mit TLS, und automatisches Failover (siehe den
-Entwurf).
+oder nginx mit Domain und TLS, der Wechsel zu und von Velocity und mit TLS (siehe den Entwurf).

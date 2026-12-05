@@ -262,6 +262,30 @@ jobs:
       - name: Install with the first stack, switch under a probe every 50 ms, uninstall back to the state before
         run: sh tests/e2e/switch.sh docker.io/library/${{ matrix.image }} ${{ matrix.from }} ${{ matrix.to }} http://127.0.0.1:8099 --version=${{ matrix.version }}
 
+  failover:
+    name: Automatic failover Apache -> nginx and back on ${{ matrix.image }}, then uninstall
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'rockylinux:9']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Primary stopped, 3 failed checks, the front port on nginx; primary back, 5 good checks, back on Apache; uninstall back to the state before
+        run: sh tests/e2e/failover.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099
+
   interactive:
     name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})
     runs-on: ubuntu-latest

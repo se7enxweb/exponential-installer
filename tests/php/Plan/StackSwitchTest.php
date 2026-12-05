@@ -125,4 +125,40 @@ final class StackSwitchTest extends TestCase
         rmdir("$proc/net");
         rmdir($proc);
     }
+
+    public function testFailoverHasHysteresisBothWays(): void
+    {
+        $s = [];
+        foreach ([false, false] as $ok) {
+            [$s, $a] = \Exponential\Installer\Stack\Failover::decide($s, $ok, true);
+            self::assertNull($a);
+        }
+        [$s1, $a] = \Exponential\Installer\Stack\Failover::decide($s, true, true);
+        self::assertNull($a);
+        self::assertSame(0, $s1['fails'], 'one good check starts the count again');
+        [$s, $a] = \Exponential\Installer\Stack\Failover::decide($s, false, false);
+        self::assertNull($a, 'never to a fallback that is down itself');
+        [$s, $a] = \Exponential\Installer\Stack\Failover::decide($s, false, true);
+        self::assertSame('failover', $a);
+        self::assertSame('fallback', $s['mode']);
+        for ($n = 1; $n < 5; $n++) {
+            [$s, $a] = \Exponential\Installer\Stack\Failover::decide($s, true, true);
+            self::assertNull($a);
+        }
+        [$flap, $a] = \Exponential\Installer\Stack\Failover::decide($s, false, true);
+        self::assertSame(0, $flap['oks'], 'a flapping primary does not come back');
+        [$s, $a] = \Exponential\Installer\Stack\Failover::decide($s, true, true);
+        self::assertSame('recover', $a);
+        self::assertSame('primary', $s['mode']);
+    }
+
+    public function testTheWatchersOwnProbeGoesPastTheRedirect(): void
+    {
+        $rules = PortHandover::ruleset('exp1a2b3c4d', 8087, 28087, [61000, 61099]);
+        self::assertStringContainsString("tcp sport 61000-61099 return\n        fib daddr type local tcp dport 8087 redirect to :28087", $rules);
+        self::assertSame(1, substr_count($rules, 'sport'), 'only local connections (the output chain) may bypass');
+        $u = \Exponential\Installer\Stack\Failover::units('exp1a2b3c4d', "'/php' '/exp-install' server failover check --path='/srv/x'", '/srv/x');
+        self::assertStringContainsString('OnUnitActiveSec=10s', $u['timer']);
+        self::assertStringContainsString('Type=oneshot', $u['service']);
+    }
 }

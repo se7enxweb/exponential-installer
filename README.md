@@ -50,7 +50,8 @@ service, the logs and the next steps. It is saved in the install and shown again
 exp-install report  [--path=<install>]               the results again (--json for scripts)
 exp-install status  [web|cron|all]                   the live state, and the front page
 exp-install start|stop|restart|reload [web|cron|all] prints the native command, then runs it
-exp-install server switch <apache-fpm|nginx-fpm> --set=path=<install>   another web stack, no refused request
+exp-install server switch <apache-fpm|nginx-fpm> --path=<install>   another web stack, no refused request
+exp-install server failover enable <stack>|status|disable          a fallback stack and a health watcher
 exp-install uninstall [--dry-run] [--keep-data] [--keep-db] [--yes]
 curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --uninstall
 ```

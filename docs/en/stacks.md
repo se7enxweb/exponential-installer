@@ -93,8 +93,33 @@ CI proves it on every change: Debian 12 Apache to nginx, Debian 12 PHP's own ser
 Rocky Linux 9 nginx to Apache, each under a probe that asks for the front page every 50 ms during the switch, with no
 failed request allowed, then uninstalled back to the state before.
 
+## Automatic failover
+
+    exp-install server failover enable nginx-fpm --path=/srv/exponential
+    exp-install server failover status --path=/srv/exponential
+    exp-install server failover disable --path=/srv/exponential
+
+A second stack serves the site on a side port (front + 20000) as the fallback, the same way a switch starts its new
+stack. A health watcher, a systemd timer every 10 s (`exp<id>-failover.timer`, running
+`exp-install server failover check`), asks the primary on the front port and the fallback on its port:
+
+| When | Then |
+|---|---|
+| the primary fails 3 checks in a row and the fallback answers | the front port is redirected to the fallback (the nftables table of the switch) |
+| the primary answers 5 checks in a row while the fallback serves | the redirect goes, the primary has the front port again |
+| a check fails in between | the count starts again (hysteresis: a flapping primary does not flip the site) |
+| the redirect disappeared while the primary is down (a reboot, a firewall reload) | it is put back |
+
+The watcher asks the primary past the redirect: its probe leaves from a source port in 61000-61099, which the table
+lets through, so a primary that is back is seen while the fallback still serves. Every flip is written to
+`/var/log/exp-install/failover/<id>.jsonl`; `status` shows both stacks, which one serves, and the last flips. Without
+systemd (a container) the watcher is not scheduled: run `exp-install server failover check` from your own scheduler.
+Uninstall removes the watcher, the fallback's vhost and the redirect table.
+
+CI proves it on Debian 12 and Rocky Linux 9: Apache is stopped, three checks move the front port to nginx, Apache
+starts again, five checks move it back, then uninstall leaves the host as before.
+
 ## Coming next
 
 OpenLiteSpeed (with nginx in front), Caddy with FrankenPHP, Apache behind nginx, IIS on Windows, Velocity behind
-Apache or nginx with a domain and TLS, switching to and from Velocity and with TLS, and automatic failover (see the
-design).
+Apache or nginx with a domain and TLS, switching to and from Velocity and with TLS (see the design).

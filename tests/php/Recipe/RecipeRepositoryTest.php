@@ -19,7 +19,7 @@ final class RecipeRepositoryTest extends TestCase
         self::assertSame([], $repo->errors());
         self::assertGreaterThanOrEqual(14, count($repo->all(true)));
         $planner = new Planner($repo, ActionRegistry::builtin());
-        $required = ['site-add' => ['host' => 'a.example.com'], 'upgrade' => ['root' => '/srv/site'], 'server-switch' => ['stack' => 'nginx-fpm']];
+        $required = ['site-add' => ['host' => 'a.example.com'], 'upgrade' => ['root' => '/srv/site'], 'server-switch' => ['stack' => 'nginx-fpm'], 'server-failover' => ['fallback' => 'nginx-fpm']];
         foreach ($repo->all(true) as $name => $recipe) {
             $plan = $planner->plan($name, Fixtures::facts(), $required[$name] ?? [], [], ['manifest' => ['exponential' => ['package' => 'se7enxweb/exponential', 'version' => 'dev-main'], 'artifacts' => []]]);
             self::assertNotEmpty($plan->steps, "$name has steps");
