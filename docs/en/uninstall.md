@@ -10,9 +10,11 @@ undoes it newest first:
 1. the services are stopped (the report's native stop commands);
 2. the cronjob timer: `systemctl disable --now`, its unit files removed, `systemctl daemon-reload`;
 3. crontab lines that name the install folder;
-4. a database the installer created (MySQL/MariaDB), unless `--keep-db`;
-5. files the installer changed are restored from the backups it made;
-6. the install folder, last.
+4. what Exponential Velocity created on its first start (its Debian-style tree such as `/etc/vc` and `/var/lib/vc`,
+   and its certificate folder): exactly the paths that appeared then, files first, folders only when empty;
+5. a database the installer created (MySQL/MariaDB), unless `--keep-db`;
+6. files the installer changed are restored from the backups it made;
+7. the install folder, last.
 
 It never removes anything the journals do not say the installer created:
 
@@ -36,7 +38,7 @@ After the plan has run, a final report lists what was removed and what was kept,
 ## The installer itself
 
 `installer.sh --uninstall` also removes the installer once the install is gone: `~/.exp-install` (the launcher and
-the static PHP) and its download cache. The journals stay as the record of what was done, in
+the static PHP), its settings (`~/.config/exp-install`) and its download cache. The journals stay as the record of what was done, in
 `/var/log/exp-install/runs/` (root) or `~/.local/state/exp-install/runs/`. `--keep-launcher` keeps the installer.
 
 ## Example

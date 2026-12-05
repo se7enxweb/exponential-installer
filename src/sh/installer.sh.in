@@ -37,12 +37,13 @@ EXP_STATIC_PHP_VERSION='@PHP_VERSION@'
 
 say() { printf '%s\n' "exp-install: $*" >&2; }
 
-# Removes one of the installer's own folders (its home ~/.exp-install or its download cache), the same way as
+# Removes one of the installer's own folders (its home ~/.exp-install, its settings ~/.config/exp-install or its
+# download cache), the same way as
 # cleanup(): never another path, never through an interactive rm, one calm line when something stays.
 remove_tree() {
     _d=$1
     case "$_d" in
-        */.exp-install|*/exp-install/cache) ;;
+        */.exp-install|*/exp-install/cache|*/.config/exp-install) ;;
         *) return 0 ;;
     esac
     [ -d "$_d" ] && [ ! -L "$_d" ] || return 0
@@ -443,6 +444,7 @@ main() {
         # the record of what was done); --keep-launcher keeps them
         if [ "$(id -u 2>/dev/null || echo 1)" = 0 ]; then _state=/var/log/exp-install; else _state="${XDG_STATE_HOME:-${HOME:-/root}/.local/state}/exp-install"; fi
         remove_tree "$_state/cache"
+        remove_tree "${XDG_CONFIG_HOME:-${HOME:-/root}/.config}/exp-install"
         remove_tree "$EXP_HOME"
         say "removed the installer itself ($EXP_HOME); the journals stay in $_state/runs"
     fi

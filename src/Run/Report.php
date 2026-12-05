@@ -42,11 +42,13 @@ final class Report
         $services = [];
         if ($engine === 'qbix' || $engine === 'frankenphp' || $engine === 'velocity') {
             $base = sprintf('cd %s && %s %s exp:velocity', escapeshellarg($real), escapeshellarg($php), escapeshellarg($console));
+            // as root the kernel's console refuses to run without it
+            $asRoot = (bool) $facts->get('root') ? ' --allow-root-user' : '';
             $services[] = [
                 'name' => 'web', 'what' => 'Exponential Velocity (' . $engine . ' engine)' . ($port ? " on port $port" : ''), 'kind' => 'velocity',
                 'commands' => [
-                    'start' => "$base start --engine=$engine", 'stop' => "$base stop --engine=$engine",
-                    'restart' => "$base restart --engine=$engine", 'reload' => "$base restart --engine=$engine", 'status' => "$base status --engine=$engine",
+                    'start' => "$base start --engine=$engine$asRoot", 'stop' => "$base stop --engine=$engine$asRoot",
+                    'restart' => "$base restart --engine=$engine$asRoot", 'reload' => "$base restart --engine=$engine$asRoot", 'status' => "$base status --engine=$engine$asRoot",
                 ],
                 'logs' => [self::existing("$real/var/log/velocity.log")],
             ];

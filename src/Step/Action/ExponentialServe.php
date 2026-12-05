@@ -108,7 +108,15 @@ final class ExponentialServe extends BaseAction
             $args[] = '--allow-root-user';
         }
         $this->rootQuiet($path, $context);
+        // Velocity sets up its own configuration tree on its first start (/etc/vc and the like, Debian style): what
+        // appears there is journaled, so an uninstall removes exactly that and nothing a site had before
+        $roots = self::velocityRoots();
+        $before = self::snapshot($roots);
         $result = $context->runner->run([$context->php(), self::console($path), ...$args], $path, [], fn (string $l) => $context->line($l), 120);
+        $created = array_values(array_diff(self::snapshot($roots), $before));
+        if ($created !== []) {
+            $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $created, 'by' => 'exp:velocity start']);
+        }
         $context->journal->log('exec.done', ['argv' => $args, 'exit' => $result->exit, 'tail' => $result->tail(4)]);
         $deadline = microtime(true) + (int) ($with['wait'] ?? 30);
         while (microtime(true) < $deadline) {
@@ -122,6 +130,47 @@ final class ExponentialServe extends BaseAction
 
     public function undo(array $undo, Context $context): void
     {
-        $context->runner->run([$context->php(), self::console($undo['path']), 'exp:velocity', 'stop', '--engine=' . $undo['engine']], $undo['path'], [], null, 60);
+        $context->runner->run([$context->php(), self::console($undo['path']), 'exp:velocity', 'stop', '--engine=' . $undo['engine'], ...($context->facts->get('root') ? ['--allow-root-user'] : [])], $undo['path'], [], null, 60);
+    }
+
+    /** Where Velocity writes outside the install: its Debian-style tree, and its certificate folder. @return list<string> */
+    public static function velocityRoots(): array
+    {
+        $roots = ['/etc/vc', '/var/lib/vc', '/var/log/vc', '/var/cache/vc', '/run/vc'];
+        foreach ([(string) getenv('HOME'), (string) getcwd()] as $base) {
+            if ($base !== '' && $base !== '/') {
+                $roots[] = rtrim($base, '/') . '/config';
+            }
+        }
+        return array_values(array_unique($roots));
+    }
+
+    /**
+     * Every path under the roots (the roots themselves included when they exist), at most 20000.
+     *
+     * @param list<string> $roots
+     * @return list<string>
+     */
+    public static function snapshot(array $roots): array
+    {
+        $out = [];
+        foreach ($roots as $root) {
+            if (!file_exists($root) && !is_link($root)) {
+                continue;
+            }
+            $out[] = $root;
+            if (!is_dir($root) || is_link($root)) {
+                continue;
+            }
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+            foreach ($it as $f) {
+                $out[] = $f->getPathname();
+                if (count($out) > 20000) {
+                    break 2;
+                }
+            }
+        }
+        sort($out);
+        return $out;
     }
 }

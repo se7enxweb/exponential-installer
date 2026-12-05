@@ -115,6 +115,13 @@ final class Uninstaller
                     $m = (string) $e['match'];
                     $items[] = ['kind' => 'crontab', 'what' => "crontab lines that name $m", 'native' => "crontab -l | grep -vF '$m' | crontab -", 'data' => $e];
                     break;
+                case 'paths':
+                    $paths = array_values(array_filter((array) ($e['paths'] ?? []), fn ($x) => self::underAllowedRoot((string) $x, (array) ($e['roots'] ?? []))));
+                    if ($paths !== []) {
+                        $items[] = ['kind' => 'paths', 'what' => count($paths) . ' paths ' . (string) ($e['by'] ?? 'a step') . ' created (' . implode(', ', array_slice(array_values(array_filter($paths, fn ($x) => in_array($x, (array) ($e['roots'] ?? []), true))), 0, 4)) . ')',
+                            'native' => 'rm -f <files>; rmdir <empty folders, deepest first>', 'data' => ['paths' => $paths]];
+                    }
+                    break;
                 case 'mysql.database':
                     if (empty($options['keep_db'])) {
                         $items[] = ['kind' => 'drop-db', 'what' => "the database {$e['name']} the installer created", 'native' => "mysql -e 'DROP DATABASE `{$e['name']}`'", 'data' => $e];
@@ -137,6 +144,20 @@ final class Uninstaller
             $items[] = ['kind' => 'release', 'what' => "$real was there before the installer: released, not removed", 'native' => '', 'data' => ['path' => $real]];
         }
         return $items;
+    }
+
+    /** Roots outside an install that a step may have created paths in (Velocity's tree, its certificate folder). */
+    public static function underAllowedRoot(string $path, array $roots): bool
+    {
+        foreach ($roots as $root) {
+            $root = (string) $root;
+            $allowed = in_array($root, ['/etc/vc', '/var/lib/vc', '/var/log/vc', '/var/cache/vc', '/run/vc'], true)
+                || (bool) preg_match('#^/.+/config$#', $root);
+            if ($allowed && ($path === $root || str_starts_with($path, $root . '/'))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether a folder may be removed: the installer's own install, never a system or home folder. */
@@ -231,6 +252,22 @@ final class Uninstaller
                 self::removeTree($p);
                 clearstatcache(true, $p);
                 return is_dir($p) ? "$p could not be removed completely" : '';
+            case 'paths':
+                // files first, then the folders that are empty, deepest first; a folder with anything else in it stays
+                $paths = (array) $d['paths'];
+                usort($paths, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
+                $kept = [];
+                foreach ($paths as $x) {
+                    if (is_link($x) || is_file($x)) {
+                        @unlink($x);
+                    }
+                }
+                foreach ($paths as $x) {
+                    if (is_dir($x) && !is_link($x) && !@rmdir($x)) {
+                        $kept[] = $x;
+                    }
+                }
+                return $kept === [] ? '' : 'kept (not empty): ' . implode(', ', array_slice($kept, 0, 3));
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
             case 'release':

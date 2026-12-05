@@ -10,9 +10,11 @@ findet, was diese Läufe angelegt haben, und macht es rückwärts rückgängig, 
 1. die Dienste werden gestoppt (die nativen Stopp-Befehle aus dem Bericht);
 2. der Cronjob-Timer: `systemctl disable --now`, seine Unit-Dateien entfernt, `systemctl daemon-reload`;
 3. Crontab-Zeilen, die den Installationsordner nennen;
-4. eine Datenbank, die der Installer angelegt hat (MySQL/MariaDB), außer mit `--keep-db`;
-5. Dateien, die der Installer geändert hat, werden aus seinen Sicherungen wiederhergestellt;
-6. der Installationsordner, zuletzt.
+4. was Exponential Velocity bei seinem ersten Start angelegt hat (seinen Baum im Debian-Stil wie `/etc/vc` und
+   `/var/lib/vc` und seinen Zertifikatsordner): genau die Pfade, die dabei entstanden, erst Dateien, Ordner nur wenn leer;
+5. eine Datenbank, die der Installer angelegt hat (MySQL/MariaDB), außer mit `--keep-db`;
+6. Dateien, die der Installer geändert hat, werden aus seinen Sicherungen wiederhergestellt;
+7. der Installationsordner, zuletzt.
 
 Sie entfernt nie etwas, von dem die Journale nicht sagen, dass der Installer es angelegt hat:
 
@@ -37,7 +39,7 @@ Am Ende listet ein Bericht, was entfernt und was behalten wurde, und warum etwas
 ## Der Installer selbst
 
 `installer.sh --uninstall` entfernt nach der Installation auch den Installer: `~/.exp-install` (Launcher und
-statisches PHP) und seinen Download-Cache. Die Journale bleiben als Nachweis, in `/var/log/exp-install/runs/`
+statisches PHP), seine Einstellungen (`~/.config/exp-install`) und seinen Download-Cache. Die Journale bleiben als Nachweis, in `/var/log/exp-install/runs/`
 (root) oder `~/.local/state/exp-install/runs/`. `--keep-launcher` behält den Installer.
 
 ## Getestet

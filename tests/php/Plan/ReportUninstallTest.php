@@ -121,4 +121,16 @@ final class ReportUninstallTest extends TestCase
         self::assertCount(1, $events, 'only the real run that installed into this folder');
         self::assertSame($this->dir . '/./site', $events[0]['path']);
     }
+
+    public function testPathsVelocityCreatedAreRemovedOnlyUnderItsRoots(): void
+    {
+        $r = $this->report();
+        $ev = ['event' => 'created', 'kind' => 'paths', 'by' => 'exp:velocity start', 'roots' => ['/etc/vc', '/root/config', '/etc'],
+            'paths' => ['/etc/vc', '/etc/vc/vc.conf', '/root/config', '/root/config/certs', '/etc/passwd', '/etc']];
+        $items = array_values(array_filter(Uninstaller::plan($this->dir . '/site', $r->data, [$ev]), fn ($i) => $i['kind'] === 'paths'));
+        self::assertCount(1, $items);
+        self::assertSame(['/etc/vc', '/etc/vc/vc.conf', '/root/config', '/root/config/certs'], $items[0]['data']['paths'], 'never /etc itself or another file of it');
+        self::assertTrue(Uninstaller::underAllowedRoot('/var/lib/vc/sites/localhost.json', ['/var/lib/vc']));
+        self::assertFalse(Uninstaller::underAllowedRoot('/var/lib/vcx', ['/var/lib/vc']));
+    }
 }
