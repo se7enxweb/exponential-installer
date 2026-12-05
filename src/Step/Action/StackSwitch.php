@@ -45,6 +45,9 @@ final class StackSwitch extends BaseAction
     /** How long new connections are held before a reload, so the ones in flight finish first. */
     public const DRAIN_SECONDS = 0.5;
 
+    /** How much longer the hold stays after a server's graceful restart answers, per stack. */
+    public const SETTLE_SECONDS = ['openlitespeed' => 2.0];
+
     /** The install whose bridge runs (for stopping it). */
     private ?string $bridgePath = null;
 
@@ -221,7 +224,7 @@ final class StackSwitch extends BaseAction
                     throw new StepFailed(self::label($to) . " did not take port $front", ErrorClass::SERVE);
                 }
                 // the new stack answers on the front port itself (asked past the redirect) before the redirect goes
-                $this->waitHealthy($front, $nft);
+                $this->waitHealthy($front, $nft, $to);
                 if ($nft) {
                     $handover->unhold($id);
                 }
@@ -239,7 +242,7 @@ final class StackSwitch extends BaseAction
                     Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
                 $this->onPorts($context, $new, $site, $url, [], $systemd);
-                $this->waitHealthy($front, $nft);
+                $this->waitHealthy($front, $nft, $to);
                 if ($nft) {
                     $handover->unhold($id);
                 }
@@ -538,10 +541,15 @@ final class StackSwitch extends BaseAction
     }
 
     /** The new stack answers on the front port itself (asked past the redirect). */
-    private function waitHealthy(int $front, bool $nft): void
+    private function waitHealthy(int $front, bool $nft, string $stack = ''): void
     {
         for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
             Heartbeat::sleep(0.25);
+        }
+        // OpenLiteSpeed answers from its new processes before the old ones have let go of their listeners: connections
+        // let through in that moment were reset, so the hold stays a little longer
+        if ($nft && isset(self::SETTLE_SECONDS[$stack])) {
+            Heartbeat::sleep(self::SETTLE_SECONDS[$stack]);
         }
     }
 
