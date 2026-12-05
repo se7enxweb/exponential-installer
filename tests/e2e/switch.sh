@@ -35,12 +35,16 @@ LOG=$(mktemp)
 # shellcheck disable=SC2016
 SNAP='snap() { { dpkg-query -W -f="\${Package} \${Version}\n" 2>/dev/null || rpm -qa 2>/dev/null; } | sort > /root/pkgs.$1; find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp -o -path /var/tmp -o -path /var/cache -o -path /var/lib/apt -o -path /var/lib/dpkg -o -path /var/lib/rpm -o -path /var/lib/dnf -o -path /var/log -o -path /root/install.log -o -path /root/switch.log -o -path /root/probe.log -o -path /root/probe.stop -o -path /root/pkgs.before -o -path /root/files.before -o -path /root/pkgs.after -o -path /root/files.after -o -path /root/.cache -o -path /root/.local/share -o -path /var/lib/systemd \) -prune -o -print | sort > /root/files.$1; }'
 # shellcheck disable=SC2016
+# what a failed switch leaves to look at: the answers, Velocity's own configuration and logs
+# shellcheck disable=SC2016
+DIAG='diag() { echo "--- diagnostics"; for u in / /design/standard/stylesheets/core.css; do for p in '"$PORT"' 18087 18088; do echo "$p$u: $(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:$p$u)"; done; done; ls -la '"$P"'/design/standard/stylesheets | head -5; cat /etc/vc/sites-enabled/* /etc/qbix/sites-enabled/* 2>/dev/null | head -40; tail -n 20 '"$P"'/var/log/velocity*.log '"$P"'/var/vc/qbix/run/*.log 2>/dev/null; }'
 PROBE='probe() { while [ ! -e /root/probe.stop ]; do c=$(curl -s -o /dev/null -m 5 -w "%{http_code}" http://localhost:'"$PORT"'/ || true); echo "$(date +%T.%N | cut -c1-12) $c" >> /root/probe.log; sleep 0.05; done; }'
 "$ENGINE" run --rm --network host --cap-add NET_ADMIN -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "
 set -e
 $PREP
 $SNAP
 $PROBE
+$DIAG
 cd /root && snap before
 # exp-install run on its own (not through installer.sh) reads the test server's manifest with the test key
 export EXP_INSTALL_MANIFEST_URL=$BASE/api/v1/manifest EXP_INSTALL_PUBLIC_KEY_FILE=/root/.exp-install/minisign.pub
@@ -49,7 +53,7 @@ grep -q '^PASS' /root/install.log
 echo \"installed with $FROM: \$(curl -sI http://localhost:$PORT/ | grep -i '^server:' || echo 'no Server header')\"
 probe &
 sleep 2
-/root/.exp-install/bin/exp-install server switch $TO --set=path=$P --yes --plain > /root/switch.log 2>&1 || { cat /root/switch.log; touch /root/probe.stop; exit 1; }
+/root/.exp-install/bin/exp-install server switch $TO --set=path=$P --yes --plain > /root/switch.log 2>&1 || { cat /root/switch.log; touch /root/probe.stop; diag; exit 1; }
 sleep 2
 touch /root/probe.stop
 wait
