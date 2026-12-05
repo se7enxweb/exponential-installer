@@ -26,7 +26,7 @@ final class ExponentialServe extends BaseAction
         return self::object([
             'path' => ['type' => 'string'],
             'url' => ['type' => 'string'],
-            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp', 'none']],
+            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp', 'iis', 'none']],
             'wait' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 300],
         ], ['path', 'url']);
     }
@@ -133,6 +133,9 @@ final class ExponentialServe extends BaseAction
         if ($engine === 'caddy-frankenphp') {
             return (new CaddyServe())->check(['path' => $with['path'], 'url' => $with['url']], $context);
         }
+        if ($engine === 'iis') {
+            return (new IisServe())->check(['path' => $with['path'], 'url' => $with['url']], $context);
+        }
         return $this->answers($context, rtrim($with['url'], '/') . '/') ? Check::done($with['url'] . ' answers') : Check::needed();
     }
 
@@ -151,6 +154,9 @@ final class ExponentialServe extends BaseAction
             $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
             $context->runner->run(['pkill', '-f', '--', "-S 127.0.0.1:$port index.php"], null, [], null, 15);
             return (new StackServe())->apply($with + ['stack' => $engine], $context);
+        }
+        if ($engine === 'iis') {
+            return (new IisServe())->apply(['path' => $with['path'], 'url' => $with['url']], $context);
         }
         if ($engine === 'caddy-frankenphp') {
             $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Added: Windows: install.ps1 (irm https://install.exponential.earth/dl/install.ps1 | iex) brings PHP for Windows (NTS
+x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
+same launcher as on Linux and macOS.
+Added: The iis stack (Windows, as Administrator): IIS with CGI and URL Rewrite 2.1 (MSI pinned by sha256), PHP over
+FastCGI, an application pool and a site per install, the kernel's web.config, icacls rights for the pool, a scheduled
+task for the cronjobs; every step journaled with the command that undoes it, so uninstall takes it out again. Docs in
+English and German (windows.md).
+Updated: Host facts on Windows: elevation, build, server or client, IIS and URL Rewrite; commands found with PATHEXT;
+native service commands run through cmd.exe there.
+
 ## 0.0.0.5
 
 Added: Web server stacks beside Velocity: Apache + PHP-FPM and nginx + PHP-FPM (vhosts with the kernel's own rules,

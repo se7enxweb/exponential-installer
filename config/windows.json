@@ -1,0 +1,5 @@
+{
+  "comment": "Windows (install.ps1 and the iis stack). php: PHP for Windows, the NTS x64 build that IIS runs over FastCGI, from windows.php.net's archive (stable URLs), pinned by sha256 and mirrored to install.exponential.earth/dl/php/ at release; it needs the Visual C++ 2015-2022 runtime. url_rewrite: Microsoft's IIS URL Rewrite 2.1 module (x64), pinned by sha256.",
+  "php": {"version": "8.5.13", "source": "https://downloads.php.net/~windows/releases/archives/", "file": "php-8.5.13-nts-Win32-vs17-x64.zip", "sha256": "4ae6c72bc0ca4f6b8f3e9b107874bae0135699f3aabe6c26a1f6103d040eea97", "size": 36399949},
+  "url_rewrite": {"version": "2.1", "url": "https://download.microsoft.com/download/1/2/8/128E2E22-C1B9-44A4-BE2A-5859ED1D4592/rewrite_amd64_en-US.msi", "sha256": "37342ff2f585f263f34f48e9de59eb1051d61015a8e967dbde4075716230a32a", "size": 6078464}
+}

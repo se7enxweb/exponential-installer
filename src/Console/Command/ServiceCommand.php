@@ -95,7 +95,7 @@ final class ServiceCommand extends BaseCommand
                 $results[] = $c + ['exit' => null];
                 continue;
             }
-            $r = $this->kernel->runner->run(['sh', '-c', $c['command']], null, [], fn (string $l) => $in->getOption('json') ? null : $out->writeln('  ' . $l), 120);
+            $r = $this->kernel->runner->run(\Exponential\Installer\Support\Shell::argv($c['command']), null, [], fn (string $l) => $in->getOption('json') ? null : $out->writeln('  ' . $l), 120);
             $results[] = $c + ['exit' => $r->exit];
             // status of a stopped service exits non-zero: that is an answer, not a failure of this command
             if (!$r->ok() && $this->verb !== 'status') {

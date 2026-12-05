@@ -51,6 +51,18 @@ final class SymfonyProcessRunner implements ProcessRunner
 
     public function spawn(array $argv, ?string $cwd = null, array $env = [], string $logFile = '/dev/null'): ?int
     {
+        if (PHP_OS_FAMILY === 'Windows') {
+            // Windows: a hidden process of its own through PowerShell's Start-Process, which outlives the installer
+            $q = fn (string $s) => "'" . str_replace("'", "''", $s) . "'";
+            $log = $logFile === '/dev/null' ? 'NUL' : $logFile;
+            $ps = sprintf('(Start-Process -FilePath %s -ArgumentList %s -WorkingDirectory %s -WindowStyle Hidden -PassThru -RedirectStandardOutput %s -RedirectStandardError %s).Id',
+                $q($argv[0]), implode(',', array_map(fn (string $a) => $q(str_contains($a, ' ') ? '"' . $a . '"' : $a), array_slice($argv, 1)) ?: ["''"]), $q($cwd ?? (getcwd() ?: '.')),
+                $q($log === 'NUL' ? (sys_get_temp_dir() . '\\exp-install-spawn.log') : $log), $q(($log === 'NUL' ? sys_get_temp_dir() . '\\exp-install-spawn' : $log) . '.err'));
+            $process = new Process(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $ps], $cwd, $env === [] ? null : $env + getenv(), null, 60);
+            $process->run();
+            $pid = (int) trim($process->getOutput());
+            return $pid > 0 ? $pid : null;
+        }
         // nohup-style detach through sh, so the server keeps running after the installer exits
         $cmd = 'nohup ' . implode(' ', array_map('escapeshellarg', $argv)) . ' >>' . escapeshellarg($logFile) . ' 2>&1 & echo $!';
         $process = Process::fromShellCommandline($cmd, $cwd, $env === [] ? null : $env + getenv(), null, 30);

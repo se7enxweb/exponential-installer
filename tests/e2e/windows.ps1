@@ -1,0 +1,64 @@
+# Windows end to end (CI on windows-2022 and windows-2025, as Administrator):
+#   tests/e2e/windows.ps1 -Base http://127.0.0.1:8099 [-Path C:\exp\exponential] [-Port 8087]
+# install.ps1 --plan; a quickstart served by IIS (PHP over FastCGI, URL Rewrite, the kernel's web.config); the front
+# page, a static file sent by IIS itself and the administrator login answer; report and status; the scheduled task
+# for cron exists; uninstall removes the IIS site, its pool, the task and the install folder.
+param([string]$Base = 'http://127.0.0.1:8099', [string]$Path = 'C:\exp\exponential', [int]$Port = 8087)
+$ErrorActionPreference = 'Stop'
+$env:EXP_INSTALL_BASE = $Base
+$env:EXP_INSTALL_TELEMETRY = '0'
+$ps1 = Join-Path $env:RUNNER_TEMP 'install.ps1'
+Invoke-WebRequest -UseBasicParsing "$Base/dl/install.ps1" -OutFile $ps1
+function Step([string]$Text) { Write-Output "--- $Text" }
+function Must([bool]$Ok, [string]$Text) { if (-not $Ok) { throw "FAIL: $Text" } else { Write-Output "ok: $Text" } }
+
+Step 'install.ps1 -V'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 -V
+Must ($LASTEXITCODE -eq 0) 'install.ps1 prints its version'
+
+Step 'plan'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --plan --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -Variable plan
+Must ($LASTEXITCODE -eq 0) 'the plan runs'
+Must ([bool]($plan -match 'iis|IIS')) 'the plan names IIS'
+
+Step 'install'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --yes --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\install.log"
+$rc = $LASTEXITCODE
+if ($rc -ne 0) { Get-ChildItem "$Path\var\log" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "== $($_.Name)"; Get-Content $_.FullName -Tail 30 } }
+Must ($rc -eq 0) "the install ends with exit 0 (got $rc)"
+$log = Get-Content "$env:RUNNER_TEMP\install.log" -Raw
+Must ($log -match 'IIS with PHP over FastCGI') 'IIS serves the site'
+
+Step 'answers'
+$front = Invoke-WebRequest -UseBasicParsing "http://localhost:$Port/" -MaximumRedirection 0 -ErrorAction SilentlyContinue
+Must ($front.StatusCode -eq 200) "front page 200 (got $($front.StatusCode))"
+$css = Invoke-WebRequest -UseBasicParsing "http://localhost:$Port/design/standard/stylesheets/core.css" -ErrorAction SilentlyContinue
+Must ($css.StatusCode -eq 200) 'a static file is sent by IIS'
+try { $hidden = (Invoke-WebRequest -UseBasicParsing "http://localhost:$Port/settings/site.ini" -ErrorAction Stop).StatusCode } catch { $hidden = [int]$_.Exception.Response.StatusCode }
+Must ($hidden -ne 200) "settings/site.ini is not sent (got $hidden)"
+
+$cmd = Join-Path $env:ProgramData 'Exponential\installer\bin\exp-install.cmd'
+Step 'report and status'
+& $cmd report "--path=$Path" | Select-Object -First 40
+& $cmd status "--path=$Path" --plain
+$appcmd = "$env:SystemRoot\System32\inetsrv\appcmd.exe"
+$sites = & $appcmd list site
+Write-Output $sites
+Must ([bool]($sites -match '"exp[0-9a-f]{8}"')) 'the IIS site exists'
+$tasks = & schtasks.exe /query /fo csv /nh | Select-String 'Exponential'
+Write-Output $tasks
+Must ([bool]$tasks) 'the scheduled task for cron exists'
+
+Step 'uninstall (dry run, then for real)'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --dry-run "--path=$Path" --plain
+Must (Test-Path $Path) 'the dry run removes nothing'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --yes "--path=$Path" --plain
+Must ($LASTEXITCODE -eq 0) 'the uninstall ends with exit 0'
+Must (-not (Test-Path $Path)) 'the install folder is gone'
+$sites = & $appcmd list site
+Must (-not ($sites -match '"exp[0-9a-f]{8}"')) 'the IIS site is gone'
+$pools = & $appcmd list apppool
+Must (-not ($pools -match '"exp[0-9a-f]{8}"')) 'the application pool is gone'
+$tasks = & schtasks.exe /query /fo csv /nh | Select-String 'exp-cron-'
+Must (-not $tasks) 'the scheduled task is gone'
+Write-Output 'PASS: Windows: install.ps1, IIS with PHP over FastCGI, front page, static file, report, status, cron task, uninstall'

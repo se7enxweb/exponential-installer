@@ -27,7 +27,7 @@ final class CronTimer extends BaseAction
 
     public function describe(array $with): string
     {
-        return 'cronjobs every ' . ($with['every'] ?? '5min') . ' (systemd timer)';
+        return 'cronjobs every ' . ($with['every'] ?? '5min') . ' (systemd timer, or a scheduled task on Windows)';
     }
 
     private static function unit(array $with): string
@@ -35,8 +35,27 @@ final class CronTimer extends BaseAction
         return 'exp-cron-' . ($with['name'] ?? substr(sha1(rtrim($with['path'], '/')), 0, 8));
     }
 
+    /** The Windows task's name, in the task folder \Exponential. */
+    public static function task(array $with): string
+    {
+        return '\\Exponential\\' . self::unit($with);
+    }
+
+    /** The script the Windows task runs: into the install, runcronjobs.php, its output to var/log/cron.log. */
+    public static function cronCmd(string $path, string $php): string
+    {
+        return "@echo off\r\ncd /d \"$path\"\r\n\"$php\" runcronjobs.php -q >> \"$path\\var\\log\\cron.log\" 2>&1\r\n";
+    }
+
     public function check(array $with, Context $context): Check
     {
+        if ($context->facts->get('os') === 'windows') {
+            if (!$context->facts->get('root')) {
+                return Check::done('not Administrator: add a scheduled task yourself that runs php runcronjobs.php -q in ' . rtrim($with['path'], '/\\') . ' every 5 minutes', ['mode' => 'manual']);
+            }
+            $r = $context->runner->run(['schtasks.exe', '/query', '/tn', self::task($with)], null, [], null, 60);
+            return $r->ok() ? Check::done('scheduled task in place', ['task' => self::task($with)]) : Check::needed();
+        }
         if (!$context->facts->get('systemd') || !$context->facts->get('root')) {
             return is_file(rtrim($with['path'], '/') . '/bin/php/install.php')
                 ? Check::done('no systemd as root here: the kernel\'s crontab runs the cronjobs', ['mode' => 'crontab'])
@@ -47,6 +66,9 @@ final class CronTimer extends BaseAction
 
     public function apply(array $with, Context $context): Outcome
     {
+        if ($context->facts->get('os') === 'windows') {
+            return $this->applyWindows($with, $context);
+        }
         $path = rtrim($with['path'], '/');
         $unit = self::unit($with);
         $owner = function_exists('posix_getpwuid') ? (posix_getpwuid((int) fileowner($path))['name'] ?? 'root') : 'root';
@@ -61,8 +83,28 @@ final class CronTimer extends BaseAction
         return new Outcome("$unit.timer enabled", ['unit' => $unit], ['unit' => $unit]);
     }
 
+    /** Windows: a scheduled task as SYSTEM every 5 minutes (the folder \Exponential), journaled for uninstall. */
+    private function applyWindows(array $with, Context $context): Outcome
+    {
+        $path = rtrim((string) (realpath($with['path']) ?: $with['path']), '/\\');
+        $every = (int) ($with['every'] ?? '5min');
+        @mkdir("$path\\var\\exp-install", 0700, true);
+        @mkdir("$path\\var\\log", 0775, true);
+        $script = "$path\\var\\exp-install\\cron.cmd";
+        file_put_contents($script, self::cronCmd($path, $context->php()));
+        $task = self::task($with);
+        $this->exec($context, ['schtasks.exe', '/create', '/tn', $task, '/tr', "\"$script\"", '/sc', 'minute', '/mo', (string) max(1, $every), '/ru', 'SYSTEM', '/rl', 'HIGHEST', '/f'], ErrorClass::SYSTEMD);
+        $context->journal->log('created', ['kind' => 'files', 'files' => [$script]]);
+        $context->journal->log('created', ['kind' => 'commands', 'what' => "the scheduled task $task", 'undo' => [['schtasks.exe', '/delete', '/tn', $task, '/f']]]);
+        return new Outcome("scheduled task $task every {$every} minutes", ['task' => $task], ['task' => $task]);
+    }
+
     public function undo(array $undo, Context $context): void
     {
+        if (isset($undo['task'])) {
+            $context->runner->run(['schtasks.exe', '/delete', '/tn', (string) $undo['task'], '/f'], null, [], null, 60);
+            return;
+        }
         $context->runner->run(['systemctl', 'disable', '--now', $undo['unit'] . '.timer'], null, [], null, 60);
         @unlink('/etc/systemd/system/' . $undo['unit'] . '.timer');
         @unlink('/etc/systemd/system/' . $undo['unit'] . '.service');

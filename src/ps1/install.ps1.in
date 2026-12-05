@@ -1,0 +1,200 @@
+# Exponential Installer bootstrap for Windows (install.ps1) @VERSION@
+#
+#   irm https://install.exponential.earth/dl/install.ps1 | iex
+#   & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --plan
+#   & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --uninstall --yes
+#
+# What this script does, and nothing more: check for 64-bit Windows; download PHP for Windows (the NTS build IIS runs
+# over FastCGI) whose sha256 is pinned below, unless that PHP is already in place; fetch the signed manifest and check
+# its minisign signature with PHP's sodium; download exp-install.phar and check its sha256 from the signed manifest;
+# then hand over to it. All the heavy work happens in PHP, the same launcher as on Linux and macOS.
+#
+# Options are passed to exp-install (exp-install --help). Environment:
+#   EXP_INSTALL_CHANNEL=stable|beta|main   EXP_INSTALL_HOME=<folder>   EXP_INSTALL_BASE=<url>   EXP_INSTALL_TELEMETRY=0|1
+#   Run it in an elevated PowerShell (as Administrator) for an IIS site; otherwise PHP's own server serves a
+#   development install.
+#   Afterwards: exp-install report | status | start | stop | restart | uninstall (each prints its native commands).
+#
+# Privacy: https://install.exponential.earth/privacy
+#
+# GPL-2.0-or-later. https://github.com/se7enxweb/exponential-installer
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$ExpPs1Version = '@VERSION@'
+$ExpBase = if ($env:EXP_INSTALL_BASE) { $env:EXP_INSTALL_BASE.TrimEnd('/') } else { '@BASE_URL@' }
+$ExpChannel = if ($env:EXP_INSTALL_CHANNEL) { $env:EXP_INSTALL_CHANNEL } else { 'stable' }
+# the release public key (minisign); also at $ExpBase/minisign.pub
+$ExpPubkey = '@PUBKEY@'
+# PHP for Windows, the NTS x64 build, pinned by sha256 (also listed in the signed manifest under windows.php)
+$ExpPhpVersion = '@WIN_PHP_VERSION@'
+$ExpPhpUrl = if ($env:EXP_INSTALL_WINDOWS_PHP_URL) { $env:EXP_INSTALL_WINDOWS_PHP_URL } else { '@WIN_PHP_URL@' }
+$ExpPhpSha256 = '@WIN_PHP_SHA256@'
+
+function Say([string]$Text) { [Console]::Error.WriteLine("exp-install: $Text") }
+# a failure ends the run with its exit code, without closing the PowerShell window of `irm | iex`
+function Fail([string]$Text, [int]$Code = 1) { $e = New-Object Exception $Text; $e.Data['ExpCode'] = $Code; throw $e }
+
+function Test-Admin {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Get-Download([string]$Url, [string]$OutFile) {
+    $wc = New-Object Net.WebClient
+    $wc.Headers.Add('User-Agent', "exp-install.ps1/$ExpPs1Version (windows; x86_64; $ExpChannel)")
+    try { $wc.DownloadFile($Url, $OutFile) } catch { Fail "download failed: $Url ($($_.Exception.Message))" }
+}
+
+function Test-Sha256([string]$File, [string]$Expected, [string]$What) {
+    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $File).Hash.ToLowerInvariant()
+    if ($got -ne $Expected.ToLowerInvariant()) {
+        Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
+        Fail "$What does not match its pinned sha256 (expected $Expected, got $got). Nothing was installed." 3
+    }
+}
+
+# PHP's settings for the launcher and for IIS (FastCGI): the extensions Exponential needs, sodium for the signature
+function Write-PhpIni([string]$Dir) {
+    $ini = @"
+; written by exp-install.ps1: PHP for Exponential (CLI and IIS FastCGI)
+extension_dir = "$Dir\ext"
+extension=curl
+extension=fileinfo
+extension=gd
+extension=intl
+extension=mbstring
+extension=openssl
+extension=mysqli
+extension=pdo_mysql
+extension=pdo_sqlite
+extension=sodium
+extension=sqlite3
+extension=xsl
+extension=zip
+memory_limit = 512M
+max_execution_time = 300
+upload_max_filesize = 64M
+post_max_size = 64M
+date.timezone = UTC
+cgi.fix_pathinfo = 1
+cgi.force_redirect = 0
+fastcgi.impersonate = 0
+opcache.enable = 1
+opcache.enable_cli = 0
+display_errors = Off
+log_errors = On
+"@
+    [IO.File]::WriteAllText("$Dir\php.ini", $ini, (New-Object Text.UTF8Encoding($false)))
+}
+
+function Get-Php([string]$Root) {
+    $dir = Join-Path $Root "php\$ExpPhpVersion"
+    $exe = Join-Path $dir 'php.exe'
+    if ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath "$dir\.sha256") -and ((Get-Content -LiteralPath "$dir\.sha256" -Raw).Trim() -eq $ExpPhpSha256)) {
+        return $exe
+    }
+    # PHP for Windows needs the Visual C++ 2015-2022 runtime (x64)
+    if (-not (Test-Path -LiteralPath "$env:SystemRoot\System32\vcruntime140.dll")) {
+        Fail 'PHP for Windows needs the Microsoft Visual C++ 2015-2022 Redistributable (x64): https://aka.ms/vs/17/release/vc_redist.x64.exe, then run this again.' 4
+    }
+    $zip = Join-Path $script:ExpTmp 'php.zip'
+    Say "downloading PHP $ExpPhpVersion for Windows (NTS x64)"
+    Get-Download $ExpPhpUrl $zip
+    Test-Sha256 $zip $ExpPhpSha256 "PHP $ExpPhpVersion ($ExpPhpUrl)"
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+    Write-PhpIni $dir
+    Set-Content -LiteralPath "$dir\.sha256" -Value $ExpPhpSha256 -Encoding ascii
+    return $exe
+}
+
+$VerifyPhp = @'
+<?php
+[$self, $manifestFile, $sigFile, $pubkey, $channel] = $argv;
+function fail(string $m, int $c = 3): void { fwrite(STDERR, "verify: $m\n"); exit($c); }
+$data = file_get_contents($manifestFile);
+if (!function_exists('sodium_crypto_sign_verify_detached')) { fail('PHP has no sodium', 4); }
+$pk = base64_decode(trim($pubkey), true);
+$lines = preg_split('/\R/', trim((string) file_get_contents($sigFile)));
+if ($pk === false || strlen($pk) !== 42 || count($lines) < 4 || !str_starts_with($lines[2], 'trusted comment: ')) { fail('malformed key or signature'); }
+$sig = base64_decode(trim($lines[1]), true);
+$global = base64_decode(trim($lines[3]), true);
+$trusted = substr($lines[2], 17);
+if ($sig === false || strlen($sig) !== 74 || $global === false || strlen($global) !== 64) { fail('malformed signature'); }
+if (substr($sig, 2, 8) !== substr($pk, 2, 8)) { fail('signed by another key'); }
+$msg = substr($sig, 0, 2) === 'ED' ? sodium_crypto_generichash($data, '', 64) : $data;
+if (!sodium_crypto_sign_verify_detached(substr($sig, 10, 64), $msg, substr($pk, 10, 32))) { fail('signature does not match'); }
+if (!sodium_crypto_sign_verify_detached($global, substr($sig, 10, 64) . $trusted, substr($pk, 10, 32))) { fail('trusted comment does not match'); }
+if (!str_contains($trusted, 'channel=' . $channel)) { fail('signature of another channel'); }
+$m = json_decode($data, true);
+if (!is_array($m) || ($m['channel'] ?? '') !== $channel) { fail('manifest of another channel'); }
+if (strtotime($m['expires'] ?? '1970-01-01') < time()) { fail('manifest expired', 5); }
+echo $m['launcher']['url'], ' ', $m['launcher']['sha256'], ' ', $m['version'], "\n";
+'@
+
+function Invoke-ExpInstall([string[]]$Arguments) {
+    if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -eq 'ARM64') {
+        Fail 'Exponential on Windows needs 64-bit Windows on x64 (PHP for Windows has no ARM64 build).' 2
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $admin = Test-Admin
+    $expHome = if ($env:EXP_INSTALL_HOME) { $env:EXP_INSTALL_HOME } elseif ($admin) { Join-Path $env:ProgramData 'Exponential\installer' } else { Join-Path $env:LOCALAPPDATA 'Exponential\installer' }
+    New-Item -ItemType Directory -Force -Path "$expHome\bin" | Out-Null
+    $script:ExpTmp = Join-Path ([IO.Path]::GetTempPath()) ('exp-install-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force -Path $script:ExpTmp | Out-Null
+    try {
+        $php = Get-Php $expHome
+        Say "using PHP $ExpPhpVersion ($php)"
+
+        # the signed manifest: its minisign signature checked by PHP's sodium before anything in it is used
+        Get-Download "$ExpBase/api/v1/manifest?channel=$ExpChannel" "$script:ExpTmp\manifest.json"
+        Get-Download "$ExpBase/api/v1/manifest.minisig?channel=$ExpChannel" "$script:ExpTmp\manifest.json.minisig"
+        [IO.File]::WriteAllText("$script:ExpTmp\verify.php", $VerifyPhp, (New-Object Text.UTF8Encoding($false)))
+        $line = & $php -n -d "extension_dir=$(Split-Path $php)\ext" -d extension=sodium "$script:ExpTmp\verify.php" "$script:ExpTmp\manifest.json" "$script:ExpTmp\manifest.json.minisig" $ExpPubkey $ExpChannel
+        if ($LASTEXITCODE -ne 0) { Fail "the manifest signature is not valid (exit $LASTEXITCODE). Nothing was installed." 3 }
+        $url, $sum, $version = ($line -split ' ')
+        Say "manifest verified: exp-install $version ($ExpChannel)"
+
+        $phar = Join-Path $expHome "exp-install-$version.phar"
+        if (-not ((Test-Path -LiteralPath $phar) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $phar).Hash.ToLowerInvariant() -eq $sum))) {
+            Get-Download $url "$script:ExpTmp\exp-install.phar"
+            Test-Sha256 "$script:ExpTmp\exp-install.phar" $sum "exp-install $version ($url)"
+            Move-Item -LiteralPath "$script:ExpTmp\exp-install.phar" -Destination $phar -Force
+        }
+        $pub = "untrusted comment: exp-install release key`n$ExpPubkey`n"
+        [IO.File]::WriteAllText("$expHome\minisign.pub", $pub, (New-Object Text.UTF8Encoding($false)))
+        # a small wrapper so exp-install keeps this PHP, the release key and this server's manifest
+        $cmd = "@echo off`r`nif not defined EXP_INSTALL_PUBLIC_KEY_FILE set EXP_INSTALL_PUBLIC_KEY_FILE=$expHome\minisign.pub`r`nif not defined EXP_INSTALL_MANIFEST_URL set EXP_INSTALL_MANIFEST_URL=$ExpBase/api/v1/manifest`r`nif not defined XDG_STATE_HOME set XDG_STATE_HOME=$expHome\state`r`nif not defined XDG_CONFIG_HOME set XDG_CONFIG_HOME=$expHome\config`r`n`"$php`" `"$phar`" %*`r`n"
+        [IO.File]::WriteAllText("$expHome\bin\exp-install.cmd", $cmd, (New-Object Text.ASCIIEncoding))
+        Say "installed $expHome\bin\exp-install.cmd (add $expHome\bin to PATH to run it again)"
+
+        # the journals and settings live beside the installer (ProgramData for an elevated run)
+        if (-not $env:XDG_STATE_HOME) { $env:XDG_STATE_HOME = "$expHome\state" }
+        if (-not $env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME = "$expHome\config" }
+        $env:EXP_INSTALL_CHANNEL = $ExpChannel
+        $env:EXP_INSTALL_PUBLIC_KEY_FILE = "$expHome\minisign.pub"
+        if (-not $env:EXP_INSTALL_MANIFEST_URL) { $env:EXP_INSTALL_MANIFEST_URL = "$ExpBase/api/v1/manifest" }
+        $command = 'install'
+        $rest = @()
+        foreach ($a in $Arguments) { if ($a -eq '--uninstall') { $command = 'uninstall' } else { $rest += $a } }
+        # not captured: the launcher keeps the console (its full-screen interface needs it)
+        & $php $phar $command @rest
+        $script:ExpRc = $LASTEXITCODE
+    } finally {
+        Remove-Item -LiteralPath $script:ExpTmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$script:ExpRc = 0
+$asFile = [bool]$MyInvocation.MyCommand.Path
+if ($args -contains '-V' -or $args -contains '--self-version') { Write-Output "install.ps1 $ExpPs1Version"; return }
+try {
+    Invoke-ExpInstall ([string[]]$args)
+} catch {
+    Say "ERROR: $($_.Exception.Message)"
+    $script:ExpRc = if ($_.Exception.Data.Contains('ExpCode')) { [int]$_.Exception.Data['ExpCode'] } else { 1 }
+}
+$global:LASTEXITCODE = $script:ExpRc
+if ($asFile) { exit $script:ExpRc }

@@ -40,7 +40,7 @@ final class Journal
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             return '/var/log/exp-install';
         }
-        $base = getenv('XDG_STATE_HOME') ?: ((getenv('HOME') ?: sys_get_temp_dir()) . '/.local/state');
+        $base = getenv('XDG_STATE_HOME') ?: ((getenv('HOME') ?: getenv('USERPROFILE') ?: sys_get_temp_dir()) . '/.local/state');
         return $base . '/exp-install';
     }
 

@@ -18,7 +18,7 @@ final class Settings
 
     public static function defaultFile(): string
     {
-        return (getenv('XDG_CONFIG_HOME') ?: ((getenv('HOME') ?: sys_get_temp_dir()) . '/.config')) . '/exp-install/telemetry.json';
+        return (getenv('XDG_CONFIG_HOME') ?: ((getenv('HOME') ?: getenv('USERPROFILE') ?: sys_get_temp_dir()) . '/.config')) . '/exp-install/telemetry.json';
     }
 
     public static function load(?string $file = null): self

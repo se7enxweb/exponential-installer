@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   bin/release keygen --dir=<dir>                   new minisign pair: <dir>/minisign.key (0600) and minisign.pub
  *   bin/release phar --out=build/exp-install.phar [--version=X]
  *   bin/release installer --out=build/installer.sh --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
+ *   bin/release installer-ps1 --out=build/install.ps1 --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
  *   bin/release manifest --out=DIR --channel=C --base=URL --key=FILE --phar=FILE [--version=X] [--php-base=URL]
  *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig
  *   bin/release resign <manifest.json> --key=FILE [--days=7]   new issued/expires, new signature (weekly timer)
@@ -81,6 +82,17 @@ function frankenphpPins(string $root, string $base): array
         $pins[$platform] = ['url' => rtrim($base !== '' ? $base : $cfg['source'], '/') . '/' . $p['file'], 'sha256' => $p['sha256'], 'size' => $p['size'], 'version' => $cfg['version']];
     }
     return $pins;
+}
+
+/** Windows: PHP for Windows (NTS x64) and the IIS URL Rewrite module, pinned by sha256 (config/windows.json). */
+function windowsPins(string $root, string $phpBase): array
+{
+    $cfg = json_decode((string) file_get_contents("$root/config/windows.json"), true);
+    $php = $cfg['php'];
+    return [
+        'php' => ['url' => rtrim($phpBase !== '' ? $phpBase : $php['source'], '/') . '/' . $php['file'], 'sha256' => $php['sha256'], 'size' => $php['size'], 'version' => $php['version']],
+        'url_rewrite' => $cfg['url_rewrite'],
+    ];
 }
 
 switch ($cmd) {
@@ -172,6 +184,31 @@ switch ($cmd) {
         echo "PASS: $out sha256 " . hash_file('sha256', $out) . "\n";
         exit(0);
 
+    case 'installer-ps1':
+        // install.ps1, the Windows bootstrap: the same key, PHP for Windows pinned by sha256
+        $out = opt($opts, 'out');
+        $pub = Minisign::parsePublicKey((string) file_get_contents(opt($opts, 'pubkey')));
+        $win = windowsPins($root, (string) ($opts['php-base'] ?? ''));
+        $script = strtr((string) file_get_contents("$root/src/ps1/install.ps1.in"), [
+            '@VERSION@' => version($root, $opts),
+            '@BASE_URL@' => rtrim(opt($opts, 'base'), '/'),
+            '@PUBKEY@' => base64_encode('Ed' . $pub['id'] . $pub['key']),
+            '@WIN_PHP_VERSION@' => $win['php']['version'],
+            '@WIN_PHP_URL@' => $win['php']['url'],
+            '@WIN_PHP_SHA256@' => $win['php']['sha256'],
+        ]);
+        @mkdir(dirname($out), 0755, true);
+        // Windows line endings: PowerShell 5.1 reads either, Notepad and signing tools expect CRLF
+        file_put_contents($out, str_replace("\n", "\r\n", str_replace("\r\n", "\n", $script)));
+        echo "PASS: $out sha256 " . hash_file('sha256', $out) . "\n";
+        exit(0);
+
+    case 'windows-php':
+        // the source URL, file name and sha256 of the pinned PHP for Windows (publish-release mirrors it)
+        $php = json_decode((string) file_get_contents("$root/config/windows.json"), true)['php'];
+        echo rtrim($php['source'], '/') . '/' . $php['file'], ' ', $php['file'], ' ', $php['sha256'], "\n";
+        exit(0);
+
     case 'manifest':
         $outDir = opt($opts, 'out');
         $channel = opt($opts, 'channel');
@@ -198,6 +235,7 @@ switch ($cmd) {
             'php' => $pins,
             'php_fpm' => staticFpmPins($root, (string) ($opts['php-base'] ?? '')),
             'frankenphp' => frankenphpPins($root, (string) ($opts['frankenphp-base'] ?? '')),
+            'windows' => windowsPins($root, (string) ($opts['php-base'] ?? '')),
             'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
             'recipes' => $recipes,
         ];

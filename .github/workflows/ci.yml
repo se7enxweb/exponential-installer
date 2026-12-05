@@ -149,6 +149,41 @@ jobs:
       - if: always()
         run: tail -50 build/www/access.log || true
 
+  windows:
+    name: Windows ${{ matrix.os }}, IIS with PHP over FastCGI (install.ps1), then uninstall
+    needs: [bundle]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: 'sodium, intl', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        shell: bash
+        run: EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+      - name: Serve the fixtures
+        shell: pwsh
+        run: |
+          $env:EXP_E2E_WWW = "$PWD\build\www"
+          Start-Process -FilePath php -ArgumentList '-S','127.0.0.1:8099','tests/e2e/router.php' -WindowStyle Hidden -RedirectStandardOutput build\server.log -RedirectStandardError build\server.err
+          Start-Sleep -Seconds 2
+      - name: install.ps1, IIS, front page, static file, cron task, uninstall (Windows PowerShell 5.1)
+        shell: powershell
+        run: .\tests\e2e\windows.ps1 -Base http://127.0.0.1:8099
+      - if: failure()
+        shell: pwsh
+        run: |
+          Get-Content build\server.log -Tail 30 -ErrorAction SilentlyContinue
+          Get-ChildItem C:\inetpub\logs\LogFiles -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 20 }
+          Get-ChildItem "$env:ProgramData\Exponential\installer\state\exp-install\runs" -File -ErrorAction SilentlyContinue | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+
   macos:
     name: Quickstart on macOS
     needs: [bundle]

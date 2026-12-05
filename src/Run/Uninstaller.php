@@ -181,6 +181,14 @@ final class Uninstaller
                         $items[] = ['kind' => 'dirs', 'what' => count($folders) . ' folders ' . (string) ($e['by'] ?? 'a step') . ' made, when they are empty', 'native' => 'rmdir <empty folders, deepest first>', 'data' => ['dirs' => $folders]];
                     }
                     break;
+                case 'commands':
+                    // Windows: what a step did, with the commands that undo it (IIS site, pool, FastCGI, features, tasks)
+                    $undo = array_values(array_filter((array) ($e['undo'] ?? []), fn ($argv) => is_array($argv) && $argv !== [] && array_filter($argv, 'is_string') === $argv));
+                    if ($undo !== []) {
+                        $items[] = ['kind' => 'commands', 'what' => (string) ($e['what'] ?? 'what a step set up'), 'native' => implode('; ', array_map(fn ($a) => implode(' ', array_map(fn ($x) => str_contains($x, ' ') ? "\"$x\"" : $x, $a)), $undo)),
+                            'data' => ['undo' => $undo, 'ok_exits' => array_map('intval', (array) ($e['ok_exits'] ?? [0])), 'unless_iis_sites' => (string) ($e['unless_iis_sites'] ?? '')]];
+                    }
+                    break;
                 case 'nft.table':
                     $t = (string) ($e['table'] ?? '');
                     if (preg_match('/^exp_switch_[a-z0-9_]+$/', $t)) {
@@ -266,7 +274,10 @@ final class Uninstaller
                   '#/\.exp-install/php/[^/]+/php-fpm$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-(caddy|failover)\.(service|timer)$#',
                   '#^/usr/local/lsws/conf/exp-install/exp[0-9a-f]{8}\.conf$#', '#^/usr/local/lsws/conf/vhosts/exp[0-9a-f]{8}/vhconf\.conf$#',
                   '#^/etc/apt/(keyrings|sources\.list\.d)/exp-install-litespeed\.(gpg|list)$#', '#^/etc/yum\.repos\.d/exp-install-litespeed\.repo$#',
-                  '#^/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed$#'] as $re) {
+                  '#^/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed$#',
+                  // Windows: the URL Rewrite MSI the installer kept, a site's web.config and its cron task script
+                  '#^[A-Za-z]:\\\\.+\\\\Exponential\\\\installer\\\\downloads\\\\rewrite_amd64_[A-Za-z-]+\.msi$#', '#^[A-Za-z]:\\\\.+[\\\\/]web\.config$#',
+                  '#^[A-Za-z]:\\\\.+[\\\\/]var[\\\\/]exp-install[\\\\/]cron\.cmd$#'] as $re) {
             if (preg_match($re, $f)) {
                 return true;
             }
@@ -313,8 +324,25 @@ final class Uninstaller
     {
         $d = $item['data'];
         switch ($item['kind']) {
+            case 'commands':
+                if ($d['unless_iis_sites'] !== '' && ($argv = $d['undo'][0] ?? []) !== [] && is_file((string) $argv[0])) {
+                    // a FastCGI application shared by the installer's sites stays while one of them is left
+                    $sites = $this->runner->run([(string) $argv[0], 'list', 'site', '/text:name'], null, [], null, 60);
+                    foreach (preg_split('/\R/', trim($sites->out)) ?: [] as $name) {
+                        if (str_starts_with(trim($name), $d['unless_iis_sites'])) {
+                            return 'kept: the IIS site ' . trim($name) . ' still uses it';
+                        }
+                    }
+                }
+                foreach ($d['undo'] as $argv) {
+                    $r = $this->runner->run($argv, null, [], $onLine, 1800);
+                    if (!in_array($r->exit, $d['ok_exits'], true)) {
+                        return implode(' ', $argv) . ' ended with exit ' . $r->exit . ': ' . $r->tail(2);
+                    }
+                }
+                return '';
             case 'stop':
-                $r = $this->runner->run(['sh', '-c', (string) $d['command']], null, [], $onLine, 120);
+                $r = $this->runner->run(\Exponential\Installer\Support\Shell::argv((string) $d['command']), null, [], $onLine, 120);
                 // a service that already stopped is fine
                 return '';
             case 'archive':
@@ -410,7 +438,7 @@ final class Uninstaller
                 }
                 return $kept === [] ? '' : 'kept (not empty): ' . implode(', ', array_slice($kept, 0, 3));
             case 'reload':
-                $this->runner->run(['sh', '-c', (string) $d['command']], null, [], $onLine, 120);
+                $this->runner->run(\Exponential\Installer\Support\Shell::argv((string) $d['command']), null, [], $onLine, 120);
                 return '';
             case 'files':
                 if (($d['unit'] ?? '') !== '') {

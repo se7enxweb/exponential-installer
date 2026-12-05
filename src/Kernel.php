@@ -37,7 +37,7 @@ final class Kernel
 
     public function configHome(): string
     {
-        $dir = ($this->env['XDG_CONFIG_HOME'] ?? (($this->env['HOME'] ?? '/root') . '/.config')) . '/exp-install';
+        $dir = ($this->env['XDG_CONFIG_HOME'] ?? (($this->env['HOME'] ?? $this->env['USERPROFILE'] ?? '/root') . '/.config')) . '/exp-install';
         if (!is_dir($dir) && ($this->env['EXP_INSTALL_NO_JOURNAL'] ?? '') !== '1') {
             // when ~/.config itself is new, a marker says so: installer.sh --uninstall then removes it too (if empty)
             $parentIsNew = !is_dir(dirname($dir));

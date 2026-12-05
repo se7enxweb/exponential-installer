@@ -8,6 +8,7 @@ Welcher Webserver eine Site ausliefert, und wie Sie einen anderen wählen.
     exp-install --set=serve=nginx-fpm     # nginx mit einem PHP-FPM-Pool der Site
     exp-install --set=serve=openlitespeed # OpenLiteSpeed mit einem PHP-FPM-Pool der Site
     exp-install --set=serve=caddy-frankenphp   # Caddy mit FrankenPHP: ein Programm, PHP eingebaut, kein PHP-FPM
+    exp-install --set=serve=iis           # IIS mit PHP über FastCGI (Windows, docs/de/windows.md)
     exp-install --set=serve=php           # PHPs eigener Server: nur für die Entwicklung
 
 ## Wie der Installer wählt
@@ -188,5 +189,5 @@ zuvor.
 
 ## Als Nächstes
 
-nginx vor OpenLiteSpeed, Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
+nginx vor OpenLiteSpeed, Apache hinter nginx, Velocity hinter Apache
 oder nginx mit Domain und TLS, der Wechsel mit TLS, Caddy und Velocity als Failover-Stacks (siehe den Entwurf).

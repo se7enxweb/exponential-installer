@@ -13,7 +13,8 @@ use Exponential\Installer\Host\Facts;
  *    Velocity runs behind it (a reverse-proxy vhost). Without Velocity (Exponential before 6.0.15, or no pcntl/posix)
  *    that server serves PHP through PHP-FPM.
  * 2. Otherwise the order is Velocity -> Apache + PHP-FPM -> nginx + PHP-FPM -> PHP's own server.
- * 3. PHP's own server (php -S) only for an unprivileged user or a host without systemd (development); never silently
+ * 3. Windows: IIS with PHP over FastCGI as Administrator, else PHP's own server (development).
+ * 4. PHP's own server (php -S) only for an unprivileged user or a host without systemd (development); never silently
  *    on a production host: there it is chosen only when asked for (--serve=php), with a loud warning.
  *
  * Pure: facts and the request in, a decision out. The stacks themselves (install, vhost, TLS, switch) are plugins of
@@ -43,6 +44,13 @@ final class StackChooser
 
         if ($asked !== '' && $asked !== 'auto') {
             return ['stack' => $asked, 'front' => $front, 'why' => 'asked for', 'warning' => $asked === 'php-server' && $production ? 'WARNING: ' . $phpWarning : ''];
+        }
+        if ($facts->get('os') === 'windows') {
+            // Windows: IIS with PHP over FastCGI as Administrator (IIS is a Windows feature the installer turns on);
+            // otherwise PHP's own server for a development install
+            return $root
+                ? ['stack' => 'iis', 'front' => null, 'why' => 'IIS with PHP over FastCGI (Windows)', 'warning' => '']
+                : ['stack' => 'php-server', 'front' => null, 'why' => 'not Administrator: a development install (run PowerShell as Administrator for IIS)', 'warning' => ''];
         }
         if ($front !== null) {
             return $velocity

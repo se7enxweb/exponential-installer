@@ -47,7 +47,7 @@ parameters:
     default: "{{ manifest.exponential.version }}"
   serve:
     type: choice
-    choices: [auto, qbix, php, apache-fpm, nginx-fpm, openlitespeed, caddy-frankenphp, none]
+    choices: [auto, qbix, php, apache-fpm, nginx-fpm, openlitespeed, caddy-frankenphp, iis, none]
     default: auto
 steps:
   - id: php
@@ -76,7 +76,7 @@ steps:
       db_password: "{{ db_password }}"
       package: "{{ package }}"
       title: "{{ title }}"
-      crontab: "{{ not (facts.systemd and facts.root) }}"
+      crontab: "{{ not ((facts.systemd or facts.os == 'windows') and facts.root) }}"
   - id: smarty
     title: Smarty templates on
     action: exponential.smarty
