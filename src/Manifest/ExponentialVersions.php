@@ -84,7 +84,8 @@ final class ExponentialVersions
                 break;
             }
         }
-        return ['php_min' => $row[1], 'php_max' => $row[2], 'install' => $row[3], 'notes' => $row[4]];
+        $notes = $row[4] . ($v === '6.0.0' ? '; no SQLite (MySQL/MariaDB or PostgreSQL)' : '');
+        return ['php_min' => $row[1], 'php_max' => $row[2], 'install' => $row[3], 'notes' => $notes];
     }
 
     /** The PHP a bundle of this version is resolved for (config.platform.php). */

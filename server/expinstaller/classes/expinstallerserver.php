@@ -171,14 +171,15 @@ class expInstallerServer
     }
 
     /**
-     * The Exponential versions the installer offers: dev-main and the stable tags from 6.0.14 on, live from Packagist
-     * (cached one hour in var/expinstaller/versions.json). The default is the newest tag with exp:install (6.0.15
-     * and later), else dev-main. A new kernel tag shows up here without a new installer release.
+     * The Exponential versions the installer offers: dev-main and every stable tag from 6.0.0 on, live from Packagist
+     * (cached one hour in var/expinstaller/versions-6.0.json). The default is the newest tag with exp:install (6.0.15
+     * and later), else dev-main. A new kernel tag shows up here without a new installer release. Each version carries
+     * how it installs and its proven PHP range (the same table as the launcher's ExponentialVersions::SUPPORT).
      */
     public static function exponentialVersions( $now = null )
     {
         $now = $now === null ? time() : (int)$now;
-        $cache = self::filesDir() . '/versions.json';
+        $cache = self::filesDir() . '/versions-6.0.json';
         $tags = null;
         if ( is_file( $cache ) && filemtime( $cache ) > $now - 3600 )
             $tags = json_decode( (string)file_get_contents( $cache ), true );
@@ -190,7 +191,7 @@ class expInstallerServer
             foreach ( isset( $p2['packages']['se7enxweb/exponential'] ) ? $p2['packages']['se7enxweb/exponential'] : array() as $p )
             {
                 $v = ltrim( isset( $p['version'] ) ? (string)$p['version'] : '', 'v' );
-                if ( preg_match( '/^\d+\.\d+\.\d+(\.\d+)?$/', $v ) && version_compare( $v, '6.0.14', '>=' ) )
+                if ( preg_match( '/^\d+\.\d+\.\d+(\.\d+)?$/', $v ) && version_compare( $v, '6.0.0', '>=' ) )
                     $tags[] = $v;
             }
             if ( $tags )
@@ -200,16 +201,41 @@ class expInstallerServer
         }
         $tags = array_values( array_unique( $tags ) );
         usort( $tags, function ( $a, $b ) { return version_compare( $b, $a ); } );
-        $versions = array( array( 'version' => 'dev-main', 'kind' => 'branch', 'unattended' => true ) );
+        $versions = array( array( 'version' => 'dev-main', 'kind' => 'branch', 'unattended' => true ) + self::versionSupport( 'dev-main' ) );
         $default = 'dev-main';
         foreach ( $tags as $t )
         {
             $unattended = version_compare( $t, '6.0.15', '>=' );
-            $versions[] = array( 'version' => $t, 'kind' => 'tag', 'unattended' => $unattended );
+            $versions[] = array( 'version' => $t, 'kind' => 'tag', 'unattended' => $unattended ) + self::versionSupport( $t );
             if ( $unattended && $default === 'dev-main' )
                 $default = $t;
         }
         return array( 'default' => $default, 'versions' => $versions );
+    }
+
+    /** How a version installs and its proven PHP range: [first version, php_min, php_max, install, notes], newest first. */
+    const VERSION_SUPPORT = array(
+        array( '6.0.15', '8.1', '8.5', 'exp:install', 'Velocity, Smarty, cronjob timers, every recipe' ),
+        array( '6.0.10', '8.1', '8.5', 'setup wizard', "PHP's own server (no Velocity before 6.0.15); single-site recipes only" ),
+        array( '6.0.0', '8.1', '8.5', 'setup wizard', "PHP's own server; single-site recipes only; site packages from the current package server" ),
+    );
+
+    public static function versionSupport( $version )
+    {
+        $v = strpos( $version, 'dev-' ) === 0 ? '9999' : ltrim( $version, 'v' );
+        $row = self::VERSION_SUPPORT[count( self::VERSION_SUPPORT ) - 1];
+        foreach ( self::VERSION_SUPPORT as $r )
+        {
+            if ( version_compare( $v, $r[0], '>=' ) )
+            {
+                $row = $r;
+                break;
+            }
+        }
+        $out = array( 'php_min' => $row[1], 'php_max' => $row[2], 'install' => $row[3], 'notes' => $row[4] );
+        if ( $v === '6.0.0' )
+            $out['notes'] .= '; no SQLite (MySQL/MariaDB or PostgreSQL)';
+        return $out;
     }
 
     public static function channel()
