@@ -45,11 +45,6 @@ final class StackSwitch extends BaseAction
     /** How long new connections are held before a reload, so the ones in flight finish first. */
     public const DRAIN_SECONDS = 0.5;
 
-    /**
-     * How much longer the hold stays after a server's graceful restart answers, per stack. Kept short: a held client
-     * sends its connection again after 1 s and 3 s, so a hold must end within 3 s.
-     */
-    public const SETTLE_SECONDS = ['openlitespeed' => 1.0];
 
     /** The install whose bridge runs (for stopping it). */
     private ?string $bridgePath = null;
@@ -212,10 +207,12 @@ final class StackSwitch extends BaseAction
             } else {
                 // the new stack answers on both ports, then the redirect goes, then the side port goes; while it
                 // reloads, new connections to the side port wait (held) instead of meeting the reload
-                if ($nft) {
+                // (not OpenLiteSpeed: its graceful restart hands its listeners to the new processes and takes about 3 s,
+                // longer than a held client waits before its last try within 5 s)
+                $hold = $nft && $to !== 'openlitespeed';
+                if ($hold) {
                     $handover->hold($id, $side);
-                    // requests already in flight finish before the reload (OpenLiteSpeed's graceful restart resets
-                    // connections still waiting in its queue)
+                    // requests already in flight finish before the reload
                     Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
                 $new['on_front'] = true;
@@ -227,8 +224,8 @@ final class StackSwitch extends BaseAction
                     throw new StepFailed(self::label($to) . " did not take port $front", ErrorClass::SERVE);
                 }
                 // the new stack answers on the front port itself (asked past the redirect) before the redirect goes
-                $this->waitHealthy($front, $nft, $to);
-                if ($nft) {
+                $this->waitHealthy($front, $nft);
+                if ($hold) {
                     $handover->unhold($id);
                 }
                 $context->journal->log('switch.new-on-front', ['at' => self::at()]);
@@ -238,15 +235,14 @@ final class StackSwitch extends BaseAction
                 }
                 $this->verify($context, $report, $url, $path);
                 $gap = $nft ? 0.0 : microtime(true) - $gapStart;
-                if ($nft) {
+                if ($hold) {
                     $handover->hold($id, $front);
-                    // requests already in flight finish before the reload (OpenLiteSpeed's graceful restart resets
-                    // connections still waiting in its queue)
+                    // requests already in flight finish before the reload
                     Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
                 $this->onPorts($context, $new, $site, $url, [], $systemd);
-                $this->waitHealthy($front, $nft, $to);
-                if ($nft) {
+                $this->waitHealthy($front, $nft);
+                if ($hold) {
                     $handover->unhold($id);
                 }
                 $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
@@ -544,16 +540,12 @@ final class StackSwitch extends BaseAction
     }
 
     /** The new stack answers on the front port itself (asked past the redirect). */
-    private function waitHealthy(int $front, bool $nft, string $stack = ''): void
+    private function waitHealthy(int $front, bool $nft): void
     {
         for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
             Heartbeat::sleep(0.25);
         }
-        // OpenLiteSpeed answers from its new processes before the old ones have let go of their listeners: connections
-        // let through in that moment were reset, so the hold stays a little longer
-        if ($nft && isset(self::SETTLE_SECONDS[$stack])) {
-            Heartbeat::sleep(self::SETTLE_SECONDS[$stack]);
-        }
+
     }
 
     /** The site's PHP-FPM pool, which no stack uses any more after a switch to Caddy or Velocity. */
