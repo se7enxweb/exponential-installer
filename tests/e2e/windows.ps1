@@ -4,7 +4,8 @@
 # page, a static file sent by IIS itself and the administrator login answer; report and status; the scheduled task
 # for cron exists; uninstall removes the IIS site, its pool, the task and the install folder.
 param([string]$Base = 'http://127.0.0.1:8099', [string]$Path = 'C:\exp\exponential', [int]$Port = 8087)
-$ErrorActionPreference = 'Stop'
+# Continue: Windows PowerShell 5.1 turns a native command's stderr under 2>&1 into errors; Must() decides instead
+$ErrorActionPreference = 'Continue'
 $env:EXP_INSTALL_BASE = $Base
 $env:EXP_INSTALL_TELEMETRY = '0'
 $ps1 = Join-Path $env:RUNNER_TEMP 'install.ps1'
