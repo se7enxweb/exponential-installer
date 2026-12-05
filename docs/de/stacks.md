@@ -73,15 +73,15 @@ ein Wechsel zwischen ihnen teilt sich den Pool.
 
 | Was | Wo |
 |---|---|
-| Die Pakete | `openlitespeed` aus LiteSpeeds eigenem Repository (`rpms.litespeedtech.com`), hinzugefügt mit seinem Signaturschlüssel, geprüft gegen eine im Installer festgelegte sha256: `/etc/apt/keyrings/exp-install-litespeed.gpg` mit `/etc/apt/sources.list.d/exp-install-litespeed.list` (signed-by), oder `/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed` mit `/etc/yum.repos.d/exp-install-litespeed.repo`. Seine Abhängigkeiten (LiteSpeeds `lsphp83`-Pakete) kommen mit; alles wird im Journal vermerkt und von der Deinstallation entfernt. |
+| Die Pakete | `openlitespeed` aus LiteSpeeds eigenem Repository (`rpms.litespeedtech.com`), hinzugefügt mit seinem Signaturschlüssel, geprüft gegen eine im Installer festgelegte sha256: `/etc/apt/keyrings/exp-install-litespeed.gpg` mit `/etc/apt/sources.list.d/exp-install-litespeed.list` (signed-by). Seine Abhängigkeiten (LiteSpeeds `lsphp83`-Pakete) kommen mit; alles wird im Journal vermerkt und von der Deinstallation entfernt. |
 | Die Serverkonfiguration | eine Zeile am Ende von `/usr/local/lsws/conf/httpd_config.conf`: `include /usr/local/lsws/conf/exp-install`. Die Deinstallation nimmt sie wieder heraus, wenn dort keine andere Site des Installers mehr liegt. |
 | Die Site | `/usr/local/lsws/conf/exp-install/exp<id>.conf` (der virtuelle Host und ein Listener je Port) und `/usr/local/lsws/conf/vhosts/exp<id>/vhconf.conf`: die Übersetzung von `.htaccess_root` aus dem Kernel (`doc/eng-us/examples/web-servers/openlitespeed-vhost.conf`), ohne Frontcontroller, die eine ältere Version nicht hat |
-| PHP-FPM | der Pool der Site auf `/run/exp<id>-fpm.sock`, sein Socket in der Gruppe von OpenLiteSpeed (`nobody`/`nogroup` unter Debian, `nobody` in der RHEL-Familie) |
+| PHP-FPM | der Pool der Site auf `/run/exp<id>-fpm.sock`, sein Socket in der Gruppe von OpenLiteSpeed (`nobody`/`nogroup`) |
 | Prüfen und Neuladen | `openlitespeed -t` vor jedem Neuladen; `systemctl reload lshttpd` (`lswsctrl restart`, ein sanfter Neustart) |
 | Protokolle | `var/log/ols-error.log`, `var/log/ols-access.log` |
 
 Die eigenen Voreinstellungen von OpenLiteSpeed bleiben, wie das Paket sie liefert: seine Beispielsite auf Port 8088 und
-WebAdmin auf 7080. Port 8088 ist auch der Standard von Velocity; ein Host mit beiden gibt einem davon einen anderen
+WebAdmin auf 7080. Das Paket legt einen Benutzer `lsadm` an, der nach der Deinstallation bleibt. Port 8088 ist auch der Standard von Velocity; ein Host mit beiden gibt einem davon einen anderen
 Port. Speichern der Serverkonfiguration in WebAdmin kann `httpd_config.conf` neu schreiben: prüfen Sie danach, ob die
 include-Zeile noch da ist.
 

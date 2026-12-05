@@ -568,7 +568,7 @@ final class StackSwitch extends BaseAction
     {
         StackServe::writeConfig($stack, $l, $site);
         $t = $context->runner->run($l['test'], null, [], null, 60);
-        if (!$t->ok()) {
+        if (!StackServe::configOk($stack, $t)) {
             throw new StepFailed('The web server refuses the configuration: ' . $t->tail(4), ErrorClass::SERVE);
         }
     }

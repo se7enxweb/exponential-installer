@@ -59,23 +59,23 @@ final class StackServe extends BaseAction
     }
 
     /** Where the web server packages put files of their own outside the package database. */
-    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd', self::OLS_ROOT];
+    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd', self::OLS_ROOT,
+        // what OpenLiteSpeed's package scripts leave outside its tree: SysV links, the backups of the user files its
+        // lsadm user changed, and the WebAdmin certificate request written where the script ran
+        '/etc/init.d', '/etc/rc0.d', '/etc/rc1.d', '/etc/rc2.d', '/etc/rc3.d', '/etc/rc4.d', '/etc/rc5.d', '/etc/rc6.d',
+        '/etc/passwd-', '/etc/group-', '/etc/shadow-', '/etc/gshadow-', '/webadmin.csr'];
 
     /** Where OpenLiteSpeed lives (its packages install there, whatever the distribution). */
     public const OLS_ROOT = '/usr/local/lsws';
 
     /**
      * LiteSpeed's package repository: the signing key's URL and sha256 (checked before the key is trusted), the
-     * repository line. Debian's Release is signed with the RSA key 3E892522DB44E1B063D366C5011AA62DEDA1F085, the
-     * EL packages with the DSA key 42259994257E19EB6A91CA853F6F627083084D0E (the one LiteSpeed's own repo script uses up
-     * to EL 9; the 2025 key from EL 10 on).
+     * repository line. Debian's and Ubuntu's Release files are signed with the RSA key
+     * 3E892522DB44E1B063D366C5011AA62DEDA1F085.
      */
     public const LITESPEED_REPO = [
         'apt' => ['key' => 'https://rpms.litespeedtech.com/debian/lst_repo.gpg', 'sha256' => '186cd78298b9349134c38130f48b015e87fc228b9a9ca9aeb0c65e47630ed2d5',
                   'keyring' => '/etc/apt/keyrings/exp-install-litespeed.gpg', 'list' => '/etc/apt/sources.list.d/exp-install-litespeed.list'],
-        'dnf' => ['key' => 'https://rpms.litespeedtech.com/centos/RPM-GPG-KEY-litespeed', 'sha256' => '206ba9938dae248ad2eb2802f931276964d810f97eb219ae8c366d73982012b5',
-                  'key10' => 'https://rpms.litespeedtech.com/centos/RPM-GPG-KEY-litespeed2025', 'sha256_10' => 'cd0578a8febe98cb7d7d437a73419b8407ddd98cd848f2c9c7fdd288d768af01',
-                  'keyring' => '/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed', 'list' => '/etc/yum.repos.d/exp-install-litespeed.repo'],
     ];
 
     public static function label(string $stack): string
@@ -259,7 +259,7 @@ final class StackServe extends BaseAction
             }
         }
         $test = $context->runner->run($l['test'], null, [], null, 60);
-        if (!$test->ok()) {
+        if (!self::configOk((string) $with['stack'], $test)) {
             foreach ($files as $f) {
                 @unlink($f);
             }
@@ -513,6 +513,18 @@ final class StackServe extends BaseAction
         return $out;
     }
 
+    /**
+     * Whether a configuration test passed. openlitespeed -t ends with a non-zero status on warnings as well (a folder
+     * owned by root, for one): only an [ERROR] line counts there.
+     */
+    public static function configOk(string $stack, \Exponential\Installer\Support\ProcessResult $r): bool
+    {
+        if ($stack === 'openlitespeed') {
+            return !preg_match('/\[ERROR\]/', $r->out . "\n" . $r->err);
+        }
+        return $r->ok();
+    }
+
     /** The process names a stack's web server listens under. @return list<string> */
     public static function binaries(string $stack): array
     {
@@ -584,33 +596,26 @@ final class StackServe extends BaseAction
     /** LiteSpeed's package repository, its key checked against the pinned sha256 first; every file journaled. */
     private function litespeedRepository(Context $context, string $pm): void
     {
-        $family = $pm === 'apt' ? 'apt' : '';
-        if ($family === '') {
+        if ($pm !== 'apt') {
             // LiteSpeed's EL packages need libgd.so.103, which only the Remi repository has (with EPEL and CRB): the
             // installer does not add third-party repositories beyond LiteSpeed's own
             throw new StepFailed('OpenLiteSpeed is installed on Debian and Ubuntu (apt); on ' . ($pm ?: 'this host') . ' LiteSpeed\'s packages need the Remi and EPEL repositories as well',
                 ErrorClass::PACKAGE_MANAGER, 'Install OpenLiteSpeed yourself (it is then used as it is), or use apache-fpm, nginx-fpm or caddy-frankenphp.');
         }
-        $r = self::LITESPEED_REPO[$family];
+        $r = self::LITESPEED_REPO['apt'];
         $codename = (string) ($context->facts->get('os_codename') ?: self::osRelease('VERSION_CODENAME'));
-        $major = (int) self::osRelease('VERSION_ID');
-        [$keyUrl, $sha] = $family === 'dnf' && $major >= 10 ? [$r['key10'], $r['sha256_10']] : [$r['key'], $r['sha256']];
         @mkdir(dirname($r['keyring']), 0755, true);
         try {
-            $context->http->download($keyUrl, $r['keyring'], $sha, $context->progress('LiteSpeed key'));
+            $context->http->download($r['key'], $r['keyring'], $r['sha256'], $context->progress('LiteSpeed key'));
         } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
             @unlink($r['keyring']);
             throw new StepFailed($e->getMessage(), ErrorClass::CHECKSUM);
         }
         chmod($r['keyring'], 0644);
-        $line = $family === 'apt'
-            ? "# LiteSpeed's repository for OpenLiteSpeed, written by exp-install (removed by exp-install uninstall)\ndeb [signed-by={$r['keyring']}] http://rpms.litespeedtech.com/debian/ $codename main\n"
-            : "# LiteSpeed's repository for OpenLiteSpeed, written by exp-install (removed by exp-install uninstall)\n[exp-install-litespeed]\nname=LiteSpeed for OpenLiteSpeed\n"
-              . "baseurl=http://rpms.litespeedtech.com/centos/\$releasever/\$basearch/\nenabled=1\ngpgcheck=1\ngpgkey=file://{$r['keyring']}\n\n"
-              . "[exp-install-litespeed-update]\nname=LiteSpeed updates for OpenLiteSpeed\nbaseurl=http://rpms.litespeedtech.com/centos/\$releasever/update/\$basearch/\nenabled=1\ngpgcheck=1\ngpgkey=file://{$r['keyring']}\n";
+        $line = "# LiteSpeed's repository for OpenLiteSpeed, written by exp-install (removed by exp-install uninstall)\ndeb [signed-by={$r['keyring']}] http://rpms.litespeedtech.com/debian/ $codename main\n";
         file_put_contents($r['list'], $line);
         $context->journal->log('created', ['kind' => 'files', 'files' => [$r['keyring'], $r['list']], 'by' => 'LiteSpeed\'s repository']);
-        $context->line("LiteSpeed's repository added ({$r['list']}, key sha256 " . substr($sha, 0, 12) . '...)');
+        $context->line("LiteSpeed's repository added ({$r['list']}, key sha256 " . substr($r['sha256'], 0, 12) . '...)');
     }
 
     private static function osRelease(string $key): string

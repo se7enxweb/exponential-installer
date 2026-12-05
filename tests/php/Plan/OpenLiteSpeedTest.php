@@ -88,4 +88,12 @@ final class OpenLiteSpeedTest extends TestCase
             [['event' => 'created', 'kind' => 'packages', 'pm' => 'apt', 'packages' => ['openlitespeed', 'lsphp83']]]);
         self::assertStringContainsString('lswsctrl stop', $plan[0]['native'], 'OpenLiteSpeed the installer brought stops before its packages go');
     }
+
+    public function testWarningsOfTheConfigurationTestAreNoFailure(): void
+    {
+        $warn = new \Exponential\Installer\Support\ProcessResult(1, '', "[WARN] [5433] [config:server:vhosts:vhost:exp1] Uid of /srv/exponential/ is 0, smaller than minimum requirement 11, use server uid!\n");
+        self::assertTrue(StackServe::configOk('openlitespeed', $warn));
+        self::assertFalse(StackServe::configOk('openlitespeed', new \Exponential\Installer\Support\ProcessResult(1, '', "[ERROR] [config] unknown key\n")));
+        self::assertFalse(StackServe::configOk('nginx-fpm', $warn));
+    }
 }

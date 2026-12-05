@@ -70,15 +70,15 @@ pool's socket instead of LSAPI), so every stack runs the same PHP and a switch b
 
 | What | Where |
 |---|---|
-| The packages | `openlitespeed` from LiteSpeed's own repository (`rpms.litespeedtech.com`), added with its signing key checked against a sha256 pinned in the installer: `/etc/apt/keyrings/exp-install-litespeed.gpg` with `/etc/apt/sources.list.d/exp-install-litespeed.list` (signed-by), or `/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed` with `/etc/yum.repos.d/exp-install-litespeed.repo`. Its dependencies (LiteSpeed's `lsphp83` packages) arrive with it; all of it is journaled and removed by uninstall. |
+| The packages | `openlitespeed` from LiteSpeed's own repository (`rpms.litespeedtech.com`), added with its signing key checked against a sha256 pinned in the installer: `/etc/apt/keyrings/exp-install-litespeed.gpg` with `/etc/apt/sources.list.d/exp-install-litespeed.list` (signed-by). Its dependencies (LiteSpeed's `lsphp83` packages) arrive with it; all of it is journaled and removed by uninstall. |
 | The server configuration | one line at the end of `/usr/local/lsws/conf/httpd_config.conf`: `include /usr/local/lsws/conf/exp-install`. Uninstall takes it out again when no other site of the installer is left there. |
 | The site | `/usr/local/lsws/conf/exp-install/exp<id>.conf` (the virtual host and one listener per port) and `/usr/local/lsws/conf/vhosts/exp<id>/vhconf.conf`: the kernel's translation of `.htaccess_root` (`doc/eng-us/examples/web-servers/openlitespeed-vhost.conf`), front controllers an older version does not have left out |
-| PHP-FPM | the site's pool on `/run/exp<id>-fpm.sock`, its socket in OpenLiteSpeed's group (`nobody`/`nogroup` on Debian, `nobody` on the RHEL family) |
+| PHP-FPM | the site's pool on `/run/exp<id>-fpm.sock`, its socket in OpenLiteSpeed's group (`nobody`/`nogroup`) |
 | Checks and reloads | `openlitespeed -t` before every reload; `systemctl reload lshttpd` (`lswsctrl restart`, a graceful restart) |
 | Logs | `var/log/ols-error.log`, `var/log/ols-access.log` |
 
 OpenLiteSpeed's own defaults stay as the package ships them: its example site on port 8088 and WebAdmin on 7080.
-Port 8088 is also Velocity's default; a host that runs both gives one of them another port. Saving the server
+The package adds a user `lsadm`, which stays after uninstall. Port 8088 is also Velocity's default; a host that runs both gives one of them another port. Saving the server
 configuration in WebAdmin may rewrite `httpd_config.conf`: check that the include line is still there afterwards.
 
 ## The server-stack plugin API
