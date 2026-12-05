@@ -1,6 +1,6 @@
 <?php
 /**
- * GET routes of install.exponential.earth: script[/ps1], key, manifest[.minisig], channels, recipe/<name>, checksums,
+ * GET routes of install.exponential.earth: script[/ps1|/bat], key, manifest[.minisig], channels, recipe/<name>, checksums,
  * download/<file>. Each counts its hit, then serves the signed files verbatim.
  *
  * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
@@ -22,15 +22,23 @@ $channel = expInstallerServer::channel();
 switch ( $view )
 {
     case 'script':
-        // script/ps1: the Windows bootstrap (/install.ps1 once the vhost maps it), text for irm | iex, never cached long
-        if ( $name === 'ps1' )
+        // script: installer.sh; script/ps1: install.ps1 (Windows PowerShell); script/bat: installer.bat (the cmd
+        // launcher). Each with a five-minute cache (the clean paths /installer.sh, /install.ps1, /installer.bat once
+        // the vhost maps them). Any other name is 404: never another script under a name that was not asked for.
+        $scripts = array(
+            '' => array( 'installer.sh', 'text/x-shellscript; charset=utf-8', array() ),
+            'ps1' => array( 'install.ps1', 'text/plain; charset=utf-8', array() ),
+            'bat' => array( 'installer.bat', 'text/plain; charset=us-ascii', array( 'Content-Disposition' => 'attachment; filename="exp-installer.bat"' ) ),
+        );
+        if ( !isset( $scripts[$name] ) )
         {
-            expInstallerServer::begin( 'install.ps1' );
-            expInstallerServer::serveFile( 'install.ps1', 'text/plain; charset=utf-8', 300 );
-            break;
+            $hash = expInstallerServer::begin( 'other' );
+            expInstallerServer::security()->record( 'not-found', $hash, 0, '', array( 'route' => 'script' ) );
+            expInstallerServer::finish( 404, 'text/plain', "Not found\n" );
         }
-        expInstallerServer::begin( 'installer.sh' );
-        expInstallerServer::serveFile( 'installer.sh', 'text/x-shellscript; charset=utf-8', 300 );
+        list( $file, $type, $headers ) = $scripts[$name];
+        expInstallerServer::begin( $file );
+        expInstallerServer::serveFile( $file, $type, 300, $headers );
         break;
     case 'key':
         expInstallerServer::begin( 'key' );
@@ -72,7 +80,7 @@ switch ( $view )
     case 'checksums':
         expInstallerServer::begin( 'checksums' );
         $lines = array();
-        foreach ( array( 'installer.sh', 'minisign.pub' ) as $f )
+        foreach ( array( 'installer.sh', 'install.ps1', 'installer.bat', 'minisign.pub' ) as $f )
         {
             if ( is_file( expInstallerServer::filesDir() . "/$f" ) )
                 $lines[] = hash_file( 'sha256', expInstallerServer::filesDir() . "/$f" ) . "  $f";

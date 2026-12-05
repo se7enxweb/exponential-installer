@@ -125,7 +125,7 @@ class expInstallerStats
                     $dims[$c] = (string)$ev[$c];
                 $this->add( $buckets, $metric, $dims, $ev['ip_hash'] );
             }
-            $funnel = array( 'installer.sh' => '1-script', 'manifest' => '2-manifest', 'launcher' => '3-launcher' );
+            $funnel = array( 'installer.sh' => '1-script', 'install.ps1' => '1-script', 'installer.bat' => '1-script', 'manifest' => '2-manifest', 'launcher' => '3-launcher' );
             if ( isset( $funnel[$ev['route']] ) && (int)$ev['status'] < 400 )
                 $this->add( $buckets, 'funnel', array( 'stage' => $funnel[$ev['route']] ), $ev['ip_hash'] );
         }

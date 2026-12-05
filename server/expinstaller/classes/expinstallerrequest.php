@@ -117,6 +117,8 @@ class expInstallerRequest
     {
         $map = array(
             '#^/installer\.sh$#' => 'installer.sh',
+            '#^/install\.ps1$#' => 'install.ps1',
+            '#^/installer\.bat$#' => 'installer.bat',
             '#^/minisign\.pub$#' => 'key',
             '#^/api/v1/manifest\.minisig$#' => 'manifest.sig',
             '#^/api/v1/manifest$#' => 'manifest',

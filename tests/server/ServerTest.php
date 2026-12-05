@@ -42,6 +42,8 @@ final class ServerTest extends TestCase
         self::assertSame('curl', \expInstallerRequest::parseUserAgent('curl/8.5.0')['client']);
         self::assertSame('bot', \expInstallerRequest::parseUserAgent('zgrab/0.x')['client']);
         self::assertSame('installer.sh', \expInstallerRequest::route('/installer.sh'));
+        self::assertSame('install.ps1', \expInstallerRequest::route('/install.ps1'));
+        self::assertSame('installer.bat', \expInstallerRequest::route('/installer.bat'));
         self::assertSame('launcher', \expInstallerRequest::route('/dl/exp-install-0.1.0.phar'));
         self::assertTrue(\expInstallerRequest::isScannerPath('/.env'));
         self::assertFalse(\expInstallerRequest::isScannerPath('/api/v1/manifest'));
