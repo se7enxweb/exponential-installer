@@ -107,7 +107,8 @@ reverse order, and nothing else.
 `server switch` moves an install to another stack without a refused request, in any direction between Apache +
 PHP-FPM (`apache-fpm`), nginx + PHP-FPM (`nginx-fpm`), OpenLiteSpeed + PHP-FPM (`openlitespeed`), Caddy + FrankenPHP (`caddy-frankenphp`) and Exponential
 Velocity (`velocity` or `qbix`); PHP's own server and Velocity's other engines can be switched away from. The short
-names `apache`, `nginx`, `ols` and `caddy` work as well. It reads the install's report (which stack serves it, on which
+names `apache`, `nginx`, `ols` and `caddy` work as well. One exception: a switch *to* `openlitespeed` can let about one
+request in a few hundred time out while OpenLiteSpeed takes the front port. It reads the install's report (which stack serves it, on which
 port), then:
 
 1. **Side port.** The new stack starts on a free port beside the front port (front + 10000): its packages when

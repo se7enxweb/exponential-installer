@@ -64,11 +64,20 @@ Logs: `%SystemDrive%\inetpub\logs\LogFiles\W3SVC<Site-ID>` (IIS), `<Installation
 SQLite braucht nichts. Für MySQL/MariaDB einen eigenen Server mitbringen und `--db=mysql` mit Host und
 Benutzer übergeben; einen Datenbankserver installiert der Installer unter Windows noch nicht.
 
+## Daten behalten
+
+`exp-install uninstall --keep-data` funktioniert unter Windows ohne sh und tar: PHPs ZipArchive schreibt
+`var\storage` (darin die SQLite-Datenbank) nach `<Installation>-data-<UTC-Zeit>.zip` neben die Installation, eine
+MySQL/MariaDB-Datenbank wird vorher mit `mysqldump.exe --single-transaction --result-file=...` gesichert (der
+MySQL-Client muss im `PATH` liegen). Gelingt die Sicherung nicht, entfernt die Deinstallation nichts weiter; die
+Dienste sind dann nur angehalten. Der Plan zeigt die entsprechenden nativen Befehle.
+
 ## In CI belegt
 
 windows-2022 und windows-2025: install.ps1 `--plan`, ein Quickstart über IIS (Startseite 200, eine statische Datei
 direkt von IIS, `settings/site.ini` wird nicht ausgeliefert), Bericht, Status, die geplante Aufgabe, dann die
-Deinstallation (Site, Pool und Aufgabe weg, der Installationsordner entfernt).
+Deinstallation mit `--keep-data` (Site, Pool und Aufgabe weg, der Installationsordner entfernt, daneben das
+Daten-Zip mit der SQLite-Datenbank).
 
 ## Noch nicht
 

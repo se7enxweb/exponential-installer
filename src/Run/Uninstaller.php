@@ -24,7 +24,7 @@ final class Uninstaller
     /** Journal events of every run that installed into $path (its plan's path resolves to it). @return list<array> */
     public static function events(string $path, string $runsDir): array
     {
-        $real = realpath($path) ?: $path;
+        $real = self::canon($path);
         $out = [];
         $files = glob(rtrim($runsDir, '/') . '/*.jsonl') ?: [];
         sort($files);
@@ -41,23 +41,40 @@ final class Uninstaller
                 continue;
             }
             $p = (string) ($plan['parameters']['path'] ?? '');
-            $abs = $p !== '' && $p[0] !== '/' ? rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $p : $p;
-            if ($abs === '' || (realpath($abs) ?: self::normalize($abs)) !== $real) {
+            $cwd = (string) ($plan['cwd'] ?? '');
+            $abs = $p !== '' && !self::isAbsolute($p) ? rtrim($cwd, '/\\') . '/' . $p : $p;
+            if ($abs === '' || self::canon($abs) !== $real) {
                 continue;
             }
             foreach ($events as $e) {
                 if (in_array($e['event'] ?? '', ['created', 'changed'], true)) {
-                    if (isset($e['path']) && $e['path'] !== '' && $e['path'][0] !== '/') {
-                        $e['path'] = rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $e['path'];
+                    if (isset($e['path']) && $e['path'] !== '' && !self::isAbsolute((string) $e['path'])) {
+                        $e['path'] = rtrim($cwd, '/\\') . '/' . $e['path'];
                     }
-                    if (isset($e['match']) && $e['match'] !== '' && $e['match'][0] !== '/') {
-                        $e['match'] = rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $e['match'];
+                    if (isset($e['match']) && $e['match'] !== '' && !self::isAbsolute((string) $e['match'])) {
+                        $e['match'] = rtrim($cwd, '/\\') . '/' . $e['match'];
                     }
                     $out[] = $e;
                 }
             }
         }
         return $out;
+    }
+
+    /** Absolute on Linux (/x) and on Windows (C:\\x, C:/x, \\x): a drive path must never be joined to the run's cwd. */
+    public static function isAbsolute(string $path): bool
+    {
+        return $path !== '' && ($path[0] === '/' || $path[0] === '\\' || preg_match('#^[A-Za-z]:[/\\\\]#', $path) === 1);
+    }
+
+    /** One spelling of a path for comparisons: realpath when it exists, forward slashes and an upper-case drive on Windows. */
+    public static function canon(string $path): string
+    {
+        $r = realpath($path);
+        if ($r === false) {
+            return self::normalize($path);
+        }
+        return DIRECTORY_SEPARATOR === '\\' || preg_match('#^[A-Za-z]:#', $r) ? self::normalize($r) : $r;
     }
 
     private static function normalize(string $path): string
@@ -68,7 +85,7 @@ final class Uninstaller
     /**
      * @param array<string,mixed> $report report.json
      * @param list<array<string,mixed>> $events created/changed events, oldest first
-     * @param array{keep_data?:bool,keep_db?:bool,stamp?:string} $options
+     * @param array{keep_data?:bool,keep_db?:bool,stamp?:string,windows?:bool} $options
      * @return list<array{kind:string,what:string,native:string,data:array<string,mixed>}>
      */
     public static function plan(string $path, array $report, array $events, array $options = []): array
@@ -110,11 +127,16 @@ final class Uninstaller
         }
         $db = $report['installed']['database'] ?? [];
         if (!empty($options['keep_data'])) {
-            $archive = dirname($real) . '/' . basename($real) . '-data-' . ($options['stamp'] ?? gmdate('Ymd-His')) . '.tar.gz';
+            // Windows has no sh or tar to rely on: a zip written by PHP's ZipArchive, the dump by mysqldump.exe --result-file
+            $windows = (bool) ($options['windows'] ?? PHP_OS_FAMILY === 'Windows');
+            $archive = dirname($real) . '/' . basename($real) . '-data-' . ($options['stamp'] ?? gmdate('Ymd-His')) . ($windows ? '.zip' : '.tar.gz');
             $dump = ($db['engine'] ?? '') === 'mysql' ? (string) ($db['name'] ?? 'exponential') : '';
+            $native = $windows
+                ? ($dump !== '' ? "mysqldump.exe --single-transaction --result-file=$real/var/exp-install/database.sql $dump && " : '') . "Compress-Archive $real/var/storage" . ($dump !== '' ? ",$real/var/exp-install/database.sql" : '') . " $archive"
+                : ($dump !== '' ? "mysqldump $dump > $real/var/exp-install/database.sql && " : '') . "tar -czf $archive -C $real var/storage" . ($dump !== '' ? ' var/exp-install/database.sql' : '');
             $items[] = ['kind' => 'archive', 'what' => 'keep the data: var/storage' . ($dump !== '' ? " and a dump of the database $dump" : ' (the SQLite database is inside)') . " in $archive",
-                'native' => ($dump !== '' ? "mysqldump $dump > $real/var/exp-install/database.sql && " : '') . "tar -czf $archive -C $real var/storage" . ($dump !== '' ? ' var/exp-install/database.sql' : ''),
-                'data' => ['archive' => $archive, 'path' => $real, 'dump' => $dump, 'db' => $db]];
+                'native' => $native,
+                'data' => ['archive' => $archive, 'path' => $real, 'dump' => $dump, 'db' => $db, 'zip' => $windows]];
         }
         $dirs = [];
         foreach (array_reverse($events) as $e) {
@@ -208,9 +230,9 @@ final class Uninstaller
             if (!is_dir($p)) {
                 continue;
             }
-            $items[] = ['kind' => 'dir', 'what' => "the folder $p and everything in it", 'native' => "rm -rf $p", 'data' => ['path' => $p]];
+            $items[] = ['kind' => 'dir', 'what' => "the folder $p and everything in it", 'native' => preg_match('#^[A-Za-z]:#', $p) ? 'rmdir /s /q "' . str_replace('/', '\\', $p) . '"' : "rm -rf $p", 'data' => ['path' => $p]];
         }
-        if (!array_filter($dirs, fn ($e) => (realpath((string) $e['path']) ?: self::normalize((string) $e['path'])) === $real)) {
+        if (!array_filter($dirs, fn ($e) => self::canon((string) $e['path']) === self::canon($real))) {
             $items[] = ['kind' => 'release', 'what' => "$real was there before the installer: released, not removed", 'native' => '', 'data' => ['path' => $real]];
         }
         return $items;
@@ -291,7 +313,23 @@ final class Uninstaller
     public static function removable(string $dir): bool
     {
         $real = realpath($dir);
-        if ($real === false || !is_dir($real) || substr_count(trim($real, '/'), '/') < 1) {
+        if ($real === false || !is_dir($real)) {
+            return false;
+        }
+        $full = $real;
+        // Windows: C:\\exp\\x is checked as /exp/x (the drive's root and the profile folders are never removable)
+        if (preg_match('#^[A-Za-z]:#', $real)) {
+            $winHome = self::canon((string) (getenv('USERPROFILE') ?: ''));
+            $real = self::canon($real);
+            if (strcasecmp($real, $winHome) === 0) {
+                return false;
+            }
+            $real = (string) substr($real, 2);
+            if (preg_match('#^/(windows|users|program files( \(x86\))?|programdata|inetpub)(/|$)#i', $real) && substr_count(trim($real, '/'), '/') < 2) {
+                return false;
+            }
+        }
+        if (substr_count(trim($real, '/'), '/') < 1) {
             return false;
         }
         $home = (string) (getenv('HOME') ?: '');
@@ -301,7 +339,7 @@ final class Uninstaller
         if (in_array($real, ['/', '/root', '/home', '/var', '/var/www', '/srv', '/opt', '/usr', '/etc', '/tmp'], true)) {
             return false;
         }
-        return is_file("$real/" . Report::DIR . '/report.json') || is_file("$real/var/exp-install.done");
+        return is_file("$full/" . Report::DIR . '/report.json') || is_file("$full/var/exp-install.done");
     }
 
     /**
@@ -341,7 +379,9 @@ final class Uninstaller
                     if (!empty($d['db']['user'])) {
                         $argv[] = '--user=' . $d['db']['user'];
                     }
-                    $r = $this->runner->run(['sh', '-c', implode(' ', array_map('escapeshellarg', $argv)) . ' > ' . escapeshellarg($d['path'] . '/' . Report::DIR . '/database.sql')], null, [], $onLine, 1800);
+                    $r = !empty($d['zip'])
+                        ? $this->runner->run([...$argv, '--result-file=' . $d['path'] . '/' . Report::DIR . '/database.sql'], null, [], $onLine, 1800)
+                        : $this->runner->run(['sh', '-c', implode(' ', array_map('escapeshellarg', $argv)) . ' > ' . escapeshellarg($d['path'] . '/' . Report::DIR . '/database.sql')], null, [], $onLine, 1800);
                     if (!$r->ok()) {
                         return 'the database dump failed: ' . $r->tail(2);
                     }
@@ -349,6 +389,9 @@ final class Uninstaller
                 $what = ['var/storage'];
                 if ($d['dump'] !== '') {
                     $what[] = Report::DIR . '/database.sql';
+                }
+                if (!empty($d['zip'])) {
+                    return self::zip((string) $d['path'], $what, (string) $d['archive']);
                 }
                 // a service that was just told to stop may still write for a moment (a SQLite journal): tried again
                 for ($try = 0; $try < 5; $try++) {
@@ -508,6 +551,59 @@ final class Uninstaller
         return 'unknown item ' . $item['kind'];
     }
 
+    /**
+     * The data as a zip (Windows): the given entries under $root, relative names with forward slashes, never following
+     * a link out of the tree. Tried again for a moment: a FastCGI process that was just stopped may still hold a file.
+     *
+     * @param list<string> $what
+     */
+    public static function zip(string $root, array $what, string $archive): string
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            return 'the archive needs PHP\'s zip extension (extension=zip in php.ini)';
+        }
+        $error = '';
+        for ($try = 0; $try < 5; $try++) {
+            $zip = new \ZipArchive();
+            if ($zip->open($archive, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                return "cannot write $archive";
+            }
+            $error = '';
+            foreach ($what as $w) {
+                $base = rtrim($root, '/\\') . '/' . $w;
+                if (is_file($base)) {
+                    if (!$zip->addFile($base, $w)) {
+                        $error = "cannot add $w";
+                    }
+                    continue;
+                }
+                if (!is_dir($base)) {
+                    continue;
+                }
+                $zip->addEmptyDir($w);
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+                foreach ($it as $f) {
+                    /** @var \SplFileInfo $f */
+                    if ($f->isLink()) {
+                        continue;
+                    }
+                    $name = $w . '/' . str_replace('\\', '/', substr($f->getPathname(), strlen($base) + 1));
+                    if ($f->isDir()) {
+                        $zip->addEmptyDir($name);
+                    } elseif (!$zip->addFile($f->getPathname(), $name)) {
+                        $error = "cannot add $name";
+                    }
+                }
+            }
+            if ($zip->close() && $error === '') {
+                return '';
+            }
+            $error = $error ?: 'the zip could not be written: ' . $zip->getStatusString();
+            \Exponential\Installer\Support\Heartbeat::sleep(1.0);
+        }
+        return 'the archive failed: ' . $error;
+    }
+
     /** Depth first, never following a symbolic link out of the tree. */
     private static function removeTree(string $dir): void
     {
@@ -515,6 +611,10 @@ final class Uninstaller
         foreach ($it as $f) {
             /** @var \SplFileInfo $f */
             if ($f->isLink() || !$f->isDir()) {
+                // Windows refuses to delete a read-only file (a checkout's packed objects): clear the flag first
+                if (DIRECTORY_SEPARATOR === '\\' && !$f->isLink()) {
+                    @chmod($f->getPathname(), 0666);
+                }
                 @unlink($f->getPathname());
             } else {
                 @rmdir($f->getPathname());

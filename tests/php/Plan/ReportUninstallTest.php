@@ -122,6 +122,71 @@ final class ReportUninstallTest extends TestCase
         self::assertSame($this->dir . '/./site', $events[0]['path']);
     }
 
+    public function testWindowsDrivePathsAreAbsoluteAndCompareAsOne(): void
+    {
+        foreach (['C:\\exp\\exponential', 'C:/exp/exponential', 'c:\\exp', '\\exp', '/srv/x'] as $abs) {
+            self::assertTrue(Uninstaller::isAbsolute($abs), $abs);
+        }
+        foreach (['exp', './site', '', 'C:exp'] as $rel) {
+            self::assertFalse(Uninstaller::isAbsolute($rel), $rel);
+        }
+        self::assertSame(Uninstaller::canon('C:\\exp\\exponential'), Uninstaller::canon('c:/exp/exponential/'));
+        self::assertSame('C:/exp/exponential', Uninstaller::canon('C:\\exp\\exponential'));
+    }
+
+    public function testAWindowsJournalIsNeverJoinedToItsCwd(): void
+    {
+        // a run on Windows journals C:\exp\exponential: joined to its cwd it would never match the install again
+        mkdir($this->dir . '/runs');
+        $line = fn (array $e) => json_encode($e) . "\n";
+        file_put_contents($this->dir . '/runs/a.jsonl', $line(['event' => 'plan', 'parameters' => ['path' => 'C:\\exp\\exponential'], 'cwd' => 'D:\\a\\work'])
+            . $line(['event' => 'created', 'kind' => 'dir', 'path' => 'C:/exp/exponential'])
+            . $line(['event' => 'created', 'kind' => 'commands', 'what' => 'the scheduled task', 'undo' => [['schtasks.exe', '/delete', '/tn', '\\Exponential\\exp-cron-1', '/f']]]));
+        $events = Uninstaller::events('C:/exp/exponential', $this->dir . '/runs');
+        self::assertCount(2, $events);
+        self::assertSame('C:/exp/exponential', $events[0]['path']);
+    }
+
+    public function testAWindowsScheduledTaskIsControlledWithSchtasks(): void
+    {
+        $site = $this->dir . '/site';
+        $result = new RunResult('20261205-000000-abcd', true, [], [
+            'code' => ['path' => $site],
+            'install' => ['url' => 'http://localhost:8087'],
+            'serve' => ['engine' => 'iis'],
+            'cron' => ['task' => '\\Exponential\\exp-cron-1234abcd'],
+        ], null, null, null, false, 1.0);
+        $plan = new Plan('quickstart', [], ['path' => $site, 'database' => 'sqlite', 'url' => 'http://localhost:8087']);
+        $r = Report::build($result, $plan, Facts::fromArray(['php_binary' => 'php.exe', 'php_version' => '8.5.13', 'php_static' => false]), 'x.jsonl');
+        $cron = array_values(array_filter($r->data['services'], fn ($s) => $s['name'] === 'cron'))[0];
+        self::assertSame('scheduled-task', $cron['kind']);
+        self::assertStringStartsWith('schtasks.exe /query /tn', $cron['commands']['status']);
+        self::assertStringNotContainsString('crontab', json_encode($cron) ?: '');
+    }
+
+    public function testKeepDataOnWindowsIsAZipWrittenByPhp(): void
+    {
+        $site = $this->dir . '/site';
+        $this->report('iis')->save();
+        file_put_contents("$site/var/storage/sqlite3/exponential.db", 'db');
+        mkdir("$site/var/storage/original/image", 0755, true);
+        file_put_contents("$site/var/storage/original/image/a.png", 'png');
+        $items = Uninstaller::plan($site, $this->report('iis')->data, [], ['keep_data' => true, 'stamp' => 'T', 'windows' => true]);
+        $archive = array_values(array_filter($items, fn ($i) => $i['kind'] === 'archive'))[0];
+        self::assertStringEndsWith('-data-T.zip', $archive['data']['archive']);
+        self::assertStringNotContainsString('tar ', $archive['native']);
+        if (!class_exists(\ZipArchive::class)) {
+            self::markTestSkipped('no zip extension here');
+        }
+        self::assertSame('', (new Uninstaller(new \Exponential\Installer\Support\SymfonyProcessRunner()))->apply($archive));
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($archive['data']['archive']));
+        self::assertSame('db', $zip->getFromName('var/storage/sqlite3/exponential.db'));
+        self::assertSame('png', $zip->getFromName('var/storage/original/image/a.png'));
+        $zip->close();
+        unlink($archive['data']['archive']);
+    }
+
     public function testPathsVelocityCreatedAreRemovedOnlyUnderItsRoots(): void
     {
         $r = $this->report();

@@ -11,6 +11,15 @@ task for the cronjobs; every step journaled with the command that undoes it, so 
 English and German (windows.md).
 Updated: Host facts on Windows: elevation, build, server or client, IIS and URL Rewrite; commands found with PATHEXT;
 native service commands run through cmd.exe there.
+Added: exp-install uninstall --keep-data on Windows: PHP's ZipArchive writes var\storage to <install>-data-<time>.zip
+(no sh or tar needed), a MySQL/MariaDB database dumped first with mysqldump.exe --result-file.
+Updated: Uninstall finds a Windows install's journals (a drive path such as C:\exp was taken for a relative one, so
+the IIS site, its pool and the scheduled task were left and the folder was "released"), removes read-only files
+there, and the report controls the cron task with schtasks instead of crontab.
+Updated: When --keep-data cannot make its copy, uninstall now stops and removes nothing more (it went on before).
+Correction to 0.0.0.5: its notes say exp-install server switch moves an install "without a refused request, in any
+direction". That is not true for a switch to openlitespeed: about one request in a few hundred can time out while
+OpenLiteSpeed takes the front port. The other directions are refusal-free as described.
 
 ## 0.0.0.5
 

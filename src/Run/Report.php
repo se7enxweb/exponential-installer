@@ -92,6 +92,16 @@ final class Report
                 ],
                 'logs' => ["journalctl -u $unit.service"],
             ];
+        } elseif (($task = (string) ($ex['cron']['task'] ?? '')) !== '') {
+            // Windows: a scheduled task (schtasks.exe), not a crontab line
+            $services[] = [
+                'name' => 'cron', 'what' => "Exponential cronjobs (scheduled task $task)", 'kind' => 'scheduled-task',
+                'commands' => [
+                    'start' => "schtasks.exe /change /tn \"$task\" /enable", 'stop' => "schtasks.exe /change /tn \"$task\" /disable",
+                    'restart' => "schtasks.exe /run /tn \"$task\"", 'reload' => '', 'status' => "schtasks.exe /query /tn \"$task\"",
+                ],
+                'logs' => [self::existing("$real/var/log/cron.log")],
+            ];
         } elseif (isset($ex['cron'])) {
             $services[] = [
                 'name' => 'cron', 'what' => 'Exponential cronjobs (a crontab line)', 'kind' => 'crontab',

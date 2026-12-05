@@ -62,11 +62,19 @@ Logs: `%SystemDrive%\inetpub\logs\LogFiles\W3SVC<site id>` (IIS), `<install>\var
 SQLite needs nothing. For MySQL/MariaDB bring your own server and pass `--db=mysql` with its host and
 user; the installer does not install a database server on Windows yet.
 
+## Keeping the data
+
+`exp-install uninstall --keep-data` works on Windows without sh or tar: PHP's ZipArchive writes `var\storage`
+(the SQLite database is inside it) to `<install>-data-<UTC time>.zip` next to the installation, and a MySQL/MariaDB
+database is first dumped with `mysqldump.exe --single-transaction --result-file=...` (the MySQL client must be on
+`PATH`). When the copy cannot be made, the uninstall removes nothing more; the services are only stopped. The plan
+prints the equivalent native commands.
+
 ## Proven in CI
 
 windows-2022 and windows-2025: install.ps1 `--plan`, a quickstart served by IIS (front page 200, a static file sent
-by IIS itself, `settings/site.ini` not served), report, status, the scheduled task, then the uninstall (site, pool and
-task gone, the install folder removed).
+by IIS itself, `settings/site.ini` not served), report, status, the scheduled task, then the uninstall with `--keep-data` (site,
+pool and task gone, the install folder removed, the data zip next to it holding the SQLite database).
 
 ## Not yet
 

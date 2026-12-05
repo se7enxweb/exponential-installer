@@ -2,7 +2,7 @@
 #   tests/e2e/windows.ps1 -Base http://127.0.0.1:8099 [-Path C:\exp\exponential] [-Port 8087]
 # install.ps1 --plan; a quickstart served by IIS (PHP over FastCGI, URL Rewrite, the kernel's web.config); the front
 # page, a static file sent by IIS itself and the administrator login answer; report and status; the scheduled task
-# for cron exists; uninstall removes the IIS site, its pool, the task and the install folder.
+# for cron exists; uninstall --keep-data removes the IIS site, its pool, the task and the install folder, keeping a zip.
 param([string]$Base = 'http://127.0.0.1:8099', [string]$Path = 'C:\exp\exponential', [int]$Port = 8087)
 # Continue: Windows PowerShell 5.1 turns a native command's stderr under 2>&1 into errors; Must() decides instead
 $ErrorActionPreference = 'Continue'
@@ -53,9 +53,16 @@ Must ([bool]$tasks) 'the scheduled task for cron exists'
 Step 'uninstall (dry run, then for real)'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --dry-run "--path=$Path" --plain
 Must (Test-Path $Path) 'the dry run removes nothing'
-& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --yes "--path=$Path" --plain
+$plan = & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --dry-run "--path=$Path" --plain 2>&1 | Out-String
+Must (($plan -match 'delete site') -and ($plan -match 'schtasks')) 'the uninstall plan removes the IIS site and the scheduled task'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --uninstall --yes --keep-data "--path=$Path" --plain
 Must ($LASTEXITCODE -eq 0) 'the uninstall ends with exit 0'
 Must (-not (Test-Path $Path)) 'the install folder is gone'
+$zipFile = Get-ChildItem (Split-Path $Path) -Filter "$(Split-Path $Path -Leaf)-data-*.zip" | Select-Object -First 1
+Must ([bool]$zipFile) '--keep-data left a zip next to the folder'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$entries = [IO.Compression.ZipFile]::OpenRead($zipFile.FullName).Entries | ForEach-Object { $_.FullName }
+Must ([bool]($entries -match '^var/storage/sqlite3/exponential\.db$')) 'the zip holds the SQLite database'
 $sites = & $appcmd list site
 Must (-not ($sites -match '"exp[0-9a-f]{8}"')) 'the IIS site is gone'
 $pools = & $appcmd list apppool

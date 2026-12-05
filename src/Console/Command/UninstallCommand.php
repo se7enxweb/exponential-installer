@@ -80,13 +80,18 @@ final class UninstallCommand extends BaseCommand
                 if (!$json) {
                     $out->writeln("  <error>$why</error>");
                 }
+                // --keep-data promised a copy: without it nothing more is removed (only the services were stopped)
+                if ($item['kind'] === 'archive') {
+                    $kept[] = 'everything else: the data could not be kept, so nothing was removed';
+                    break;
+                }
             }
         }
         if ($in->getOption('keep-db')) {
             $kept[] = 'the database (--keep-db)';
         }
         foreach ($items as $item) {
-            if ($item['kind'] === 'archive') {
+            if ($item['kind'] === 'archive' && is_file((string) $item['data']['archive'])) {
                 $kept[] = 'your data in ' . $item['data']['archive'];
             }
         }
