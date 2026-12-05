@@ -27,6 +27,7 @@ final class Application extends SymfonyApplication
             new Command\ShortcutCommand($kernel, 'site', ['verb' => 'add', 'recipe' => 'site-add', 'param' => 'host', 'description' => 'site add <host>: a site (siteaccess, vhost, database) in an existing installation']),
             new Command\ShortcutCommand($kernel, 'node', ['verb' => 'add', 'recipe' => 'node-{value}', 'param' => 'role', 'description' => 'node add <role>: prepare this machine as web, db or cache node']),
             new Command\ShortcutCommand($kernel, 'cluster', ['verb' => 'join', 'recipe' => 'cluster-join', 'param' => 'token_file', 'description' => 'cluster join <token-file>: join a cluster (DFS, database, HAProxy backend, PgBouncer)']),
+            new Command\ShortcutCommand($kernel, 'server', ['verb' => 'switch', 'recipe' => 'server-switch', 'param' => 'stack', 'description' => 'server switch <apache-fpm|nginx-fpm>: move an install to another web stack without downtime (--set=path=<install>)']),
             new Command\ChannelCommand($kernel),
             new Command\UpgradeCommand($kernel),
             new Command\RollbackCommand($kernel),

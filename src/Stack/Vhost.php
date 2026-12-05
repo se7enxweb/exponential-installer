@@ -17,8 +17,13 @@ namespace Exponential\Installer\Stack;
  *
  * @phpstan-type Site array{
  *   id:string, root:string, server_name:string, port:int, socket:string, php_user:string, web_user:string,
- *   htaccess?:string, front_controllers?:list<string>, tls?:array{cert:string,key:string}|null, log_dir?:string
+ *   htaccess?:string, front_controllers?:list<string>, tls?:array{cert:string,key:string}|null, log_dir?:string,
+ *   extra_ports?:list<int>, listen_default?:bool
  * }
+ *
+ * extra_ports: further ports the site answers on (a server switch serves the front port and its side port together
+ * for a moment). listen_default: Apache declares Listen 80/443 itself, because the distribution's Listen was taken out
+ * so the server could start beside another one.
  */
 final class Vhost
 {
@@ -37,13 +42,16 @@ final class Vhost
         $tls = $site['tls'] ?? null;
         $port = $tls ? 443 : $site['port'];
         $out = "# Exponential: $name, written by exp-install (removed by exp-install uninstall)\n";
-        if ($port !== 80 && $port !== 443) {
-            $out .= "Listen $port\n";
+        $ports = array_values(array_unique([$port, ...array_map('intval', $site['extra_ports'] ?? [])]));
+        foreach ($ports as $p) {
+            if (($p !== 80 && $p !== 443) || !empty($site['listen_default'])) {
+                $out .= "Listen $p\n";
+            }
         }
         if ($tls) {
             $out .= "<VirtualHost *:80>\n    ServerName $name\n    RewriteEngine On\n    RewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/\n    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n    DocumentRoot $root\n</VirtualHost>\n\n";
         }
-        $out .= "<VirtualHost *:$port>\n";
+        $out .= '<VirtualHost ' . implode(' ', array_map(fn ($p) => "*:$p", $ports)) . ">\n";
         $out .= "    ServerName $name\n";
         $out .= "    # the installation root, where index.php is\n    DocumentRoot $root\n    DirectoryIndex index.php\n";
         if ($tls) {
@@ -85,6 +93,11 @@ final class Vhost
             $o .= "    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    ssl_certificate {$tls['cert']};\n    ssl_certificate_key {$tls['key']};\n";
         } else {
             $o .= "    listen {$site['port']};\n    listen [::]:{$site['port']};\n";
+        }
+        foreach (array_map('intval', $site['extra_ports'] ?? []) as $p) {
+            if ($p !== (int) $site['port']) {
+                $o .= "    listen $p;\n    listen [::]:$p;\n";
+            }
         }
         $o .= "    server_name $name;\n    root $root;\n    index index.php;\n    client_max_body_size 64m;\n";
         $o .= "    access_log $log/nginx-access.log;\n    error_log $log/nginx-error.log;\n";
@@ -133,6 +146,7 @@ final class Vhost
             . "[global]\npid = $pidFile\nerror_log = $errorLog\ndaemonize = no\n\n"
             . "[{$site['id']}]\nuser = {$site['php_user']}\ngroup = {$site['php_user']}\n"
             . "listen = {$site['socket']}\nlisten.owner = {$site['web_user']}\nlisten.group = {$site['web_user']}\nlisten.mode = 0660\n"
+
             . "pm = dynamic\npm.max_children = 10\npm.start_servers = 2\npm.min_spare_servers = 1\npm.max_spare_servers = 4\n"
             . "pm.max_requests = 1000\nrequest_terminate_timeout = 300\ncatch_workers_output = yes\n"
             . "php_admin_value[memory_limit] = 512M\nphp_admin_value[date.timezone] = UTC\n";

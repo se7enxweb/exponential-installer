@@ -155,6 +155,11 @@ abstract class BaseCommand extends Command
         $result = $runner->run($plan, $channel, $dry, $journal);
         $summary = \Exponential\Installer\Console\RecipeRunner::summary($result, $journal->file);
         $report = $dry ? null : \Exponential\Installer\Run\Report::build($result, $plan, $this->kernel->facts(), $journal->file);
+        // a run on an existing install that is not an install (a server switch, a day-2 recipe) updates its report
+        $previous = $dry || isset($result->exports['install']) ? null : \Exponential\Installer\Run\Report::load((string) ($plan->parameters['path'] ?? ''));
+        if ($previous !== null) {
+            $report = $previous->updatedBy($result, $plan->recipe);
+        }
         $reportFile = $report?->save();
         if ($reportFile !== null) {
             $summary['Report'] = $reportFile . ' (exp-install report)';

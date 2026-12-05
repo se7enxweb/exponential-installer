@@ -26,6 +26,9 @@ use Exponential\Installer\Telemetry\ErrorClass;
  */
 final class StackServe extends BaseAction
 {
+    /** Where the web server packages put files of their own outside the package database. */
+    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd'];
+
     public function name(): string
     {
         return 'stack.serve';
@@ -34,7 +37,8 @@ final class StackServe extends BaseAction
     public function schema(): array
     {
         $s = ['type' => 'string'];
-        return self::object(['path' => $s, 'url' => $s, 'stack' => ['enum' => ['apache-fpm', 'nginx-fpm']], 'server_name' => $s], ['path', 'url', 'stack']);
+        return self::object(['path' => $s, 'url' => $s, 'stack' => ['enum' => ['apache-fpm', 'nginx-fpm']], 'server_name' => $s,
+            'beside' => ['type' => 'boolean'], 'extra_ports' => ['type' => 'array', 'items' => ['type' => 'integer']]], ['path', 'url', 'stack']);
     }
 
     public function describe(array $with): string
@@ -111,7 +115,8 @@ final class StackServe extends BaseAction
         //    listen on 80 with the distribution's default site, so a port already held by another server stops here
         $installedServers = (array) ($context->facts->get('web_servers') ?? []);
         $binaries = $with['stack'] === 'apache-fpm' ? ['apache2', 'httpd'] : ['nginx'];
-        if (array_intersect($binaries, $installedServers) === []) {
+        $beside = !empty($with['beside']);
+        if (!$beside && array_intersect($binaries, $installedServers) === []) {
             foreach ([80, 443] as $p) {
                 $holder = (string) (((array) ($context->facts->get('listeners') ?? []))[$p] ?? '');
                 if ($holder !== '' && !in_array($holder, $binaries, true)) {
@@ -129,21 +134,28 @@ final class StackServe extends BaseAction
         if (!is_file($fpm['binary'])) {
             throw new StepFailed("No PHP-FPM at {$fpm['binary']}", ErrorClass::PACKAGE_MANAGER);
         }
+        // beside another web server (a server switch): the distribution's own listeners on 80/443 that the other one
+        // holds are taken out, journaled with a backup, so this server starts; uninstall puts them back
+        $listenDefault = $beside && self::freeDefaultPorts($with['stack'], $pm, $binaries, (array) ($context->facts->get('listeners') ?? []), $context) !== [];
 
         // 2. the site's FPM pool and its master
-        $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
-        $owner = function_exists('posix_getpwuid') ? (string) (posix_getpwuid((int) fileowner($path))['name'] ?? 'root') : 'root';
-        $site = [
-            'id' => $id, 'root' => $path, 'server_name' => (string) (($with['server_name'] ?? '') ?: (parse_url($with['url'], PHP_URL_HOST) ?: 'localhost')),
-            'port' => $port, 'socket' => "/run/$id-fpm.sock", 'php_user' => $owner, 'web_user' => $l['web_user'],
-            'htaccess' => (string) @file_get_contents("$path/.htaccess_root"), 'front_controllers' => Vhost::frontControllers($path),
-        ];
+        $site = self::site($with, $path, $l['web_user'], $listenDefault);
+        $owner = $site['php_user'];
         @mkdir("$path/var/exp-install", 0700, true);
         @mkdir("$path/var/log", 0775, true);
         $fpmConf = "$path/var/exp-install/php-fpm.conf";
+        $sharedPool = $beside && @filetype($site['socket']) === 'socket';
+        if ($sharedPool) {
+            // the site's pool already runs for the other web server (a switch between the Apache and nginx stacks):
+            // it keeps running; its socket belongs to this server's user and stays in the other one's group until
+            // the switch is over, and the configuration names this server's user for the next start
+            self::socketFor($site['socket'], $l['web_user'], self::socketOwner($site['socket']));
+        }
         file_put_contents($fpmConf, Vhost::fpm($site, "/run/$id-fpm.pid", "$path/var/log/php-fpm.log"));
         $created = [];
-        if ($systemd) {
+        if ($sharedPool) {
+            // nothing to start: the pool runs
+        } elseif ($systemd) {
             $unit = "/etc/systemd/system/$id-fpm.service";
             file_put_contents($unit, Vhost::fpmUnit($id, $fpm['binary'], $fpmConf, $path, $owner === 'root'));
             $created[] = $unit;
@@ -201,11 +213,135 @@ final class StackServe extends BaseAction
         for ($i = 0; $i < 60; $i++) {
             if ($this->answers($context, rtrim($with['url'], '/') . '/')) {
                 return new Outcome(($with['stack'] === 'apache-fpm' ? 'Apache' : 'nginx') . " with PHP-FPM serves {$with['url']}", ['vhost' => $l['vhost']],
-                    ['engine' => $with['stack'], 'services' => $this->services($with, $context)]);
+                    ['engine' => $with['stack'], 'services' => $this->services($with, $context), 'vhost' => $l['vhost'], 'listen_default' => $listenDefault]);
             }
             Heartbeat::sleep(0.5);
         }
         throw new StepFailed("The site does not answer at {$with['url']} through {$l['service']}", ErrorClass::SERVE);
+    }
+
+    /**
+     * The site as the configuration builders take it (Vhost).
+     *
+     * @return array{id:string,root:string,server_name:string,port:int,socket:string,php_user:string,web_user:string,htaccess:string,front_controllers:list<string>,extra_ports:list<int>,listen_default:bool}
+     */
+    public static function site(array $with, string $path, string $webUser, bool $listenDefault): array
+    {
+        $id = self::id($path);
+        return [
+            'id' => $id, 'root' => $path, 'server_name' => (string) (($with['server_name'] ?? '') ?: (parse_url((string) $with['url'], PHP_URL_HOST) ?: 'localhost')),
+            'port' => (int) (parse_url((string) $with['url'], PHP_URL_PORT) ?: 80), 'socket' => "/run/$id-fpm.sock",
+            'php_user' => function_exists('posix_getpwuid') ? (string) (posix_getpwuid((int) @fileowner($path))['name'] ?? 'root') : 'root',
+            'web_user' => $webUser,
+            'htaccess' => (string) @file_get_contents("$path/.htaccess_root"), 'front_controllers' => Vhost::frontControllers($path),
+            'extra_ports' => array_values(array_map('intval', (array) ($with['extra_ports'] ?? []))), 'listen_default' => $listenDefault,
+        ];
+    }
+
+    /** The user that owns a socket now (the web server that uses it). */
+    public static function socketOwner(string $socket): string
+    {
+        $uid = @fileowner($socket);
+        if ($uid === false || !function_exists('posix_getpwuid')) {
+            return '';
+        }
+        return (string) (posix_getpwuid($uid)['name'] ?? '');
+    }
+
+    /**
+     * Gives the pool's socket to $user, in $groupOf's group (the other web server during a switch; $user's own group
+     * otherwise), mode 0660: both servers reach PHP-FPM, nobody else does.
+     */
+    public static function socketFor(string $socket, string $user, string $groupOf = ''): void
+    {
+        if (@filetype($socket) !== 'socket' || !function_exists('posix_getpwnam')) {
+            return;
+        }
+        $pw = posix_getpwnam($groupOf !== '' ? $groupOf : $user);
+        @chown($socket, $user);
+        if (is_array($pw)) {
+            @chgrp($socket, (int) $pw['gid']);
+        }
+        @chmod($socket, 0660);
+    }
+
+    /**
+     * Where a distribution's own configuration listens on 80 or 443, which another web server holds: those listeners
+     * are taken out so this server can start beside it. Each change is journaled (a backup, or the link's target) and
+     * put back by uninstall. Returns the files changed.
+     *
+     * @param list<string> $binaries
+     * @param array<int,string> $listeners
+     * @return list<string>
+     */
+    public static function freeDefaultPorts(string $stack, string $pm, array $binaries, array $listeners, Context $context): array
+    {
+        $held = array_values(array_filter([80, 443], fn ($p) => isset($listeners[$p]) && $listeners[$p] !== '' && !in_array($listeners[$p], $binaries, true)));
+        if ($held === []) {
+            return [];
+        }
+        $changed = [];
+        foreach (self::defaultListenFiles($stack, $pm) as $file => $how) {
+            if ($how === 'link') {
+                if (is_link($file)) {
+                    $target = (string) readlink($file);
+                    $context->journal->log('changed', ['path' => $file, 'link_target' => $target, 'why' => 'the default site listens on a port another web server holds']);
+                    @unlink($file);
+                    $changed[] = $file;
+                }
+                continue;
+            }
+            if (!is_file($file)) {
+                continue;
+            }
+            $text = (string) file_get_contents($file);
+            $new = self::withoutListen($text, $held, $how);
+            if ($new === $text) {
+                continue;
+            }
+            $backup = self::backup($file, $context->journal->runId);
+            $context->journal->log('changed', ['path' => $file, 'backup' => $backup, 'why' => 'listens on ' . implode(', ', $held) . ', which another web server holds']);
+            file_put_contents($file, $new);
+            $changed[] = $file;
+        }
+        return $changed;
+    }
+
+    /** The distribution files whose default listeners can collide: 'link' (an enabled default site), 'apache' or 'nginx' (Listen lines). @return array<string,string> */
+    public static function defaultListenFiles(string $stack, string $pm): array
+    {
+        if ($stack === 'apache-fpm') {
+            return match ($pm) {
+                'apt' => ['/etc/apache2/ports.conf' => 'apache'],
+                'apk' => ['/etc/apache2/httpd.conf' => 'apache'],
+                default => ['/etc/httpd/conf/httpd.conf' => 'apache', '/etc/httpd/conf.d/ssl.conf' => 'apache'],
+            };
+        }
+        return match ($pm) {
+            'apt' => ['/etc/nginx/sites-enabled/default' => 'link'],
+            'apk' => ['/etc/nginx/http.d/default.conf' => 'nginx'],
+            default => ['/etc/nginx/nginx.conf' => 'nginx'],
+        };
+    }
+
+    /** The text with every Listen / listen line on one of the ports commented out (pure, tested). @param list<int> $ports */
+    public static function withoutListen(string $text, array $ports, string $how): string
+    {
+        $alt = implode('|', array_map('intval', $ports));
+        $re = $how === 'apache'
+            ? '/^(\s*)(Listen\s+(?:\S+:)?(?:' . $alt . ')(?:\s+\S+)?\s*)$/m'
+            : '/^(\s*)(listen\s+(?:\[::\]:|[0-9.]+:)?(?:' . $alt . ')\b[^;]*;\s*)$/m';
+        return (string) preg_replace($re, '$1# exp-install (another web server holds this port): $2', $text);
+    }
+
+    /** A copy of $file under the installer's state folder, for uninstall to restore. */
+    public static function backup(string $file, string $runId): string
+    {
+        $dir = \Exponential\Installer\Run\Journal::stateDir() . '/backups/' . $runId;
+        @mkdir($dir, 0700, true);
+        $to = $dir . '/' . str_replace('/', '%', ltrim($file, '/'));
+        copy($file, $to);
+        return $to;
     }
 
     /** @return array{package:string,binary:string} */
@@ -251,8 +387,16 @@ final class StackServe extends BaseAction
         if ($pm === 'apt') {
             $this->exec($context, ['apt-get', 'update', '-q'], ErrorClass::PACKAGE_MANAGER, null, ['DEBIAN_FRONTEND' => 'noninteractive'], 600);
         }
+        $roots = self::PACKAGE_ROOTS;
+        $before = ExponentialServe::snapshot($roots);
         $this->exec($context, PkgEnsure::command($pm, $missing), ErrorClass::PACKAGE_MANAGER, null, ['DEBIAN_FRONTEND' => 'noninteractive'], 1200);
         $arrived = array_values(array_diff(self::installedPackages($context, $pm), $list));
+        // what the packages' own scripts create and their removal leaves behind (a default page, a state folder):
+        // journaled before the packages, so uninstall removes the packages first and then whatever of it is left
+        $paths = array_values(array_diff(ExponentialServe::snapshot($roots), $before));
+        if ($paths !== []) {
+            $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $paths, 'by' => 'the web server packages']);
+        }
         if ($arrived !== []) {
             $context->journal->log('created', ['kind' => 'packages', 'pm' => $pm, 'packages' => $arrived]);
         }
@@ -286,7 +430,7 @@ final class StackServe extends BaseAction
     }
 
     /** The services of this stack with their native commands (report, start/stop, uninstall). @return list<array<string,mixed>> */
-    private function services(array $with, Context $context): array
+    public function services(array $with, Context $context): array
     {
         $path = (string) (realpath($with['path']) ?: $with['path']);
         $id = self::id($path);

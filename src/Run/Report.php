@@ -173,6 +173,39 @@ final class Report
         return (string) $uid;
     }
 
+    /**
+     * A later run on an install (a server switch, a day-2 recipe) that is not an install itself: the install's report
+     * stays, and what the run changed replaces its part. A service the run declares replaces the one of that name;
+     * drop_services names services that go (a switch from Velocity to a stack drops nothing it does not replace, a
+     * switch away from a stack drops its PHP-FPM entry). The web engine follows the run's engine. Each such run is
+     * listed under history.
+     */
+    public function updatedBy(RunResult $result, string $recipe): self
+    {
+        $data = $this->data;
+        $data['history'] = (array) ($data['history'] ?? []);
+        $data['history'][] = ['run' => $result->runId, 'recipe' => $recipe, 'when' => gmdate('c'), 'ok' => $result->ok]
+            + ($result->ok ? [] : ['failed_step' => $result->failedStep, 'error' => $result->error]);
+        if (!$result->ok) {
+            return new self($data);
+        }
+        foreach ($result->exports as $e) {
+            $new = array_values(array_filter((array) ($e['services'] ?? []), fn ($s) => is_array($s) && isset($s['name'], $s['commands'])));
+            $drop = array_merge((array) ($e['drop_services'] ?? []), array_column($new, 'name'));
+            if ($new !== [] || isset($e['drop_services'])) {
+                $data['services'] = array_values(array_filter((array) ($data['services'] ?? []), fn ($s) => !in_array($s['name'] ?? '', $drop, true)));
+                foreach (array_reverse($new) as $s) {
+                    array_unshift($data['services'], $s + ['what' => $s['name'], 'kind' => '', 'logs' => []]);
+                }
+            }
+            if (isset($e['engine']) && is_string($e['engine'])) {
+                $data['installed']['web']['engine'] = $e['engine'];
+            }
+        }
+        $data['when'] = gmdate('c');
+        return new self($data);
+    }
+
     /** Writes report.json and report.txt into the install (0600). Returns the JSON file, or null when not writable. */
     public function save(): ?string
     {

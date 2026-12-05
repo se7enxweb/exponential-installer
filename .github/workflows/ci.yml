@@ -235,6 +235,33 @@ jobs:
       - name: Install served by the stack (front page, a static file from the web server), report, uninstall back to the state before
         run: EXP_E2E_ENGINE=docker EXP_E2E_PATH=/srv/exponential EXP_E2E_STATIC=/design/standard/stylesheets/core.css sh tests/e2e/uninstall.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099 --version=${{ matrix.version }} --set=serve=${{ matrix.stack }}
 
+  switch:
+    name: Server switch ${{ matrix.from }} -> ${{ matrix.to }} on ${{ matrix.image }} without a failed request, then uninstall
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:12', from: apache-fpm, to: nginx-fpm, version: dev-main }
+          - { image: 'debian:12', from: php, to: apache-fpm, version: '6.0.14' }
+          - { image: 'rockylinux:9', from: nginx-fpm, to: apache-fpm, version: dev-main }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Install with the first stack, switch under a probe every 50 ms, uninstall back to the state before
+        run: sh tests/e2e/switch.sh docker.io/library/${{ matrix.image }} ${{ matrix.from }} ${{ matrix.to }} http://127.0.0.1:8099 --version=${{ matrix.version }}
+
   interactive:
     name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})
     runs-on: ubuntu-latest

@@ -60,8 +60,46 @@ eigenen Namen mit Herstellerpräfix, und er folgt demselben Vertrag wie die eing
 Die Journal-Ereignisse machen die Deinstallation genau: was ein Stack als angelegt vermerkt, wird rückwärts wieder
 entfernt, und sonst nichts.
 
+## Den Webserver wechseln
+
+    exp-install server switch nginx-fpm --set=path=/srv/exponential
+    exp-install server switch apache-fpm --set=path=/srv/exponential --set=allow_gap=1   # ohne nftables
+
+`server switch` bringt eine Installation auf einen anderen Stack, ohne dass eine Anfrage abgewiesen wird. Er liest den
+Bericht der Installation (welcher Stack sie ausliefert, auf welchem Port), dann:
+
+1. **Nebenport.** Der neue Stack startet auf einem freien Port neben dem Frontport (Front + 10000): seine Pakete, wenn
+   sie fehlen, der PHP-FPM-Pool der Site (zwischen Apache und nginx wird der laufende Pool geteilt; sein Socket gehört
+   dem Benutzer des neuen Servers und bleibt bis zum Ende des Wechsels in der Gruppe des alten), sein virtueller Host.
+   Dort wird er geprüft: die Startseite, die Anmeldeseite der Administration und
+   `design/standard/stylesheets/core.css`, vom Webserver selbst ausgeliefert, jeweils mit 200. Am alten Stack ist noch
+   nichts verändert; ein Fehler hier nimmt nur den neuen vhost wieder heraus.
+2. **Übergabe.** Eine eigene nftables-Tabelle (`inet exp_switch_<id>`) leitet neue Verbindungen zum Frontport auf den
+   Nebenport, nur für die eigenen Adressen des Hosts (`fib daddr type local`, nie ausgehende Verbindungen zu anderen
+   Hosts). Der alte Stack gibt die Site frei: ein Apache oder nginx verliert den vhost der Site und lädt sanft neu (er
+   wird nie gestoppt, solange er andere Sites ausliefern könnte; einen, den der Installer nur für diese Site gebracht
+   hat, stoppt er, wenn er den Port noch hält); Velocity oder PHPs eigener Server stoppt. Der neue Stack übernimmt
+   zusätzlich den Frontport (kurz beide Ports), die Umleitungstabelle verschwindet, dann der Nebenport. Offene
+   Verbindungen laufen zu Ende, wo sie sind.
+3. **Zurück.** Ein Fehler nach Beginn der Übergabe stellt den alten Stack wieder her: seinen vhost und ein Neuladen,
+   oder seinen Startbefehl aus dem Bericht, und erst dann verschwindet die Umleitung.
+
+Lauscht die Distributionskonfiguration des neuen Servers auf 80 oder 443 und hält der alte Server diesen Port (die
+Standardsite von nginx unter Debian, `Listen 80` von Apache), wird dieser Listener herausgenommen, damit der neue
+Server neben dem alten starten kann, mit Sicherung (oder dem Ziel des Links) im Journal vermerkt und von der
+Deinstallation zurückgestellt.
+
+Ohne nftables, oder nicht als root, lehnt der Wechsel ab, außer mit `--set=allow_gap=1`: dann stoppt der alte Stack
+und der neue übernimmt den Port gleich danach, und die Lücke wird gemessen und angezeigt. Der Bericht wird
+fortgeschrieben, nicht ersetzt (die Web-Dienste, die Engine und ein `history`-Eintrag für den Lauf); die
+Deinstallation entfernt die vermerkten Teile beider Stacks.
+
+Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, Debian 12 von PHPs eigenem Server (Exponential
+6.0.14) zu Apache, Rocky Linux 9 von nginx zu Apache, jeweils unter einer Probe, die während des Wechsels alle 50 ms
+die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, danach deinstalliert bis zum Zustand davor.
+
 ## Als Nächstes
 
 OpenLiteSpeed (mit nginx davor), Caddy mit FrankenPHP, Apache hinter nginx, IIS unter Windows, Velocity hinter Apache
-oder nginx mit Domain und TLS, und `exp-install server switch <stack>` ohne Ausfallzeit mit automatischem Failover
-(siehe den Entwurf).
+oder nginx mit Domain und TLS, der Wechsel zu und von Velocity und mit TLS, und automatisches Failover (siehe den
+Entwurf).

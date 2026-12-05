@@ -1,0 +1,30 @@
+schema: 1
+name: server-switch
+title: Switch the web server
+summary: "Moves an install to another web stack (Apache or nginx with PHP-FPM) without a refused request: the new stack starts on a side port and is verified, nftables hands the port over, the old stack lets go. Any failure puts the old stack back."
+tags: [day2, stack]
+requires:
+  php: ">=8.1"
+parameters:
+  path:
+    type: path
+    default: "./exponential"
+    prompt: "The install folder"
+    env: EXP_INSTALL_PATH
+  stack:
+    type: choice
+    choices: [apache-fpm, nginx-fpm]
+    required: true
+    prompt: "Switch to"
+  allow_gap:
+    type: bool
+    default: false
+    help: "Without nftables: accept a short gap (the old stack stops, the new one takes the port right after)."
+steps:
+  - id: switch
+    title: Switch the web server
+    action: stack.switch
+    with:
+      path: "{{ path }}"
+      to: "{{ stack }}"
+      allow_gap: "{{ allow_gap }}"

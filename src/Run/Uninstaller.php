@@ -111,6 +111,11 @@ final class Uninstaller
         }
         $dirs = [];
         foreach (array_reverse($events) as $e) {
+            if (($e['event'] ?? '') === 'changed' && !empty($e['link_target']) && !empty($e['path'])) {
+                // a symbolic link the installer took out (a distribution's default site): put back as it was
+                $items[] = ['kind' => 'relink', 'what' => "put back the link {$e['path']} -> {$e['link_target']}", 'native' => "ln -s {$e['link_target']} {$e['path']}", 'data' => $e];
+                continue;
+            }
             if (($e['event'] ?? '') === 'changed' && !empty($e['backup']) && !empty($e['path'])) {
                 $items[] = ['kind' => 'restore', 'what' => "restore {$e['path']} from its backup", 'native' => "cp -p {$e['backup']} {$e['path']}", 'data' => $e];
                 continue;
@@ -184,6 +189,7 @@ final class Uninstaller
         foreach ($roots as $root) {
             $root = (string) $root;
             $allowed = in_array($root, ['/etc/vc', '/var/lib/vc', '/var/log/vc', '/var/cache/vc', '/run/vc'], true)
+                || in_array($root, \Exponential\Installer\Step\Action\StackServe::PACKAGE_ROOTS, true)
                 || (bool) preg_match('#^/.+/config$#', $root);
             if ($allowed && ($path === $root || str_starts_with($path, $root . '/'))) {
                 return true;
@@ -210,7 +216,8 @@ final class Uninstaller
     {
         return match ($pm) {
             'apt' => ['apt-get', 'purge', '-y', ...$packages],
-            'dnf' => ['dnf', 'remove', '-y', ...$packages],
+            // packages the installer added may include ones dnf protects (systemd pulled into a bare container)
+            'dnf' => ['dnf', 'remove', '-y', '--setopt=protected_packages=', ...$packages],
             'yum' => ['yum', 'remove', '-y', ...$packages],
             'apk' => ['apk', 'del', ...$packages],
             default => ['true'],
@@ -347,6 +354,11 @@ final class Uninstaller
                 return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
+            case 'relink':
+                if (is_link((string) $d['path']) || file_exists((string) $d['path'])) {
+                    return '';
+                }
+                return @symlink((string) $d['link_target'], (string) $d['path']) ? '' : "cannot put back {$d['path']}";
             case 'release':
                 return '';
         }

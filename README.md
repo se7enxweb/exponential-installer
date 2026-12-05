@@ -50,12 +50,13 @@ service, the logs and the next steps. It is saved in the install and shown again
 exp-install report  [--path=<install>]               the results again (--json for scripts)
 exp-install status  [web|cron|all]                   the live state, and the front page
 exp-install start|stop|restart|reload [web|cron|all] prints the native command, then runs it
+exp-install server switch <apache-fpm|nginx-fpm> --set=path=<install>   another web stack, no refused request
 exp-install uninstall [--dry-run] [--keep-data] [--keep-db] [--yes]
 curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --uninstall
 ```
 
 The uninstall removes exactly what the installer created (from its journals), in reverse order, and nothing else.
-Details: [results](docs/en/results.md), [services](docs/en/services.md), [uninstall](docs/en/uninstall.md),
+Details: [results](docs/en/results.md), [services](docs/en/services.md), [stacks and switching](docs/en/stacks.md), [uninstall](docs/en/uninstall.md),
 [troubleshooting](docs/en/troubleshooting.md); German: [docs/de](docs/de).
 
 ## How it works
