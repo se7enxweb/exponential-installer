@@ -68,7 +68,7 @@ check "MariaDB listens on the mesh only" "on db1 'ss -ltn' | grep -q '10.88.0.3:
 printf '%s\n' '<?php $m = new mysqli("10.88.0.3", "exponential", (string) getenv("EXP_SECRET_DB_PASSWORD"), "exponential");' 'echo $m->query("SELECT i FROM ci_probe")->fetch_row()[0], "\n";' > "$WORK/probe.php"
 check "the web node reaches the database with the cluster's password over the mesh" "\"$ENGINE\" exec -i exp-web1 sh -c 'set -a; . /etc/exp-install/cluster/ci.env; set +a; php' < '$WORK/probe.php' | grep -qx 42"
 check "the load balancer has no database password" "! on lb1 'grep -q DB_PASSWORD /etc/exp-install/cluster/ci.env'"
-check "HAProxy lists the web backend" "on lb1 'grep -q 10.88.0.2:8087 /etc/haproxy/haproxy.cfg && systemctl is-active --quiet haproxy'"
+check "HAProxy runs with the web backend and listens on 80" "on lb1 'grep -rq 10.88.0.2:8087 /etc/haproxy/conf.d && systemctl is-active --quiet haproxy && ss -ltn | grep -q \":80 \"'"
 check "Valkey runs on the cache node" "on web1 'systemctl is-active --quiet valkey-server || systemctl is-active --quiet valkey'"
 check "cluster verify passes" "$X cluster verify"
 set +e

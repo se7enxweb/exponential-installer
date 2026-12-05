@@ -18,4 +18,5 @@ steps:
     with: { servers: "{{ backends }}", bind: "{{ bind }}" }
   - id: haproxy
     action: service.systemd
-    with: { unit: haproxy, state: reloaded }
+    # restarted, not reloaded: a freshly installed haproxy may not run yet, and a reload of a stopped unit fails
+    with: { unit: haproxy, state: restarted }

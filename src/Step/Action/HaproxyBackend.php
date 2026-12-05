@@ -53,9 +53,21 @@ final class HaproxyBackend extends BaseAction
         return $with['file'] ?? '/etc/haproxy/conf.d/exp-install.cfg';
     }
 
+    /** Debian's haproxy.service reads only haproxy.cfg; this drop-in adds the conf.d folder (EL's unit reads it already). */
+    public const DEBIAN_DROPIN = '/etc/systemd/system/haproxy.service.d/exp-install.conf';
+    public const DEBIAN_DROPIN_CONTENT = "# written by exp-install: read /etc/haproxy/conf.d as well\n[Service]\nEnvironment=\"CONFIG=/etc/haproxy/haproxy.cfg -f /etc/haproxy/conf.d\"\n";
+
+    private static function needsDropin(array $with, Context $context): bool
+    {
+        return $context->facts->get('package_manager') === 'apt' && !isset($with['file']) && is_dir('/run/systemd/system');
+    }
+
     public function check(array $with, Context $context): Check
     {
         $file = self::file($with);
+        if (self::needsDropin($with, $context) && @file_get_contents(self::DEBIAN_DROPIN) !== self::DEBIAN_DROPIN_CONTENT) {
+            return Check::needed('let haproxy.service read ' . dirname($file));
+        }
         return is_file($file) && file_get_contents($file) === self::config($with) ? Check::done('unchanged') : Check::needed('write ' . $file);
     }
 
@@ -72,11 +84,24 @@ final class HaproxyBackend extends BaseAction
             $old === null ? @unlink($file) : file_put_contents($file, $old);
             throw new StepFailed('haproxy -c refused the configuration: ' . $r->tail(4), ErrorClass::SYSTEMD);
         }
-        return new Outcome("written $file", ['file' => $file, 'old' => $old]);
+        $dropin = false;
+        if (self::needsDropin($with, $context) && @file_get_contents(self::DEBIAN_DROPIN) !== self::DEBIAN_DROPIN_CONTENT) {
+            $dropin = !is_file(self::DEBIAN_DROPIN);
+            @mkdir(dirname(self::DEBIAN_DROPIN), 0755, true);
+            file_put_contents(self::DEBIAN_DROPIN, self::DEBIAN_DROPIN_CONTENT);
+            $context->runner->run(['systemctl', 'daemon-reload'], null, [], null, 60);
+            $context->journal->log('created', ['kind' => 'files', 'files' => [self::DEBIAN_DROPIN]]);
+        }
+        return new Outcome("written $file", ['file' => $file, 'old' => $old, 'dropin' => $dropin]);
     }
 
     public function undo(array $undo, Context $context): void
     {
         $undo['old'] === null ? @unlink($undo['file']) : file_put_contents($undo['file'], $undo['old']);
+        if (!empty($undo['dropin'])) {
+            @unlink(self::DEBIAN_DROPIN);
+            @rmdir(dirname(self::DEBIAN_DROPIN));
+            $context->runner->run(['systemctl', 'daemon-reload'], null, [], null, 60);
+        }
     }
 }
