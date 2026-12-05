@@ -168,6 +168,12 @@ final class Uninstaller
                             'native' => implode(' ', self::removeCommand($pm, $pkgs)), 'data' => ['pm' => $pm, 'packages' => $pkgs]];
                     }
                     break;
+                case 'dirs':
+                    $dirs = array_values(array_filter((array) ($e['dirs'] ?? []), fn ($x) => is_string($x) && preg_match('#^/(usr|etc|var/lib|root)/.+#', $x) === 1));
+                    if ($dirs !== []) {
+                        $items[] = ['kind' => 'dirs', 'what' => count($dirs) . ' folders ' . (string) ($e['by'] ?? 'a step') . ' made, when they are empty', 'native' => 'rmdir <empty folders, deepest first>', 'data' => ['dirs' => $dirs]];
+                    }
+                    break;
                 case 'nft.table':
                     $t = (string) ($e['table'] ?? '');
                     if (preg_match('/^exp_switch_[a-z0-9_]+$/', $t)) {
@@ -415,6 +421,15 @@ final class Uninstaller
                 return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
+            case 'dirs':
+                $dirs = (array) $d['dirs'];
+                usort($dirs, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
+                foreach ($dirs as $x) {
+                    if (is_dir($x) && !is_link($x)) {
+                        @rmdir($x); // a folder with anything in it stays
+                    }
+                }
+                return '';
             case 'nft':
                 // not there (the primary was serving): nothing to do
                 $this->runner->run(['nft', 'delete', 'table', 'inet', (string) $d['table']], null, [], null, 30);

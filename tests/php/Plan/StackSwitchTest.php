@@ -180,4 +180,12 @@ final class StackSwitchTest extends TestCase
         self::assertStringContainsString('AmbientCapabilities=CAP_NET_BIND_SERVICE', $unit);
         self::assertStringContainsString('reload --config /srv/exponential/var/exp-install/Caddyfile --adapter caddyfile --address unix//srv/exponential/var/exp-install/caddy-admin.sock', $unit);
     }
+
+    public function testAReloadMeetsNoConnectionTheyWaitASecondInstead(): void
+    {
+        $h = PortHandover::holdRuleset('exp1a2b3c4d', 18087);
+        self::assertStringStartsWith('table inet exp_hold_exp1a2b3c4d {', $h);
+        self::assertSame(2, substr_count($h, 'tcp dport 18087 tcp sport != 61000-61099 ct state new drop'), 'incoming and local; the switch\'s own probes pass');
+        self::assertStringContainsString('type filter hook input', $h);
+    }
 }

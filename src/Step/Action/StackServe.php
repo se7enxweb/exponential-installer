@@ -26,6 +26,36 @@ use Exponential\Installer\Telemetry\ErrorClass;
  */
 final class StackServe extends BaseAction
 {
+    /** Where a package manager may create folders of its own while installing. */
+    public const DIR_ROOTS = ['/usr', '/etc', '/var/lib', '/root'];
+
+    /**
+     * Every folder under the roots (no files, never following a link), at most 200000.
+     *
+     * @param list<string> $roots
+     * @return list<string>
+     */
+    public static function directories(array $roots): array
+    {
+        $out = [];
+        foreach ($roots as $root) {
+            if (!is_dir($root)) {
+                continue;
+            }
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST, \RecursiveIteratorIterator::CATCH_GET_CHILD);
+            foreach ($it as $f) {
+                /** @var \SplFileInfo $f */
+                if ($f->isDir() && !$f->isLink()) {
+                    $out[] = $f->getPathname();
+                    if (count($out) > 200000) {
+                        break 2;
+                    }
+                }
+            }
+        }
+        return $out;
+    }
+
     /** Where the web server packages put files of their own outside the package database. */
     public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd'];
 
@@ -389,6 +419,7 @@ final class StackServe extends BaseAction
         }
         $roots = self::PACKAGE_ROOTS;
         $before = ExponentialServe::snapshot($roots);
+        $dirsBefore = self::directories(self::DIR_ROOTS);
         $this->exec($context, PkgEnsure::command($pm, $missing), ErrorClass::PACKAGE_MANAGER, null, ['DEBIAN_FRONTEND' => 'noninteractive'], 1200);
         $arrived = array_values(array_diff(self::installedPackages($context, $pm), $list));
         // what the packages' own scripts create and their removal leaves behind (a default page, a state folder):
@@ -396,6 +427,12 @@ final class StackServe extends BaseAction
         $paths = array_values(array_diff(ExponentialServe::snapshot($roots), $before));
         if ($paths !== []) {
             $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $paths, 'by' => 'the web server packages']);
+        }
+        // folders the package manager made without any package owning them (an RPM makes the parents of its files):
+        // removed by uninstall only when they are empty again after the packages are gone
+        $dirs = array_values(array_filter(array_diff(self::directories(self::DIR_ROOTS), $dirsBefore), fn ($d) => !in_array($d, $paths, true)));
+        if ($dirs !== []) {
+            $context->journal->log('created', ['kind' => 'dirs', 'dirs' => $dirs, 'by' => 'the web server packages']);
         }
         if ($arrived !== []) {
             $context->journal->log('created', ['kind' => 'packages', 'pm' => $pm, 'packages' => $arrived]);

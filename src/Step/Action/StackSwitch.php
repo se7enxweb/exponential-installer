@@ -144,7 +144,11 @@ final class StackSwitch extends BaseAction
                     throw new StepFailed("Port $front is still held after the old web server stopped", ErrorClass::SERVE);
                 }
             }
-            // the new stack answers on both ports, then the redirect goes, then the side port goes
+            // the new stack answers on both ports, then the redirect goes, then the side port goes; while it reloads,
+            // new connections to the side port wait (held) instead of meeting the reload
+            if ($nft) {
+                $handover->hold($id, $side);
+            }
             $this->writeVhost($context, $l, $site + ['extra_ports' => [$side]], $to);
             $this->reloadNew($context, $l, $systemd);
             for ($i = 0; $i < 60 && !PortHandover::listening($front); $i++) {
@@ -157,6 +161,9 @@ final class StackSwitch extends BaseAction
             for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
                 Heartbeat::sleep(0.25);
             }
+            if ($nft) {
+                $handover->unhold($id);
+            }
             $context->journal->log('switch.new-on-front', ['at' => self::at()]);
             if ($nft) {
                 $handover->release($id);
@@ -164,8 +171,17 @@ final class StackSwitch extends BaseAction
             }
             $this->verify($context, $report, $url, $path);
             $gap = $nft ? 0.0 : microtime(true) - $gapStart;
+            if ($nft) {
+                $handover->hold($id, $front);
+            }
             $this->writeVhost($context, $l, $site + ['extra_ports' => []], $to);
             $this->reloadNew($context, $l, $systemd);
+            for ($i = 0; $i < 40 && $nft && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, true)); $i++) {
+                Heartbeat::sleep(0.25);
+            }
+            if ($nft) {
+                $handover->unhold($id);
+            }
             $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
             $this->verify($context, $report, $url, $path);
         } catch (\Throwable $e) {
@@ -175,6 +191,7 @@ final class StackSwitch extends BaseAction
             }
             $this->restoreOld($context, $old, $systemd, $report, $url, $path);
             if ($nft) {
+                $handover->unhold($id);
                 $handover->release($id);
             }
             $this->dropNew($context, $l, $systemd, $from);

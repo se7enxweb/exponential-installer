@@ -43,6 +43,39 @@ final class PortHandover
             . "}\n";
     }
 
+    /**
+     * Holds new connections to a port for a moment (pure, tested): their first packet is dropped, so the client
+     * sends it again a second later instead of meeting a web server in the middle of a reload (Apache's graceful
+     * reload with a changed set of listeners drops what is queued on them). The probe ports are let through, so the
+     * switch can see when the server answers again.
+     */
+    public static function holdRuleset(string $id, int $port): string
+    {
+        $t = 'exp_hold_' . preg_replace('/[^a-z0-9_]/', '_', strtolower($id));
+        $rule = sprintf("        tcp dport %d tcp sport != %d-%d ct state new drop\n", $port, Failover::PROBE_PORTS[0], Failover::PROBE_PORTS[1]);
+        return "table inet $t {\n"
+            . "    chain in {\n        type filter hook input priority -10; policy accept;\n$rule    }\n"
+            . "    chain out {\n        type filter hook output priority -10; policy accept;\n$rule    }\n"
+            . "}\n";
+    }
+
+    public function hold(string $id, int $port): ?string
+    {
+        @mkdir($this->stateDir, 0700, true);
+        $t = 'exp_hold_' . preg_replace('/[^a-z0-9_]/', '_', strtolower($id));
+        $file = rtrim($this->stateDir, '/') . "/$t.nft";
+        file_put_contents($file, "add table inet $t\ndelete table inet $t\n" . self::holdRuleset($id, $port));
+        $r = $this->runner->run(['nft', '-f', $file], null, [], null, 30);
+        return $r->ok() ? null : trim($r->tail(3));
+    }
+
+    public function unhold(string $id): void
+    {
+        $t = 'exp_hold_' . preg_replace('/[^a-z0-9_]/', '_', strtolower($id));
+        $this->runner->run(['nft', 'delete', 'table', 'inet', $t], null, [], null, 30);
+        @unlink(rtrim($this->stateDir, '/') . "/$t.nft");
+    }
+
     /** nftables is there and may be changed (root, a kernel with nf_tables). */
     public function available(): bool
     {
