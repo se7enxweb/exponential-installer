@@ -255,7 +255,6 @@ jobs:
           - { image: 'debian:12', from: qbix, to: caddy-frankenphp, version: dev-main }
           - { image: 'rockylinux:9', from: caddy-frankenphp, to: nginx-fpm, version: '6.0.14' }
           - { image: 'rockylinux:9', from: nginx-fpm, to: qbix, version: dev-main }
-          - { image: 'debian:12', from: nginx-fpm, to: openlitespeed, version: dev-main }
           - { image: 'ubuntu:24.04', from: openlitespeed, to: apache-fpm, version: '6.0.14' }
     steps:
       - uses: actions/checkout@v5

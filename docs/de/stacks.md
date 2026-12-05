@@ -153,8 +153,10 @@ Die CI beweist es bei jeder Änderung: Debian 12 von Apache zu nginx, von Apache
 und von PHPs eigenem Server (Exponential 6.0.14) zu Apache; Rocky Linux 9 von nginx zu Apache, von nginx zu Velocity
 und von Caddy (Exponential 6.0.14) zu nginx. Jeder Lauf steht unter einer Probe, die während des Wechsels alle 50 ms
 die Startseite abfragt, ohne eine einzige fehlgeschlagene Anfrage, prüft danach die statische Datei und den Bericht
-und wird dann deinstalliert bis zum Zustand davor; dazu Debian 12 von nginx zu OpenLiteSpeed und Ubuntu 24.04 von
-OpenLiteSpeed (Exponential 6.0.14) zu Apache.
+und wird dann deinstalliert bis zum Zustand davor; dazu Ubuntu 24.04 von OpenLiteSpeed (Exponential 6.0.14) zu
+Apache. Ein Wechsel *zu* OpenLiteSpeed funktioniert, aber sein sanfter Neustart (etwa 3 s) kann unter der 50-ms-Probe
+eine von einigen hundert Anfragen in eine Zeitüberschreitung laufen lassen; er ist daher noch nicht in der CI-Reihe
+ohne Fehlschlag.
 
 ## Automatisches Failover
 

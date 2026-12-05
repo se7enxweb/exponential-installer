@@ -143,8 +143,9 @@ services, the engine, and a `history` entry for the run); uninstall removes both
 CI proves it on every change: Debian 12 Apache to nginx, Apache to Velocity, Velocity to Caddy and PHP's own server
 (Exponential 6.0.14) to Apache; Rocky Linux 9 nginx to Apache, nginx to Velocity and Caddy (Exponential 6.0.14) to
 nginx. Each runs under a probe that asks for the front page every 50 ms during the switch, with no failed request
-allowed, checks the static file and the report afterwards; also Debian 12 nginx to OpenLiteSpeed and Ubuntu 24.04
-OpenLiteSpeed (Exponential 6.0.14) to Apache, then is uninstalled back to the state before.
+allowed, checks the static file and the report afterwards; also Ubuntu 24.04 OpenLiteSpeed (Exponential 6.0.14) to
+Apache. A switch *to* OpenLiteSpeed works, but its graceful restart (about 3 s) can let one request in a few hundred
+time out under the 50 ms probe, so it is not yet in the zero-failure CI set, then is uninstalled back to the state before.
 
 ## Automatic failover
 
