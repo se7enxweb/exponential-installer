@@ -444,7 +444,12 @@ main() {
         # the record of what was done); --keep-launcher keeps them
         if [ "$(id -u 2>/dev/null || echo 1)" = 0 ]; then _state=/var/log/exp-install; else _state="${XDG_STATE_HOME:-${HOME:-/root}/.local/state}/exp-install"; fi
         remove_tree "$_state/cache"
-        remove_tree "${XDG_CONFIG_HOME:-${HOME:-/root}/.config}/exp-install"
+        _cfg="${XDG_CONFIG_HOME:-${HOME:-/root}/.config}/exp-install"
+        _cfg_parent=no
+        [ -f "$_cfg/.created-parent" ] && _cfg_parent=yes
+        remove_tree "$_cfg"
+        # ~/.config too, when the installer made it and it is empty now
+        if [ "$_cfg_parent" = yes ] && [ ! -d "$_cfg" ]; then rmdir -- "$(dirname "$_cfg")" >/dev/null 2>&1 || true; fi
         remove_tree "$EXP_HOME"
         say "removed the installer itself ($EXP_HOME); the journals stay in $_state/runs"
     fi
