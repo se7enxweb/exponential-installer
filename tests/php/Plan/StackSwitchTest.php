@@ -188,4 +188,17 @@ final class StackSwitchTest extends TestCase
         self::assertSame(2, substr_count($h, 'tcp dport 18087 tcp sport != 61000-61099 ct state new drop'), 'incoming and local; the switch\'s own probes pass');
         self::assertStringContainsString('type filter hook input', $h);
     }
+
+    public function testFoldersThePackageManagerMadeGoAfterThePackagesWhenEmpty(): void
+    {
+        $events = [
+            ['event' => 'created', 'kind' => 'dir', 'path' => '/nonexistent/site'],
+            ['event' => 'created', 'kind' => 'dirs', 'dirs' => ['/usr/share/vim/vimfiles', '/home/x', '/usr/lib64/nginx'], 'by' => 'the web server packages'],
+            ['event' => 'created', 'kind' => 'packages', 'pm' => 'dnf', 'packages' => ['nginx-core']],
+        ];
+        $kinds = array_column(Uninstaller::plan('/nonexistent/site', ['services' => []], $events), 'kind');
+        self::assertSame(['packages', 'dirs'], $kinds);
+        $items = Uninstaller::plan('/nonexistent/site', ['services' => []], $events);
+        self::assertSame(['/usr/share/vim/vimfiles', '/usr/lib64/nginx'], $items[1]['data']['dirs'], 'never outside the package manager\'s places');
+    }
 }

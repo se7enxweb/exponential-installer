@@ -169,9 +169,9 @@ final class Uninstaller
                     }
                     break;
                 case 'dirs':
-                    $dirs = array_values(array_filter((array) ($e['dirs'] ?? []), fn ($x) => is_string($x) && preg_match('#^/(usr|etc|var/lib|root)/.+#', $x) === 1));
-                    if ($dirs !== []) {
-                        $items[] = ['kind' => 'dirs', 'what' => count($dirs) . ' folders ' . (string) ($e['by'] ?? 'a step') . ' made, when they are empty', 'native' => 'rmdir <empty folders, deepest first>', 'data' => ['dirs' => $dirs]];
+                    $folders = array_values(array_filter((array) ($e['dirs'] ?? []), fn ($x) => is_string($x) && preg_match('#^/(usr|etc|var/lib|root)/.+#', $x) === 1));
+                    if ($folders !== []) {
+                        $items[] = ['kind' => 'dirs', 'what' => count($folders) . ' folders ' . (string) ($e['by'] ?? 'a step') . ' made, when they are empty', 'native' => 'rmdir <empty folders, deepest first>', 'data' => ['dirs' => $folders]];
                     }
                     break;
                 case 'nft.table':
@@ -422,9 +422,9 @@ final class Uninstaller
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
             case 'dirs':
-                $dirs = (array) $d['dirs'];
-                usort($dirs, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
-                foreach ($dirs as $x) {
+                $folders = (array) $d['dirs'];
+                usort($folders, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
+                foreach ($folders as $x) {
                     if (is_dir($x) && !is_link($x)) {
                         @rmdir($x); // a folder with anything in it stays
                     }

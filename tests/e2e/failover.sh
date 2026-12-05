@@ -27,7 +27,7 @@ cd /root && snap before
 # exp-install run on its own (not through installer.sh) reads the test server's manifest with the test key
 export EXP_INSTALL_MANIFEST_URL=$BASE/api/v1/manifest EXP_INSTALL_PUBLIC_KEY_FILE=/root/.exp-install/minisign.pub
 curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain --path=$P --port=$PORT --set=serve=apache-fpm $* > /root/install.log 2>&1 || { cat /root/install.log; exit 1; }
-$X server failover enable nginx-fpm --path=$P --yes --plain | tail -40
+$X server failover enable nginx-fpm --path=$P --yes --plain 2>&1 | grep -vE '^    (start|stop|restart|status|reload) '
 $X server failover check --path=$P
 echo \"before: \$(curl -sI http://localhost:$PORT/ | grep -i '^server:')\"
 $STOP
