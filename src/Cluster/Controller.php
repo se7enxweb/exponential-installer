@@ -222,7 +222,8 @@ final class Controller
             if (($planResult['actions'][$id] ?? '') === 'service.systemd') {
                 continue;
             }
-            $left[] = (string) $id;
+            $detail = trim((string) ($s['detail'] ?? ''));
+            $left[] = (string) $id . ($detail !== '' ? " ($detail)" : '');
         }
         return $left;
     }
