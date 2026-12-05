@@ -28,6 +28,7 @@ cd /root && snap before
 export EXP_INSTALL_MANIFEST_URL=$BASE/api/v1/manifest EXP_INSTALL_PUBLIC_KEY_FILE=/root/.exp-install/minisign.pub
 curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain --path=$P --port=$PORT --set=serve=apache-fpm $* > /root/install.log 2>&1 || { cat /root/install.log; exit 1; }
 $X server failover enable nginx-fpm --path=$P --yes --plain 2>&1 | grep -vE '^    (start|stop|restart|status|reload) '
+grep -n 'listen' /etc/nginx/nginx.conf /etc/nginx/sites-enabled/* 2>/dev/null | head -5 || true
 $X server failover check --path=$P
 echo \"before: \$(curl -sI http://localhost:$PORT/ | grep -i '^server:')\"
 $STOP

@@ -306,7 +306,9 @@ final class StackServe extends BaseAction
      */
     public static function freeDefaultPorts(string $stack, string $pm, array $binaries, array $listeners, Context $context): array
     {
-        $held = array_values(array_filter([80, 443], fn ($p) => isset($listeners[$p]) && $listeners[$p] !== '' && !in_array($listeners[$p], $binaries, true)));
+        // beside another server, 80 and 443 are taken out unless this server itself holds them: a listener the host
+        // facts could not name (no ss, a process of another user) must not stop the start
+        $held = array_values(array_filter([80, 443], fn ($p) => !in_array((string) ($listeners[$p] ?? ''), $binaries, true)));
         if ($held === []) {
             return [];
         }
