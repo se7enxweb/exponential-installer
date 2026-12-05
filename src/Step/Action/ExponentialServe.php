@@ -82,6 +82,19 @@ final class ExponentialServe extends BaseAction
         return file_put_contents($file, $text) !== false;
     }
 
+    /**
+     * The kernel caches the INI files it read, with the list of files it found then: an override file that is new
+     * since is not seen until the INI cache goes (a site that ran before Velocity was set up for it).
+     */
+    public static function clearIniCache(Context $context, string $path): void
+    {
+        $script = "$path/bin/php/ezcache.php";
+        if (!is_file($script)) {
+            return;
+        }
+        $context->runner->run([$context->php(), ...ExponentialInstall::QUIET_ERRORS, $script, '--clear-tag=ini', ...($context->facts->get('root') ? ['--allow-root-user'] : [])], $path, [], null, 120);
+    }
+
     /** The override's text with the installer's own Port block for $group replaced (pure, tested); null takes it out. */
     public static function withPort(string $text, string $group, ?int $port): string
     {
@@ -156,7 +169,9 @@ final class ExponentialServe extends BaseAction
             }
             throw new StepFailed("PHP's server does not answer at {$with['url']}", ErrorClass::SERVE);
         }
-        self::portSetting($path, $engine, (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80));
+        if (self::portSetting($path, $engine, (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80))) {
+            self::clearIniCache($context, $path);
+        }
         $args = ['exp:velocity', 'start', '--engine=' . $engine];
         if ($context->facts->get('root')) {
             $args[] = '--allow-root-user';
@@ -164,7 +179,7 @@ final class ExponentialServe extends BaseAction
         $this->rootQuiet($path, $context);
         // Velocity sets up its own configuration tree on its first start (/etc/vc and the like, Debian style): what
         // appears there is journaled, so an uninstall removes exactly that and nothing a site had before
-        $roots = self::velocityRoots();
+        $roots = self::velocityRoots($path);
         $before = self::snapshot($roots);
         $result = $context->runner->run([$context->php(), self::console($path), ...$args], $path, [], fn (string $l) => $context->line($l), 120);
         $created = array_values(array_diff(self::snapshot($roots), $before));
@@ -179,7 +194,9 @@ final class ExponentialServe extends BaseAction
             }
             \Exponential\Installer\Support\Heartbeat::sleep(0.25);
         }
-        throw new StepFailed("The site does not answer at {$with['url']} after start ($engine): " . $result->tail(4), ErrorClass::SERVE);
+        $console = "$path/var/vc/$engine/run/console.log";
+        throw new StepFailed("The site does not answer at {$with['url']} after start ($engine): " . $result->tail(4)
+            . (is_file($console) ? "\n$console:\n" . implode("\n", array_slice(file($console, FILE_IGNORE_NEW_LINES) ?: [], -8)) : ''), ErrorClass::SERVE);
     }
 
     public function undo(array $undo, Context $context): void
@@ -188,10 +205,12 @@ final class ExponentialServe extends BaseAction
     }
 
     /** Where Velocity writes outside the install: its Debian-style tree, and its certificate folder. @return list<string> */
-    public static function velocityRoots(): array
+    public static function velocityRoots(string $path = ''): array
     {
         $roots = ['/etc/vc', '/var/lib/vc', '/var/log/vc', '/var/cache/vc', '/run/vc'];
-        foreach ([(string) getenv('HOME'), (string) getcwd()] as $base) {
+        // its certificate folder is config/ beside the folder it runs in: the home, the current folder, and the
+        // install's parent (the service commands run it from inside the install)
+        foreach ([(string) getenv('HOME'), (string) getcwd(), $path !== '' ? dirname(rtrim($path, '/')) : ''] as $base) {
             if ($base !== '' && $base !== '/') {
                 $roots[] = rtrim($base, '/') . '/config';
             }

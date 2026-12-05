@@ -71,8 +71,8 @@ echo '--- end'
 " 2>&1 | tee "$LOG"
 grep -q '^probe failures: 0$' "$LOG" || { echo "FAIL: $IMAGE $FROM -> $TO: requests failed during the switch"; exit 1; }
 if [ -n "$SERVER" ]; then
-    grep -qi "^server now: server: $SERVER" "$LOG" || { echo "FAIL: $IMAGE: $TO does not serve the site after the switch"; exit 1; }
-elif grep -qi "^server now: server: $OLD" "$LOG"; then
+    grep -qi "^server now: server:.*$SERVER" "$LOG" || { echo "FAIL: $IMAGE: $TO does not serve the site after the switch"; exit 1; }
+elif grep -qi "^server now: server:.*$OLD" "$LOG"; then
     echo "FAIL: $IMAGE: $FROM still serves the site after the switch"; exit 1
 fi
 grep -q '^static now: 200' "$LOG" || { echo "FAIL: $IMAGE: the static file does not answer 200 after the switch"; exit 1; }

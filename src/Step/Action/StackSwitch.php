@@ -93,6 +93,22 @@ final class StackSwitch extends BaseAction
 
     public function apply(array $with, Context $context): Outcome
     {
+        // what Velocity sets up outside the install while it starts or stops (its configuration tree, its certificate
+        // folder beside the install) is journaled, so uninstall removes exactly that
+        $roots = ExponentialServe::velocityRoots(self::path($with));
+        $before = ExponentialServe::snapshot($roots);
+        try {
+            return $this->switchTo($with, $context);
+        } finally {
+            $created = array_values(array_diff(ExponentialServe::snapshot($roots), $before));
+            if ($created !== []) {
+                $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $created, 'by' => 'Exponential Velocity during the switch']);
+            }
+        }
+    }
+
+    private function switchTo(array $with, Context $context): Outcome
+    {
         if (!$context->facts->get('root')) {
             throw new StepFailed('A server switch needs root', ErrorClass::PERMISSION, 'Run it as root (sudo exp-install server switch ...).');
         }
@@ -403,7 +419,9 @@ final class StackSwitch extends BaseAction
             }
             if ($new['kind'] === 'velocity') {
                 $this->velocity($context, $new['path'], 'stop');
-                ExponentialServe::portSetting($new['path'], 'qbix', 8088);
+                if (ExponentialServe::portSetting($new['path'], 'qbix', 8088)) {
+                    ExponentialServe::clearIniCache($context, $new['path']);
+                }
                 return;
             }
             $l = $new['layout'];
@@ -422,17 +440,7 @@ final class StackSwitch extends BaseAction
     {
         $argv = [$context->php(), self::console($path), 'exp:velocity', $verb, '--engine=qbix', ...($context->facts->get('root') ? ['--allow-root-user'] : [])];
         $context->line('$ exp:velocity ' . $verb . ' --engine=qbix');
-        // what Velocity sets up outside the install on a start is journaled, so uninstall removes exactly that
-        $roots = ExponentialServe::velocityRoots();
-        $before = $verb === 'start' ? ExponentialServe::snapshot($roots) : [];
-        $r = $context->runner->run($argv, $path, [], null, 180);
-        if ($verb === 'start') {
-            $created = array_values(array_diff(ExponentialServe::snapshot($roots), $before));
-            if ($created !== []) {
-                $context->journal->log('created', ['kind' => 'paths', 'roots' => $roots, 'paths' => $created, 'by' => 'exp:velocity start']);
-            }
-        }
-        return $r;
+        return $context->runner->run($argv, $path, [], null, 180);
     }
 
     /**
@@ -462,7 +470,9 @@ final class StackSwitch extends BaseAction
         for ($i = 0; $i < 120 && PortHandover::listening($side); $i++) {
             Heartbeat::sleep(0.25);
         }
-        ExponentialServe::portSetting($path, 'qbix', $front);
+        if (ExponentialServe::portSetting($path, 'qbix', $front)) {
+            ExponentialServe::clearIniCache($context, $path);
+        }
         $new['on_front'] = true;
         $r = $this->velocity($context, $path, 'start');
         for ($i = 0; $i < 240 && !\Exponential\Installer\Stack\Failover::healthy(\Exponential\Installer\Stack\Failover::probe($front, $nft)); $i++) {
