@@ -69,4 +69,16 @@ final class OlderVersionsTest extends TestCase
         self::assertSame('dev-feature', ComposerCreateProject::rootVersion($json, 'dev-feature'));
         self::assertSame('', ComposerCreateProject::rootVersion($json, ''));
     }
+
+    public function testTheKernelVersionIsReadFromItsOwnFile(): void
+    {
+        $dir = sys_get_temp_dir() . '/expi-kv-' . bin2hex(random_bytes(3));
+        mkdir("$dir/lib", 0755, true);
+        file_put_contents("$dir/lib/version.php", "<?php class eZPublishSDK {\n    const VERSION_MAJOR = 6;\n    const VERSION_MINOR = 0;\n    const VERSION_RELEASE = 0;\n}\n");
+        self::assertSame('6.0.0', ExponentialInstall::kernelVersion($dir));
+        unlink("$dir/lib/version.php");
+        rmdir("$dir/lib");
+        rmdir($dir);
+        self::assertSame('', ExponentialInstall::kernelVersion($dir));
+    }
 }

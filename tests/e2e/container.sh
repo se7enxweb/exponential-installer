@@ -11,6 +11,8 @@ ENGINE=$(command -v podman || command -v docker)
 # EXP_E2E_SYSTEM_PHP=8.1 installs the distribution's own PHP of that version first (Ubuntu/Debian package names),
 # so the installer uses it instead of the static build: the low end of a version's PHP range
 SYSPHP=${EXP_E2E_SYSTEM_PHP:-}
+# EXP_E2E_PORT: the site's port (default 8087); the container shares the host's network
+PORT=${EXP_E2E_PORT:-8087}
 case "$IMAGE" in
     *ubuntu*|*debian*) if [ -n "$SYSPHP" ]; then
         PKGS=""
@@ -27,13 +29,13 @@ esac
 # runs as root, so the database user root over the socket needs no password
 if [ -n "${EXP_E2E_MYSQL:-}" ]; then
     case "$IMAGE" in
-        *ubuntu*|*debian*) PREP="$PREP && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mariadb-server ${SYSPHP:+php$SYSPHP-mysql} >/dev/null && (mysqld_safe >/dev/null 2>&1 &) && for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do mysqladmin ping >/dev/null 2>&1 && break; sleep 1; done" ;;
+        *ubuntu*|*debian*) PREP="$PREP && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mariadb-server ${SYSPHP:+php$SYSPHP-mysql} >/dev/null && (mysqld_safe --skip-networking >/dev/null 2>&1 &) && for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do mysqladmin ping >/dev/null 2>&1 && break; sleep 1; done" ;;
     esac
 fi
 START=$(date +%s)
 LOG=$(mktemp)
 # the second command proves the site still answers after the installer exited (the server outlives it)
-"$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "$PREP && cd /root && { curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain $* || { echo '--- the site error log'; tail -40 /root/exponential/var/log/error.log 2>/dev/null; tail -20 /root/exponential/var/log/php-server.log 2>/dev/null; exit 1; }; } && sleep 2 && curl -fsS -o /dev/null -w 'front page after exit: %{http_code}\n' http://localhost:8087/site/" | tee "$LOG"
+"$ENGINE" run --rm --network host -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "$PREP && cd /root && { curl -fsSL $BASE/installer.sh | sh -s -- --yes --quickstart --plain --port=$PORT $* || { echo '--- the site error log'; tail -40 /root/exponential/var/log/error.log 2>/dev/null; tail -20 /root/exponential/var/log/php-server.log 2>/dev/null; exit 1; }; } && sleep 2 && curl -fsS -o /dev/null -w 'front page after exit: %{http_code}\n' http://localhost:$PORT/site/" | tee "$LOG"
 END=$(date +%s)
 grep -q '^PASS' "$LOG" || { echo "FAIL: $IMAGE: the installer did not end in PASS"; exit 1; }
 grep -q '^\[ok\] login' "$LOG" || { echo "FAIL: $IMAGE: no administrator login"; exit 1; }

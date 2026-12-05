@@ -12,10 +12,10 @@ Every version below is installed in CI on every change of the installer, twice: 
 | Version | How it installs | PHP (proven) | Database | Web server | Recipes | Skipped steps |
 |---|---|---|---|---|---|---|
 | dev-main (6.0.15) | `exp:install` (the kernel's unattended install) | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | Exponential Velocity, else PHP's own server | all | none |
-| 6.0.10 - 6.0.14 | the setup wizard, driven by a generated kickstart.ini | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | PHP's own server | quickstart, single (custom) | Smarty (built in from 6.0.15) |
-| 6.0.4 - 6.0.9 | the setup wizard | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | PHP's own server | quickstart, single (custom) | Smarty |
-| 6.0.1 - 6.0.3 | the setup wizard | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | PHP's own server | quickstart, single (custom) | Smarty |
-| 6.0.0 | the setup wizard | 8.1 - 8.5 | MySQL/MariaDB, PostgreSQL (no SQLite) | PHP's own server | quickstart, single (custom) with `--db=mysql` or `--db=pgsql` | Smarty |
+| 6.0.10 - 6.0.14 | the setup wizard, driven by a generated kickstart.ini | 8.1 - 8.5 | SQLite (tested), MySQL/MariaDB | PHP's own server | quickstart, single (custom) | Smarty (built in from 6.0.15) |
+| 6.0.4 - 6.0.9 | the setup wizard | 8.1 - 8.5 | SQLite (tested), MySQL/MariaDB | PHP's own server | quickstart, single (custom) | Smarty |
+| 6.0.1 - 6.0.3 | the setup wizard | 8.1 - 8.5 | SQLite (tested), MySQL/MariaDB | PHP's own server | quickstart, single (custom) | Smarty |
+| 6.0.0 | the setup wizard | 8.1 - 8.5 | MySQL/MariaDB (no SQLite) | PHP's own server | quickstart, single (custom) with `--db=mysql`; the plain site (6.0.0 cannot import today's demo site classes) | Smarty, demo content |
 
 The cronjobs are set up for every version: a systemd timer when the installer runs as root on a systemd host, the
 kernel's crontab line with `exp:install` (dev-main), else the line to add yourself is printed

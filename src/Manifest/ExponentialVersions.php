@@ -84,7 +84,7 @@ final class ExponentialVersions
                 break;
             }
         }
-        $notes = $row[4] . ($v === '6.0.0' ? '; no SQLite (MySQL/MariaDB or PostgreSQL)' : '');
+        $notes = $row[4] . ($v === '6.0.0' ? '; no SQLite (MySQL/MariaDB); the plain site (no demo content)' : '');
         return ['php_min' => $row[1], 'php_max' => $row[2], 'install' => $row[3], 'notes' => $notes];
     }
 

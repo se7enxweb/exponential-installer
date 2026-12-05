@@ -234,7 +234,7 @@ class expInstallerServer
         }
         $out = array( 'php_min' => $row[1], 'php_max' => $row[2], 'install' => $row[3], 'notes' => $row[4] );
         if ( $v === '6.0.0' )
-            $out['notes'] .= '; no SQLite (MySQL/MariaDB or PostgreSQL)';
+            $out['notes'] .= '; no SQLite (MySQL/MariaDB); the plain site (no demo content)';
         return $out;
     }
 

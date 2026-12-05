@@ -185,6 +185,12 @@ final class ExponentialInstall extends BaseAction
         self::ensureMysqlDatabase($with, $context);
         $kickstart = "$path/kickstart.ini";
         $old = umask(0077);
+        $kernel = self::kernelVersion($path);
+        if ($kernel === '6.0.0' && in_array((string) ($with['package'] ?? 'sevenx_multisite'), ['sevenx_multisite', 'sevenx_site', ''], true)) {
+            // 6.0.0 cannot import the demo site's classes that the package server has today: the plain site
+            $with['package'] = 'plain_site';
+            $context->line('Exponential 6.0.0: the plain site (its demo site packages need a newer kernel)');
+        }
         file_put_contents($kickstart, \Exponential\Installer\Support\SetupWizard::kickstartIni(self::kickstartBlocks($with, $password, $url)));
         umask($old);
         chmod($kickstart, 0600);
@@ -295,6 +301,20 @@ final class ExponentialInstall extends BaseAction
         } finally {
             $db->close();
         }
+    }
+
+    /** The kernel's own version (lib/version.php), e.g. 6.0.13; '' when it cannot be read. */
+    public static function kernelVersion(string $path): string
+    {
+        $src = (string) @file_get_contents(rtrim($path, '/') . '/lib/version.php');
+        $v = [];
+        foreach (['MAJOR', 'MINOR', 'RELEASE'] as $k) {
+            if (!preg_match('/const\s+VERSION_' . $k . '\s*=\s*(\d+)/', $src, $m)) {
+                return '';
+            }
+            $v[] = $m[1];
+        }
+        return implode('.', $v);
     }
 
     /** Where the local MySQL/MariaDB listens, for localhost: a PHP build's default socket path may differ. */
