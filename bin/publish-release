@@ -1,0 +1,102 @@
+#!/bin/sh
+# Builds, signs and publishes one release of the Exponential Installer on the build host.
+#   bin/publish-release build   <version> --key=<secret key> --bundle=<exponential bundle tar.gz>
+#   bin/publish-release publish <version> --served=<published folder> [--owner=user:group] [host ...]
+#   bin/publish-release verify  <version> --base=<https://install.exponential.earth>
+#
+# build   checks that src/Version.php, ezinfo.php and extension.xml carry <version>, that the tree is clean and that
+#         no tag v<version> exists yet (a pushed tag is permanent), then writes build/release-<version>/: the phar,
+#         installer.sh, the bundle under a content-hashed name, the signed manifests of every channel, SHA256SUMS and
+#         its signature. Nothing leaves the machine.
+# publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
+#         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
+# verify  fetches installer.sh, the manifest and the phar from the live site and checks the sums and signature.
+set -eu
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+CMD=${1:?build, publish or verify}
+V=${2:?version}
+shift 2
+KEY="" BUNDLE="" SERVED="" OWNER="" BASE="https://install.exponential.earth"
+HOSTS=""
+for a in "$@"; do
+    case "$a" in
+        --key=*) KEY=${a#--key=} ;;
+        --bundle=*) BUNDLE=${a#--bundle=} ;;
+        --served=*) SERVED=${a#--served=} ;;
+        --owner=*) OWNER=${a#--owner=} ;;
+        --base=*) BASE=${a#--base=} ;;
+        -*) echo "FAIL: unknown option $a"; exit 2 ;;
+        *) HOSTS="$HOSTS $a" ;;
+    esac
+done
+OUT="$ROOT/build/release-$V"
+fail() { echo "FAIL: $*"; exit 1; }
+
+case "$CMD" in
+build)
+    [ -n "$KEY" ] && [ -r "$KEY" ] || fail "--key=<secret key file> is required and readable"
+    [ -n "$BUNDLE" ] && [ -f "$BUNDLE" ] || fail "--bundle=<exponential bundle tar.gz> is required"
+    grep -q "VERSION = '$V'" "$ROOT/src/Version.php" || fail "src/Version.php does not say $V"
+    grep -q "\"$V\"" "$ROOT/server/expinstaller/ezinfo.php" || fail "ezinfo.php does not say $V"
+    grep -q "<version>$V</version>" "$ROOT/server/expinstaller/extension.xml" || fail "extension.xml does not say $V"
+    grep -q "^## $V\$" "$ROOT/CHANGELOG.md" || fail "CHANGELOG.md has no section $V"
+    [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ] || fail "the tree has uncommitted changes"
+    git -C "$ROOT" fetch -q --tags
+    if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$V" >/dev/null; then fail "tag v$V exists already: choose the next version"; fi
+    # the bundle must run on the lowest supported PHP: Composer's own platform check inside it
+    floor=$(tar -xzOf "$BUNDLE" exponential/vendor/composer/platform_check.php 2>/dev/null | sed -n 's/.*PHP_VERSION_ID >= \([0-9]*\).*/\1/p' | head -1)
+    [ -z "$floor" ] || [ "$floor" -le 80199 ] || fail "the bundle needs PHP_VERSION_ID >= $floor (above PHP 8.1)"
+    mkdir -p "$OUT/dl" "$OUT/recipes"
+    php -d phar.readonly=0 "$ROOT/bin/release" phar --out="$OUT/dl/exp-install-$V.phar" --version="$V"
+    sha=$(sha256sum "$BUNDLE" | cut -c1-12)
+    cp "$BUNDLE" "$OUT/dl/exponential-dev-main-$sha.tar.gz"
+    php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
+    for c in stable beta main; do
+        php "$ROOT/bin/release" manifest --out="$OUT" --channel=$c --base="$BASE" --key="$KEY" --phar="$OUT/dl/exp-install-$V.phar" \
+            --version="$V" --php-base="$BASE/dl/php" --bundle="$OUT/dl/exponential-dev-main-$sha.tar.gz"
+    done
+    cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
+    cp "$ROOT/keys/minisign.pub" "$OUT/minisign.pub"
+    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/minisign.pub"; do
+        sha256sum "$f" | cut -d' ' -f1 >"$f.sha256"
+    done
+    (cd "$OUT" && sha256sum installer.sh minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
+    php "$ROOT/bin/release" sign "$OUT/SHA256SUMS" --key="$KEY" --comment="exp-install $V"
+    php "$ROOT/bin/release" verify "$OUT/manifest-stable.json" --pubkey="$ROOT/keys/minisign.pub"
+    echo "PASS: release $V built in $OUT"
+    ;;
+publish)
+    [ -d "$OUT" ] || fail "no $OUT: run build first"
+    [ -n "$SERVED" ] && [ -d "$SERVED" ] || fail "--served=<published folder> is required"
+    [ -n "$OWNER" ] || OWNER=$(stat -c '%U:%G' "$SERVED")
+    # adds and replaces, never removes: older phars and bundles stay downloadable
+    rsync -a --chown="$OWNER" "$OUT/dl/" "$SERVED/dl/"
+    rsync -a --chown="$OWNER" "$OUT/recipes/" "$SERVED/recipes/"
+    rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
+    # the manifests last: they point at files that are now in place
+    rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$SERVED/"
+    echo "PASS: $V in $SERVED"
+    for h in $HOSTS; do
+        rsync -a --chown="$OWNER" "$OUT/dl/" "$h:$SERVED/dl/"
+        rsync -a --chown="$OWNER" "$OUT/recipes/" "$h:$SERVED/recipes/"
+        rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
+        rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$h:$SERVED/"
+        echo "PASS: $V on $h"
+    done
+    ;;
+verify)
+    [ -d "$OUT" ] || fail "no $OUT"
+    tmp="$OUT/verify"
+    mkdir -p "$tmp"
+    curl -fsS "$BASE/installer.sh" -o "$tmp/installer.sh" || fail "no $BASE/installer.sh"
+    cmp -s "$tmp/installer.sh" "$OUT/installer.sh" || fail "the live installer.sh is not the release's"
+    curl -fsS "$BASE/api/v1/manifest?channel=stable" -o "$tmp/m.json" || fail "no manifest"
+    curl -fsS "$BASE/api/v1/manifest.minisig?channel=stable" -o "$tmp/m.json.minisig" || fail "no manifest signature"
+    php "$ROOT/bin/release" verify "$tmp/m.json" --pubkey="$ROOT/keys/minisign.pub" | grep -q "^PASS" || fail "the live manifest's signature"
+    grep -q "\"version\": \"$V\"" "$tmp/m.json" || fail "the live manifest is not $V"
+    curl -fsS "$BASE/dl/exp-install-$V.phar" -o "$tmp/p.phar" || fail "no phar"
+    cmp -s "$tmp/p.phar" "$OUT/dl/exp-install-$V.phar" || fail "the live phar is not the release's"
+    echo "PASS: $BASE serves $V (installer.sh, signed manifest, phar)"
+    ;;
+*) echo "usage: see the header of $0"; exit 2 ;;
+esac
