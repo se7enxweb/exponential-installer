@@ -207,6 +207,34 @@ jobs:
           sleep 1
       - run: sh tests/e2e/uninstall.sh docker.io/library/debian:12 http://127.0.0.1:8099
 
+  stacks:
+    name: ${{ matrix.stack }} on ${{ matrix.image }} (Exponential ${{ matrix.version }}), then uninstall
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:12', stack: apache-fpm, version: '6.0.14' }
+          - { image: 'debian:12', stack: nginx-fpm, version: dev-main }
+          - { image: 'rockylinux:9', stack: apache-fpm, version: dev-main }
+          - { image: 'rockylinux:9', stack: nginx-fpm, version: '6.0.14' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Install served by the stack (front page, a static file from the web server), report, uninstall back to the state before
+        run: EXP_E2E_PATH=/srv/exponential EXP_E2E_STATIC=/design/standard/stylesheets/core.css sh tests/e2e/uninstall.sh docker.io/library/${{ matrix.image }} http://127.0.0.1:8099 --version=${{ matrix.version }} --set=serve=${{ matrix.stack }}
+
   interactive:
     name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})
     runs-on: ubuntu-latest

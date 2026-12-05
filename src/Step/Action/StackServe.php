@@ -106,7 +106,19 @@ final class StackServe extends BaseAction
         $l = self::layout($with['stack'], $pm, $id);
         $systemd = (bool) $context->facts->get('systemd');
 
-        // 1. the web server and the system PHP's FPM, from the distribution when missing
+        // 1. the web server and the system PHP's FPM, from the distribution when missing; a new web server would
+        //    listen on 80 with the distribution's default site, so a port already held by another server stops here
+        $installedServers = (array) ($context->facts->get('web_servers') ?? []);
+        $binaries = $with['stack'] === 'apache-fpm' ? ['apache2', 'httpd'] : ['nginx'];
+        if (array_intersect($binaries, $installedServers) === []) {
+            foreach ([80, 443] as $p) {
+                $holder = (string) (((array) ($context->facts->get('listeners') ?? []))[$p] ?? '');
+                if ($holder !== '' && !in_array($holder, $binaries, true)) {
+                    throw new StepFailed("Port $p is held by $holder: a newly installed " . ($with['stack'] === 'apache-fpm' ? 'Apache' : 'nginx') . ' would not start beside it',
+                        ErrorClass::SERVE, "Use the server that holds it (--set=serve=" . (in_array($holder, ['apache2', 'httpd'], true) ? 'apache-fpm' : 'nginx-fpm') . '), or Velocity (Exponential 6.0.15+, --set=serve=qbix).');
+                }
+            }
+        }
         $fpm = $this->fpmBinary($context, $pm);
         $want = $l['packages'];
         if ($fpm['package'] !== '') {
