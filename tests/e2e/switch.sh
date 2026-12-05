@@ -38,6 +38,7 @@ SNAP='snap() { { dpkg-query -W -f="\${Package} \${Version}\n" 2>/dev/null || rpm
 # what a failed switch leaves to look at: the answers, Velocity's own configuration and logs
 # shellcheck disable=SC2016
 DIAG='diag() { echo "--- diagnostics"; for u in / /design/standard/stylesheets/core.css; do for p in '"$PORT"' 18087 18088; do echo "$p$u: $(curl -s -o /dev/null -w %{http_code} http://127.0.0.1:$p$u)"; done; done; ls -la '"$P"'/design/standard/stylesheets | head -5; cat /etc/vc/sites-enabled/* /etc/qbix/sites-enabled/* 2>/dev/null | head -40; tail -n 20 '"$P"'/var/log/velocity*.log '"$P"'/var/vc/qbix/run/*.log 2>/dev/null; }'
+# shellcheck disable=SC2016
 PROBE='probe() { while [ ! -e /root/probe.stop ]; do c=$(curl -s -o /dev/null -m 5 -w "%{http_code}" http://localhost:'"$PORT"'/ || true); echo "$(date +%T.%N | cut -c1-12) $c" >> /root/probe.log; sleep 0.05; done; }'
 "$ENGINE" run --rm --network host --cap-add NET_ADMIN -e EXP_INSTALL_TELEMETRY=0 "$IMAGE" sh -c "
 set -e
