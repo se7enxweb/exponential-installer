@@ -13,7 +13,8 @@
 # publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
 #         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
 # verify  fetches installer.sh, install.ps1, installer.bat, the manifest and the phar from the live site and checks the
-#         sums, the signature, the five-minute cache of the scripts and that an unknown script name is 404.
+#         sums, the signature, the five-minute cache of the scripts at the module and the short addresses (/installer.sh,
+#         /install.ps1, /installer.bat) and that an unknown script name is 404.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CMD=${1:?build, publish or verify}
@@ -122,13 +123,16 @@ verify)
     grep -qi '^content-disposition: attachment; filename="exp-installer.bat"' "$tmp/bat.headers" || fail "installer.bat is not sent as exp-installer.bat"
     grep -q "EXP_BAT_PS1_SHA256=$(sha256sum "$tmp/install.ps1" | cut -d' ' -f1)\"" "$tmp/installer.bat" || fail "the live installer.bat does not pin the live install.ps1"
     curl -fsS "$BASE/dl/installer-$V.bat" -o "$tmp/installer-v.bat" && cmp -s "$tmp/installer-v.bat" "$OUT/installer.bat" || fail "no dl/installer-$V.bat"
-    # the clean path, once the vhost maps it (doc/routes.md); until then only reported
-    code=$(curl -s -o "$tmp/root.bat" -w '%{http_code}' "$BASE/installer.bat" || true)
-    if [ "$code" = 200 ]; then cmp -s "$tmp/root.bat" "$OUT/installer.bat" || fail "the live /installer.bat is not the release's"; else echo "NOTE: $BASE/installer.bat answers $code (the vhost does not map it yet)"; fi
+    # the short addresses the docs give (the vhost maps them to the module, doc/routes.md), with the same short cache
+    for s in installer.sh install.ps1 installer.bat; do
+        curl -fsS -D "$tmp/root-$s.headers" "$BASE/$s" -o "$tmp/root-$s" || fail "no $BASE/$s"
+        cmp -s "$tmp/root-$s" "$OUT/$s" || fail "the live /$s is not the release's"
+        grep -qi '^cache-control: public, max-age=300' "$tmp/root-$s.headers" || fail "/$s is not served with the 5-minute cache"
+    done
     # a script name the module does not know is 404, never another script
     code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/expinstaller/script/nope" || true)
     [ "$code" = 404 ] || fail "expinstaller/script/nope answers $code, not 404"
-    echo "PASS: $BASE serves $V (installer.sh, install.ps1, installer.bat, signed manifest, phar)"
+    echo "PASS: $BASE serves $V (installer.sh, install.ps1, installer.bat at both addresses, signed manifest, phar)"
     ;;
 *) echo "usage: see the header of $0"; exit 2 ;;
 esac

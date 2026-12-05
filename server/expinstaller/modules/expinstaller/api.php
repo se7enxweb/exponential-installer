@@ -23,8 +23,8 @@ switch ( $view )
 {
     case 'script':
         // script: installer.sh; script/ps1: install.ps1 (Windows PowerShell); script/bat: installer.bat (the cmd
-        // launcher). Each with a five-minute cache (the clean paths /installer.sh, /install.ps1, /installer.bat once
-        // the vhost maps them). Any other name is 404: never another script under a name that was not asked for.
+        // launcher). Each with a five-minute cache (the clean paths /installer.sh, /install.ps1, /installer.bat map
+        // here in the vhost). Any other name is 404: never another script under a name that was not asked for.
         $scripts = array(
             '' => array( 'installer.sh', 'text/x-shellscript; charset=utf-8', array() ),
             'ps1' => array( 'install.ps1', 'text/plain; charset=utf-8', array() ),

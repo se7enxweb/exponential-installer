@@ -12,9 +12,10 @@ dl/installer-<version>.bat, and publish-release verify checks both. CI runs the 
 windows-2022 and windows-2025, install through uninstall. Docs in English and German.
 Updated: The server answers expinstaller/script/bat with installer.bat (a download named exp-installer.bat, five-minute
 cache), and any script name it does not know with 404. Before, every name (ps1 included, on 0.0.0.5) answered
-installer.sh. /installer.bat and /install.ps1 at the site root are a documented vhost proposal (doc/routes.md).
+installer.sh. /installer.bat and /install.ps1 at the site root map to those routes in the vhost (doc/routes.md);
+the docs and the landing page give the short addresses, and publish-release verify checks them.
 
-Added: Windows: install.ps1 (irm https://install.exponential.earth/expinstaller/script/ps1 | iex) brings PHP for Windows (NTS
+Added: Windows: install.ps1 (irm https://install.exponential.earth/install.ps1 | iex) brings PHP for Windows (NTS
 x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
 same launcher as on Linux and macOS.
 Added: The iis stack (Windows, as Administrator): IIS with CGI and URL Rewrite 2.1 (MSI pinned by sha256), PHP over
