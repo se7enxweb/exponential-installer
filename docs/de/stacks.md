@@ -129,8 +129,8 @@ Bericht der Installation (welcher Stack sie ausliefert, auf welchem Port), dann:
    oder PHPs eigener Server stoppt. Apache, nginx und Caddy übernehmen dann zusätzlich den Frontport (kurz beide
    Ports, ein sanftes Neuladen), die Umleitungstabelle verschwindet, dann der Nebenport. Offene Verbindungen laufen zu
    Ende, wo sie sind.
-   Velocity lauscht auf einem Port und zieht daher mit einem Neustart um: eine Brücke, PHPs eigener Server mit 4
-   Workern auf einem weiteren Nebenport, übernimmt die Umleitung, während Velocity auf dem Nebenport stoppt und auf
+   Velocity lauscht auf einem Port und zieht daher mit einem Neustart um: eine Brücke, die php-Engine von Velocity (PHPs eigener
+   Server mit dem Router des Kernels) auf einem weiteren Nebenport, übernimmt die Umleitung, während Velocity auf dem Nebenport stoppt und auf
    dem Frontport startet; Velocity wird auf dem Frontport an der Umleitung vorbei gefragt, dann verschwindet die
    Umleitung und die Brücke stoppt. Nach einem Wechsel von Apache oder nginx zu Caddy oder Velocity wird der
    PHP-FPM-Pool der Site, den nichts mehr nutzt, gestoppt und deaktiviert (seine Unit bleibt bis zur Deinstallation).

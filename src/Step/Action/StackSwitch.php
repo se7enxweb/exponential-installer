@@ -40,7 +40,10 @@ final class StackSwitch extends BaseAction
     public const SOURCES = ['qbix', 'frankenphp', 'php', 'apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp'];
 
     /** Velocity cannot listen on two ports: while it moves from the side port to the front port, a bridge serves. */
-    public const BRIDGE_WORKERS = 4;
+    public const BRIDGE_ENGINE = 'php';
+
+    /** The install whose bridge runs (for stopping it). */
+    private ?string $bridgePath = null;
 
     public static function label(string $stack): string
     {
@@ -438,10 +441,10 @@ final class StackSwitch extends BaseAction
     }
 
     /** exp:velocity <verb> --engine=qbix for the install, as the kernel's console wants it. */
-    private function velocity(Context $context, string $path, string $verb): \Exponential\Installer\Support\ProcessResult
+    private function velocity(Context $context, string $path, string $verb, string $engine = 'qbix'): \Exponential\Installer\Support\ProcessResult
     {
-        $argv = [$context->php(), self::console($path), 'exp:velocity', $verb, '--engine=qbix', ...($context->facts->get('root') ? ['--allow-root-user'] : [])];
-        $context->line('$ exp:velocity ' . $verb . ' --engine=qbix');
+        $argv = [$context->php(), self::console($path), 'exp:velocity', $verb, '--engine=' . $engine, ...($context->facts->get('root') ? ['--allow-root-user'] : [])];
+        $context->line('$ exp:velocity ' . $verb . ' --engine=' . $engine);
         return $context->runner->run($argv, $path, [], null, 180);
     }
 
@@ -458,8 +461,12 @@ final class StackSwitch extends BaseAction
         if ($nft) {
             $bridgePort = PortHandover::freePort($side + 1);
             $new['bridge'] = $bridgePort;
-            $context->line("a bridge (PHP's own server, " . self::BRIDGE_WORKERS . " workers) on port $bridgePort serves while Velocity moves to port $front");
-            $context->runner->spawn(self::bridgeCommand($context->php(), $bridgePort), $path, ['PHP_CLI_SERVER_WORKERS' => (string) self::BRIDGE_WORKERS], "$path/var/log/php-server.log");
+            $this->bridgePath = $path;
+            $context->line("a bridge (Velocity's php engine, PHP's own server with the kernel's router) on port $bridgePort serves while Velocity moves to port $front");
+            if (ExponentialServe::portSetting($path, 'php', $bridgePort)) {
+                ExponentialServe::clearIniCache($context, $path);
+            }
+            $this->velocity($context, $path, 'start', 'php');
             $context->journal->log('spawn', ['what' => 'switch bridge', 'port' => $bridgePort]);
             $this->verify($context, $report, self::withPort($url, $bridgePort), $path);
             $err = $handover->redirect($id, $front, $bridgePort, \Exponential\Installer\Stack\Failover::PROBE_PORTS);
@@ -495,18 +502,18 @@ final class StackSwitch extends BaseAction
         }
     }
 
-    /** PHP's own server on all addresses (redirected connections from outside arrive on the host's address). @return list<string> */
-    public static function bridgeCommand(string $php, int $port): array
-    {
-        return [$php, '-d', 'memory_limit=512M', '-d', 'date.timezone=' . (ini_get('date.timezone') ?: 'UTC'), ...ExponentialInstall::QUIET_ERRORS, '-S', "0.0.0.0:$port", 'index.php'];
-    }
-
     private function stopBridge(Context $context, int $port): void
     {
-        // the pattern never matches pkill's own command line, and the workers go with their parent
-        $context->runner->run(['pkill', '-f', '--', "-S 0[.]0[.]0[.]0:$port index[.]php"], null, [], null, 30);
+        $path = (string) ($this->bridgePath ?? '');
+        if ($path === '') {
+            return;
+        }
+        $this->velocity($context, $path, 'stop', 'php');
         for ($i = 0; $i < 40 && PortHandover::listening($port); $i++) {
             Heartbeat::sleep(0.25);
+        }
+        if (ExponentialServe::portSetting($path, 'php', 8087)) {
+            ExponentialServe::clearIniCache($context, $path);
         }
     }
 

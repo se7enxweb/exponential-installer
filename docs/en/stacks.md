@@ -123,8 +123,8 @@ port), then:
    when it still holds the port); Caddy stops and its unit is disabled; Velocity or PHP's own server stops. Apache,
    nginx and Caddy then take the front port as well (both ports for a moment, a graceful reload), the redirect table
    goes, then the side port goes. Open connections finish where they are.
-   Velocity listens on one port, so it moves by a restart: a bridge, PHP's own server with 4 workers on a further
-   side port, takes the redirect while Velocity stops on the side port and starts on the front port; Velocity is
+   Velocity listens on one port, so it moves by a restart: a bridge, Velocity's php engine (PHP's own server with the
+   kernel's router) on a further side port, takes the redirect while Velocity stops on the side port and starts on the front port; Velocity is
    asked on the front port past the redirect, then the redirect goes and the bridge stops. After a switch from
    Apache or nginx to Caddy or Velocity the site's PHP-FPM pool, which nothing uses any more, is stopped and
    disabled (its unit stays until uninstall).

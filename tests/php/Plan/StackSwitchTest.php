@@ -212,8 +212,7 @@ final class StackSwitchTest extends TestCase
         self::assertSame('velocity', StackSwitch::kind('qbix'));
         self::assertContains('caddy-frankenphp', StackSwitch::SOURCES);
         self::assertSame('Exponential Velocity', StackSwitch::label('qbix'));
-        $bridge = StackSwitch::bridgeCommand('/usr/bin/php', 18089);
-        self::assertSame(['-S', '0.0.0.0:18089', 'index.php'], array_slice($bridge, -3), 'redirected connections from outside arrive on the host address');
+        self::assertSame('php', StackSwitch::BRIDGE_ENGINE, 'the bridge is Velocity\'s php engine: PHP\'s own server with the kernel\'s router');
     }
 
     public function testVelocitysPortBlockIsReplacedNeverStacked(): void
