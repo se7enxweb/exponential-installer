@@ -1,7 +1,25 @@
 # Windows und IIS
 
 Exponential unter Windows Server 2019, 2022 und 2025 (und Windows 10/11 zum Entwickeln), ausgeliefert von IIS mit
-PHP über FastCGI. In einer PowerShell mit erhöhten Rechten (Als Administrator ausführen):
+PHP über FastCGI. Drei Wege, alle enden im selben signierten Launcher.
+
+**Eingabeaufforderung** (cmd.exe, Als Administrator ausführen):
+
+    curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat
+
+Optionen stehen hinter dem zweiten Teil, genau wie bei install.ps1:
+
+    %TEMP%\exp-installer.bat --plan
+    %TEMP%\exp-installer.bat --yes --quickstart --path=C:\sites\exponential
+    %TEMP%\exp-installer.bat --custom
+    %TEMP%\exp-installer.bat --version=6.0.14
+    %TEMP%\exp-installer.bat --uninstall --path=C:\sites\exponential
+
+(`curl.exe` gehört ab Windows 10 1803 und Windows Server 2019 zu Windows. Bei einem Benutzernamen mit Leerzeichen
+schreibt Windows `%TEMP%` ohne Leerzeichen; wo nicht, beide `%TEMP%\exp-installer.bat` in doppelte Anführungszeichen
+setzen.)
+
+**PowerShell** (Als Administrator ausführen):
 
     irm https://install.exponential.earth/expinstaller/script/ps1 | iex
 
@@ -10,6 +28,33 @@ Mit Optionen läuft das Skript als Skriptblock:
     & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
     & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --yes --quickstart --path=C:\sites\exponential
     & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --path=C:\sites\exponential
+
+**WSL** (Windows-Subsystem für Linux): in der Linux-Distribution ist es eine Linux-Installation wie jede andere, mit
+demselben Einzeiler wie auf einem Linux-Server:
+
+    curl -fsSL https://install.exponential.earth/installer.sh | sh
+
+## Was installer.bat tut
+
+Ein schlanker Starter ohne eigene Sicherheitslogik außer einer festgelegten Prüfsumme:
+
+1. Prüft auf Windows 10 oder 11 oder Windows Server 2019 (Build 17763) und neuer (sonst Exit 2) und auf eine
+   Eingabeaufforderung mit erhöhten Rechten. Fehlen sie, erklärt er, wie man die Eingabeaufforderung als
+   Administrator öffnet, und endet mit Exit 5; mit vorangestelltem `set EXP_INSTALL_USER=1` läuft er ohne erhöhte
+   Rechte für eine Entwicklungsinstallation, die PHPs eigener Server ausliefert.
+2. Lädt install.ps1 von `/expinstaller/script/ps1` und vergleicht seine sha256 mit der, die **beim Bau des Release in
+   installer.bat festgelegt** wurde. Direkt nach einem Release kann ein Cache noch das ältere install.ps1 liefern;
+   dann nimmt er die versionierte Kopie des Release, `/dl/install-<Version>.ps1`. Passt keine, endet er mit Exit 3
+   und führt nichts aus. installer.bat ist damit ein Glied der signierten Kette: installer.bat legt install.ps1 fest,
+   install.ps1 prüft das signierte Manifest, das Manifest legt den Launcher fest.
+3. Führt install.ps1 mit `powershell -NoProfile -ExecutionPolicy Bypass -File` aus, reicht jedes Argument durch
+   (`--quickstart`, `--custom`, `--plan`, `--uninstall`, `--version=...`, `--path=...`) und gibt dessen Exit-Code an
+   cmd zurück (`echo %ERRORLEVEL%`). Exit 6 heißt, install.ps1 ließ sich nicht laden.
+
+`%TEMP%\exp-installer.bat --self-version` zeigt Version und festgelegte sha256, ohne etwas zu laden.
+`EXP_INSTALL_BASE` zeigt auf einen Spiegel; install.ps1 muss dort trotzdem zur festgelegten Prüfsumme passen.
+installer.bat ist ASCII mit CRLF-Zeilenenden und nimmt `powershell.exe` und `curl.exe` nur aus
+`%SystemRoot%\System32`, nie eines, das zuerst im aktuellen Ordner oder im `PATH` liegt.
 
 ## Was install.ps1 tut
 
@@ -74,7 +119,12 @@ Dienste sind dann nur angehalten. Der Plan zeigt die entsprechenden nativen Befe
 
 ## In CI belegt
 
-windows-2022 und windows-2025: install.ps1 `--plan`, ein Quickstart über IIS (Startseite 200, eine statische Datei
+windows-2022 und windows-2025, aus cmd.exe: genau der Einzeiler oben gegen eine Testkopie des Servers, ein
+Quickstart über IIS (Startseite 200, eine statische Datei), der Exit-Code des Starters gleich dem von exp-install
+selbst, dann `--uninstall` über denselben Einzeiler (Ordner, Site und Aufgabe weg); ein veraltetes install.ps1 auf
+der Route (die versionierte Kopie wird genommen) und ein verändertes (mit Exit 3 abgelehnt, nichts ausgeführt).
+
+windows-2022 und windows-2025, aus PowerShell: install.ps1 `--plan`, ein Quickstart über IIS (Startseite 200, eine statische Datei
 direkt von IIS, `settings/site.ini` wird nicht ausgeliefert), Bericht, Status, die geplante Aufgabe, dann die
 Deinstallation mit `--keep-data` (Site, Pool und Aufgabe weg, der Installationsordner entfernt, daneben das
 Daten-Zip mit der SQLite-Datenbank).
@@ -82,7 +132,11 @@ Daten-Zip mit der SQLite-Datenbank).
 ## Noch nicht
 
 Velocity läuft nicht unter Windows (es braucht pcntl und posix). Der Stack-Wechsel (`exp-install server switch`) und
-das Failover gibt es nur unter Linux. Ein kürzerer Pfad `/install.ps1` auf install.exponential.earth wartet auf eine
-Änderung am vhost; bis dahin ist die Adresse `/expinstaller/script/ps1` (mit fünf Minuten Cache, damit ein neues
-Release alle sofort erreicht). Unter `/dl/` liegen nur versionierte Kopien (`dl/install-<Version>.ps1`), weil dort
+das Failover gibt es nur unter Linux. Die kurzen Pfade `/installer.bat` und `/install.ps1` auf
+install.exponential.earth warten auf eine Änderung am vhost; bis dahin sind die Adressen `/expinstaller/script/bat`
+und `/expinstaller/script/ps1` (beide mit fünf Minuten Cache, damit ein neues Release alle sofort erreicht):
+
+    curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/expinstaller/script/bat && %TEMP%\exp-installer.bat
+
+Unter `/dl/` liegen nur versionierte Kopien (`dl/install-<Version>.ps1`, `dl/installer-<Version>.bat`), weil dort
 alles ein Jahr lang als unveränderlich gecacht wird.

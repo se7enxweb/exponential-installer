@@ -32,6 +32,21 @@ curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --version=6
 EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan
 ```
 
+## Windows
+
+In Command Prompt (Run as administrator), or in an elevated PowerShell, or in WSL with the Linux line above:
+
+```bat
+curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat
+```
+
+```powershell
+irm https://install.exponential.earth/expinstaller/script/ps1 | iex
+```
+
+IIS with PHP over FastCGI as Administrator. installer.bat runs only the install.ps1 whose sha256 it pins, and passes
+every option and the exit code through. Details: [docs/en/windows.md](docs/en/windows.md).
+
 ## Choosing the Exponential version
 
 `--version=<v>` installs that Exponential: every release from `6.0.0` to `6.0.14`, and `dev-main` (the 6.0.15

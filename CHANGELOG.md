@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Added: installer.bat, the launcher for the Windows command prompt:
+`curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat`.
+It checks for Windows 10 or Windows Server 2019 and later and an elevated prompt (or says how to get one), fetches
+install.ps1 and runs it only when its sha256 is the one pinned at build time (else exit 3, nothing run; a stale cached
+copy on the route falls back to the versioned dl/install-<version>.ps1), passes every argument through and hands the
+exit code back to cmd. Built by bin/release installer-bat (CRLF, ASCII only); a release publishes installer.bat and
+dl/installer-<version>.bat, and publish-release verify checks both. CI runs the exact one-liner from cmd.exe on
+windows-2022 and windows-2025, install through uninstall. Docs in English and German.
+Updated: The server answers expinstaller/script/bat with installer.bat (a download named exp-installer.bat, five-minute
+cache), and any script name it does not know with 404. Before, every name (ps1 included, on 0.0.0.5) answered
+installer.sh. /installer.bat and /install.ps1 at the site root are a documented vhost proposal (doc/routes.md).
+
 Added: Windows: install.ps1 (irm https://install.exponential.earth/expinstaller/script/ps1 | iex) brings PHP for Windows (NTS
 x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
 same launcher as on Linux and macOS.
