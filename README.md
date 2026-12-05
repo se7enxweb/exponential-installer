@@ -34,11 +34,29 @@ EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan
 
 ## Choosing the Exponential version
 
-`--version=<v>` installs that Exponential: `dev-main`, `6.0.14`, `6.0.15` (once tagged) and every later tag. The list
-comes from the server at run time (`exp-install versions`), so a new tag is offered the day it is made. The default
-is the newest stable tag that has the unattended install (`exp:install`, 6.0.15 and later), and `dev-main` until
-that tag exists. Versions before 6.0.15 install through their own setup wizard with a generated `kickstart.ini`;
-steps that only exist from 6.0.15 on (built-in Smarty) are skipped there.
+`--version=<v>` installs that Exponential: every release from `6.0.0` to `6.0.14`, and `dev-main` (the 6.0.15
+line). The list comes from the server at run time (`exp-install versions`), so a new tag is offered the day it is
+made. `dev-main` installs with the kernel's unattended install (`exp:install`); 6.0.0 to 6.0.14 install through
+their own setup wizard with a generated `kickstart.ini`, served by PHP's own server (Velocity arrived with 6.0.15).
+Every version is proven in CI on PHP 8.1 and 8.5 (front page and an administrator login). 6.0.0 has no SQLite: use
+`--db=mysql` or `--db=pgsql`. The full table, with what each version skips: [docs/en/versions.md](docs/en/versions.md).
+
+## After the install
+
+Every install ends with a results report: what is where, how to reach it, the native commands that control each
+service, the logs and the next steps. It is saved in the install and shown again with `exp-install report`.
+
+```
+exp-install report  [--path=<install>]               the results again (--json for scripts)
+exp-install status  [web|cron|all]                   the live state, and the front page
+exp-install start|stop|restart|reload [web|cron|all] prints the native command, then runs it
+exp-install uninstall [--dry-run] [--keep-data] [--keep-db] [--yes]
+curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --uninstall
+```
+
+The uninstall removes exactly what the installer created (from its journals), in reverse order, and nothing else.
+Details: [results](docs/en/results.md), [services](docs/en/services.md), [uninstall](docs/en/uninstall.md),
+[troubleshooting](docs/en/troubleshooting.md); German: [docs/de](docs/de).
 
 ## How it works
 
@@ -69,7 +87,10 @@ exp-install site add <host>          another site on its own host name
 exp-install node add web|db|cache    prepare this machine as a cluster node
 exp-install cluster join             make an installation a DFS cluster node
 exp-install channel [stable|beta|main]
-exp-install versions                 the Exponential versions --version=<v> accepts (dev-main, 6.0.14, 6.0.15 ...)
+exp-install versions                 the Exponential versions --version=<v> accepts (6.0.0 ... 6.0.14, dev-main)
+exp-install report|status            the results of an install again; the live state of its services
+exp-install start|stop|restart|reload [service]   the services of an install, printing each native command
+exp-install uninstall                remove exactly what the installer added (--dry-run, --keep-data, --keep-db)
 exp-install self-version             the installer's own version (also -V)
 exp-install upgrade [site folder]    through xne: plan, verified backup, upgrade, automatic rollback
 exp-install rollback [run-id]        what a run can undo; --xne rolls back an upgrade with xne

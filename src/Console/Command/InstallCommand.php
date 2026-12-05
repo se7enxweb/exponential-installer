@@ -35,9 +35,17 @@ once. On a terminal you get 5 seconds to choose Custom install, a recipe or Plan
   exp-install --recipe=multisite      run one recipe
   exp-install --plan                  show the steps, change nothing
   exp-install --domain=example.com    quickstart with a vhost and Let's Encrypt
-  exp-install --version=6.0.14       this Exponential version (exp-install versions lists them; default:
-                                      the newest stable tag with exp:install, else dev-main); -V: exp-install's own
-  EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan sets the same.
+  exp-install --version=6.0.14       this Exponential version: 6.0.0 ... 6.0.14 or dev-main (exp-install versions
+                                      lists them; default: the newest stable tag with exp:install, else dev-main)
+  EXP_INSTALL_MODE=quickstart|custom|recipe:<name>|plan sets the same. -V: exp-install's own version.
+
+Afterwards (the install's folder with --path, or run inside it):
+  exp-install report                  the results again: what is where, access, native commands, logs, next steps
+  exp-install status|start|stop|restart|reload [web|cron|all]   each prints the native command it runs
+  exp-install uninstall [--dry-run] [--keep-data] [--keep-db]   removes exactly what the installer added
+
+Nothing waits silently: a heartbeat every 5 s in plain output, EXP_INSTALL_STEP_TIMEOUT (default 1800 s) per step,
+Ctrl-C stops at the next clean point (run again to continue).
 
 Privacy: the server counts downloads without storing IPs (a daily-salted hash, deleted after 30 days). Install
 results are sent only if you say yes (asked once; off in --yes and CI unless EXP_INSTALL_TELEMETRY=1). A failed
