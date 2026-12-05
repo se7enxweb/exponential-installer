@@ -6,6 +6,7 @@ Which web server serves a site, and how to choose another.
     exp-install --set=serve=qbix          # Exponential Velocity (6.0.15 and later)
     exp-install --set=serve=apache-fpm    # Apache httpd with a PHP-FPM pool of the site
     exp-install --set=serve=nginx-fpm     # nginx with a PHP-FPM pool of the site
+    exp-install --set=serve=openlitespeed # OpenLiteSpeed with a PHP-FPM pool of the site
     exp-install --set=serve=caddy-frankenphp   # Caddy with FrankenPHP: one binary, PHP built in, no PHP-FPM
     exp-install --set=serve=php           # PHP's own server: development only
 
@@ -60,6 +61,25 @@ version (6.0.0 on, also those before Velocity). It is chosen only when asked for
 
 Uninstall stops it and removes the unit, the binary and the configuration.
 
+## OpenLiteSpeed with PHP-FPM
+
+`--set=serve=openlitespeed` serves the site with OpenLiteSpeed, for every Exponential version. It is chosen only when
+asked for. PHP runs in the site's own PHP-FPM pool, as with Apache and nginx (an OpenLiteSpeed FastCGI app on the
+pool's socket instead of LSAPI), so every stack runs the same PHP and a switch between them shares the pool.
+
+| What | Where |
+|---|---|
+| The packages | `openlitespeed` from LiteSpeed's own repository (`rpms.litespeedtech.com`), added with its signing key checked against a sha256 pinned in the installer: `/etc/apt/keyrings/exp-install-litespeed.gpg` with `/etc/apt/sources.list.d/exp-install-litespeed.list` (signed-by), or `/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed` with `/etc/yum.repos.d/exp-install-litespeed.repo`. Its dependencies (LiteSpeed's `lsphp83` packages) arrive with it; all of it is journaled and removed by uninstall. |
+| The server configuration | one line at the end of `/usr/local/lsws/conf/httpd_config.conf`: `include /usr/local/lsws/conf/exp-install`. Uninstall takes it out again when no other site of the installer is left there. |
+| The site | `/usr/local/lsws/conf/exp-install/exp<id>.conf` (the virtual host and one listener per port) and `/usr/local/lsws/conf/vhosts/exp<id>/vhconf.conf`: the kernel's translation of `.htaccess_root` (`doc/eng-us/examples/web-servers/openlitespeed-vhost.conf`), front controllers an older version does not have left out |
+| PHP-FPM | the site's pool on `/run/exp<id>-fpm.sock`, its socket in OpenLiteSpeed's group (`nobody`/`nogroup` on Debian, `nobody` on the RHEL family) |
+| Checks and reloads | `openlitespeed -t` before every reload; `systemctl reload lshttpd` (`lswsctrl restart`, a graceful restart) |
+| Logs | `var/log/ols-error.log`, `var/log/ols-access.log` |
+
+OpenLiteSpeed's own defaults stay as the package ships them: its example site on port 8088 and WebAdmin on 7080.
+Port 8088 is also Velocity's default; a host that runs both gives one of them another port. Saving the server
+configuration in WebAdmin may rewrite `httpd_config.conf`: check that the include line is still there afterwards.
+
 ## The server-stack plugin API
 
 A stack is a step action (see the plugin section of the README) with the name `stack.serve` or a vendor-prefixed name
@@ -83,9 +103,9 @@ reverse order, and nothing else.
     exp-install server switch apache-fpm --set=path=/srv/exponential --set=allow_gap=1   # without nftables
 
 `server switch` moves an install to another stack without a refused request, in any direction between Apache +
-PHP-FPM (`apache-fpm`), nginx + PHP-FPM (`nginx-fpm`), Caddy + FrankenPHP (`caddy-frankenphp`) and Exponential
+PHP-FPM (`apache-fpm`), nginx + PHP-FPM (`nginx-fpm`), OpenLiteSpeed + PHP-FPM (`openlitespeed`), Caddy + FrankenPHP (`caddy-frankenphp`) and Exponential
 Velocity (`velocity` or `qbix`); PHP's own server and Velocity's other engines can be switched away from. The short
-names `apache`, `nginx` and `caddy` work as well. It reads the install's report (which stack serves it, on which
+names `apache`, `nginx`, `ols` and `caddy` work as well. It reads the install's report (which stack serves it, on which
 port), then:
 
 1. **Side port.** The new stack starts on a free port beside the front port (front + 10000): its packages when
@@ -121,7 +141,8 @@ services, the engine, and a `history` entry for the run); uninstall removes both
 CI proves it on every change: Debian 12 Apache to nginx, Apache to Velocity, Velocity to Caddy and PHP's own server
 (Exponential 6.0.14) to Apache; Rocky Linux 9 nginx to Apache, nginx to Velocity and Caddy (Exponential 6.0.14) to
 nginx. Each runs under a probe that asks for the front page every 50 ms during the switch, with no failed request
-allowed, checks the static file and the report afterwards, then is uninstalled back to the state before.
+allowed, checks the static file and the report afterwards; also Debian 12 nginx to OpenLiteSpeed and Rocky Linux 9
+OpenLiteSpeed (Exponential 6.0.14) to Apache, then is uninstalled back to the state before.
 
 ## Automatic failover
 
@@ -151,5 +172,5 @@ starts again, five checks move it back, then uninstall leaves the host as before
 
 ## Coming next
 
-OpenLiteSpeed (with nginx in front), Apache behind nginx, IIS on Windows, Velocity behind
+nginx in front of OpenLiteSpeed, Apache behind nginx, IIS on Windows, Velocity behind
 Apache or nginx with a domain and TLS, switching with TLS, Caddy and Velocity as failover stacks (see the design).

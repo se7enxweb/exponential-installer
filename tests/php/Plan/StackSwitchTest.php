@@ -205,7 +205,8 @@ final class StackSwitchTest extends TestCase
 
     public function testEveryStackIsATargetAndVelocityMovesThroughABridge(): void
     {
-        self::assertSame(['apache-fpm', 'nginx-fpm', 'caddy-frankenphp', 'qbix'], StackSwitch::TARGETS);
+        self::assertSame(['apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp', 'qbix'], StackSwitch::TARGETS);
+        self::assertSame('vhost', StackSwitch::kind('openlitespeed'));
         self::assertSame('vhost', StackSwitch::kind('nginx-fpm'));
         self::assertSame('caddy', StackSwitch::kind('caddy-frankenphp'));
         self::assertSame('velocity', StackSwitch::kind('qbix'));

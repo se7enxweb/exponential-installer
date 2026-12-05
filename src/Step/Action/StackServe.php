@@ -13,7 +13,9 @@ use Exponential\Installer\Support\Heartbeat;
 use Exponential\Installer\Telemetry\ErrorClass;
 
 /**
- * Serves a site with Apache + PHP-FPM or nginx + PHP-FPM (stack apache-fpm or nginx-fpm).
+ * Serves a site with Apache + PHP-FPM, nginx + PHP-FPM or OpenLiteSpeed + PHP-FPM (stack apache-fpm, nginx-fpm or
+ * openlitespeed). OpenLiteSpeed comes from LiteSpeed's own package repository (its signing key pinned by sha256 here);
+ * it reaches PHP through the site's PHP-FPM pool like the other two, so every stack runs the same PHP.
  *
  * - The web server comes from the distribution when it is missing; the exact packages that arrive are journaled, so
  *   an uninstall removes those and no other.
@@ -57,7 +59,29 @@ final class StackServe extends BaseAction
     }
 
     /** Where the web server packages put files of their own outside the package database. */
-    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd'];
+    public const PACKAGE_ROOTS = ['/var/www', '/var/lib/apache2', '/var/lib/nginx', '/var/lib/httpd', '/usr/share/nginx', '/usr/share/httpd', '/etc/apache2', '/etc/nginx', '/etc/httpd', '/etc/systemd', self::OLS_ROOT];
+
+    /** Where OpenLiteSpeed lives (its packages install there, whatever the distribution). */
+    public const OLS_ROOT = '/usr/local/lsws';
+
+    /**
+     * LiteSpeed's package repository: the signing key's URL and sha256 (checked before the key is trusted), the
+     * repository line. Debian's Release is signed with the RSA key 3E892522DB44E1B063D366C5011AA62DEDA1F085, the
+     * EL packages with the DSA key 42259994257E19EB6A91CA853F6F627083084D0E (the one LiteSpeed's own repo script uses up
+     * to EL 9; the 2025 key from EL 10 on).
+     */
+    public const LITESPEED_REPO = [
+        'apt' => ['key' => 'https://rpms.litespeedtech.com/debian/lst_repo.gpg', 'sha256' => '186cd78298b9349134c38130f48b015e87fc228b9a9ca9aeb0c65e47630ed2d5',
+                  'keyring' => '/etc/apt/keyrings/exp-install-litespeed.gpg', 'list' => '/etc/apt/sources.list.d/exp-install-litespeed.list'],
+        'dnf' => ['key' => 'https://rpms.litespeedtech.com/centos/RPM-GPG-KEY-litespeed', 'sha256' => '206ba9938dae248ad2eb2802f931276964d810f97eb219ae8c366d73982012b5',
+                  'key10' => 'https://rpms.litespeedtech.com/centos/RPM-GPG-KEY-litespeed2025', 'sha256_10' => 'cd0578a8febe98cb7d7d437a73419b8407ddd98cd848f2c9c7fdd288d768af01',
+                  'keyring' => '/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed', 'list' => '/etc/yum.repos.d/exp-install-litespeed.repo'],
+    ];
+
+    public static function label(string $stack): string
+    {
+        return ['apache-fpm' => 'Apache', 'nginx-fpm' => 'nginx', 'openlitespeed' => 'OpenLiteSpeed'][$stack] ?? $stack;
+    }
 
     public function name(): string
     {
@@ -67,13 +91,13 @@ final class StackServe extends BaseAction
     public function schema(): array
     {
         $s = ['type' => 'string'];
-        return self::object(['path' => $s, 'url' => $s, 'stack' => ['enum' => ['apache-fpm', 'nginx-fpm']], 'server_name' => $s,
+        return self::object(['path' => $s, 'url' => $s, 'stack' => ['enum' => ['apache-fpm', 'nginx-fpm', 'openlitespeed']], 'server_name' => $s,
             'beside' => ['type' => 'boolean'], 'extra_ports' => ['type' => 'array', 'items' => ['type' => 'integer']]], ['path', 'url', 'stack']);
     }
 
     public function describe(array $with): string
     {
-        return ($with['stack'] === 'apache-fpm' ? 'Apache' : 'nginx') . " with PHP-FPM serves {$with['url']}";
+        return self::label((string) $with['stack']) . " with PHP-FPM serves {$with['url']}";
     }
 
     public static function id(string $path): string
@@ -85,10 +109,18 @@ final class StackServe extends BaseAction
      * Where things go on this distribution family. The commands call the server binary itself where the distribution's
      * control script would go through systemctl (apachectl on RHEL does), so they also work without systemd.
      *
-     * @return array{packages:list<string>,vhost:string,enable_link:?string,service:string,web_user:string,test:list<string>,reload:list<string>,start:list<string>,stop:list<string>}
+     * @return array{packages:list<string>,vhost:string,enable_link:?string,service:string,web_user:string,web_group?:string,test:list<string>,reload:list<string>,start:list<string>,stop:list<string>}
      */
     public static function layout(string $stack, string $pm, string $id): array
     {
+        if ($stack === 'openlitespeed') {
+            // the server configuration includes conf/exp-install; the site's vhconf.conf sits where OpenLiteSpeed keeps
+            // its virtual hosts. It runs as nobody (nogroup on Debian), and its control script reloads gracefully.
+            $ctl = self::OLS_ROOT . '/bin/lswsctrl';
+            return ['packages' => ['openlitespeed'], 'vhost' => self::OLS_ROOT . "/conf/exp-install/$id.conf", 'enable_link' => null, 'service' => 'lshttpd',
+                'web_user' => 'nobody', 'web_group' => $pm === 'apt' ? 'nogroup' : 'nobody',
+                'test' => [self::OLS_ROOT . '/bin/openlitespeed', '-t'], 'reload' => [$ctl, 'restart'], 'start' => [$ctl, 'start'], 'stop' => [$ctl, 'stop']];
+        }
         $apache = $stack === 'apache-fpm';
         return match ($pm) {
             'apt' => $apache
@@ -144,9 +176,10 @@ final class StackServe extends BaseAction
         // 1. the web server and the system PHP's FPM, from the distribution when missing; a new web server would
         //    listen on 80 with the distribution's default site, so a port already held by another server stops here
         $installedServers = (array) ($context->facts->get('web_servers') ?? []);
-        $binaries = $with['stack'] === 'apache-fpm' ? ['apache2', 'httpd'] : ['nginx'];
+        $binaries = self::binaries((string) $with['stack']);
         $beside = !empty($with['beside']);
-        if (!$beside && array_intersect($binaries, $installedServers) === []) {
+        // OpenLiteSpeed's own defaults listen on 8088 and 7080 (WebAdmin), never on 80/443
+        if (!$beside && $with['stack'] !== 'openlitespeed' && array_intersect($binaries, $installedServers) === []) {
             foreach ([80, 443] as $p) {
                 $holder = (string) (((array) ($context->facts->get('listeners') ?? []))[$p] ?? '');
                 if ($holder !== '' && !in_array($holder, $binaries, true)) {
@@ -156,6 +189,9 @@ final class StackServe extends BaseAction
             }
         }
         $fpm = $this->fpmBinary($context, $pm);
+        if ($with['stack'] === 'openlitespeed' && !is_file(self::OLS_ROOT . '/bin/openlitespeed')) {
+            $this->litespeedRepository($context, $pm);
+        }
         $want = $l['packages'];
         if ($fpm['package'] !== '') {
             $want[] = $fpm['package'];
@@ -166,10 +202,10 @@ final class StackServe extends BaseAction
         }
         // beside another web server (a server switch): the distribution's own listeners on 80/443 that the other one
         // holds are taken out, journaled with a backup, so this server starts; uninstall puts them back
-        $listenDefault = $beside && self::freeDefaultPorts($with['stack'], $pm, $binaries, (array) ($context->facts->get('listeners') ?? []), $context) !== [];
+        $listenDefault = $beside && $with['stack'] !== 'openlitespeed' && self::freeDefaultPorts($with['stack'], $pm, $binaries, (array) ($context->facts->get('listeners') ?? []), $context) !== [];
 
         // 2. the site's FPM pool and its master
-        $site = self::site($with, $path, $l['web_user'], $listenDefault);
+        $site = self::site($with, $path, $l['web_user'], $listenDefault, $l['web_group'] ?? '');
         $owner = $site['php_user'];
         @mkdir("$path/var/exp-install", 0700, true);
         @mkdir("$path/var/log", 0775, true);
@@ -204,13 +240,14 @@ final class StackServe extends BaseAction
         }
 
         // 3. the virtual host, tested before the server reloads
-        $conf = $with['stack'] === 'apache-fpm' ? Vhost::apache($site) : Vhost::nginx($site);
-        @mkdir(dirname($l['vhost']), 0755, true);
-        file_put_contents($l['vhost'], $conf);
-        $files = [$l['vhost']];
-        if ($l['enable_link'] !== null && !file_exists($l['enable_link'])) {
-            @symlink($l['vhost'], $l['enable_link']);
-            $files[] = $l['enable_link'];
+        $dirsBefore = array_values(array_filter(array_map('dirname', array_keys(self::configFiles($with['stack'], $l, $site))), 'is_dir'));
+        $files = self::writeConfig($with['stack'], $l, $site);
+        $newDirs = array_values(array_diff(array_unique(array_map('dirname', $files)), $dirsBefore));
+        if ($newDirs !== []) {
+            $context->journal->log('created', ['kind' => 'dirs', 'dirs' => $newDirs, 'by' => 'the site\'s web server configuration']);
+        }
+        if ($with['stack'] === 'openlitespeed') {
+            self::olsInclude($context, $l['vhost']);
         }
         $context->journal->log('created', ['kind' => 'files', 'files' => $files]);
         if ($pm === 'apt' && $with['stack'] === 'apache-fpm') {
@@ -223,7 +260,9 @@ final class StackServe extends BaseAction
         }
         $test = $context->runner->run($l['test'], null, [], null, 60);
         if (!$test->ok()) {
-            @unlink($l['vhost']);
+            foreach ($files as $f) {
+                @unlink($f);
+            }
             if ($l['enable_link'] !== null && is_link($l['enable_link'])) {
                 @unlink($l['enable_link']);
             }
@@ -242,7 +281,7 @@ final class StackServe extends BaseAction
         // 4. it answers
         for ($i = 0; $i < 60; $i++) {
             if ($this->answers($context, rtrim($with['url'], '/') . '/')) {
-                return new Outcome(($with['stack'] === 'apache-fpm' ? 'Apache' : 'nginx') . " with PHP-FPM serves {$with['url']}", ['vhost' => $l['vhost']],
+                return new Outcome(self::label((string) $with['stack']) . " with PHP-FPM serves {$with['url']}", ['vhost' => $l['vhost']],
                     ['engine' => $with['stack'], 'services' => $this->services($with, $context), 'vhost' => $l['vhost'], 'listen_default' => $listenDefault]);
             }
             Heartbeat::sleep(0.5);
@@ -253,12 +292,12 @@ final class StackServe extends BaseAction
     /**
      * The site as the configuration builders take it (Vhost).
      *
-     * @return array{id:string,root:string,server_name:string,port:int,socket:string,php_user:string,web_user:string,htaccess:string,front_controllers:list<string>,extra_ports:list<int>,listen_default:bool}
+     * @return array{id:string,root:string,server_name:string,port:int,socket:string,php_user:string,web_user:string,web_group?:string,htaccess:string,front_controllers:list<string>,extra_ports:list<int>,listen_default:bool}
      */
-    public static function site(array $with, string $path, string $webUser, bool $listenDefault): array
+    public static function site(array $with, string $path, string $webUser, bool $listenDefault, string $webGroup = ''): array
     {
         $id = self::id($path);
-        return [
+        return ($webGroup !== '' ? ['web_group' => $webGroup] : []) + [
             'id' => $id, 'root' => $path, 'server_name' => (string) (($with['server_name'] ?? '') ?: (parse_url((string) $with['url'], PHP_URL_HOST) ?: 'localhost')),
             'port' => (int) (parse_url((string) $with['url'], PHP_URL_PORT) ?: 80), 'socket' => "/run/$id-fpm.sock",
             'php_user' => function_exists('posix_getpwuid') ? (string) (posix_getpwuid((int) @fileowner($path))['name'] ?? 'root') : 'root',
@@ -474,6 +513,113 @@ final class StackServe extends BaseAction
         return $out;
     }
 
+    /** The process names a stack's web server listens under. @return list<string> */
+    public static function binaries(string $stack): array
+    {
+        return match ($stack) {
+            'apache-fpm' => ['apache2', 'httpd'],
+            'openlitespeed' => ['openlitespeed', 'lshttpd', 'litespeed'],
+            default => ['nginx'],
+        };
+    }
+
+    /**
+     * The configuration files of a stack for a site, path => text (pure): the vhost of Apache or nginx; OpenLiteSpeed's
+     * server-level file (virtual host and listeners) and its vhconf.conf.
+     *
+     * @param array<string,mixed> $l
+     * @param array<string,mixed> $site
+     * @return array<string,string>
+     */
+    public static function configFiles(string $stack, array $l, array $site): array
+    {
+        if ($stack === 'openlitespeed') {
+            $vhconf = self::OLS_ROOT . "/conf/vhosts/{$site['id']}/vhconf.conf";
+            return [$vhconf => Vhost::olsVhost($site), (string) $l['vhost'] => Vhost::olsServer($site, $vhconf)];
+        }
+        return [(string) $l['vhost'] => $stack === 'apache-fpm' ? Vhost::apache($site) : Vhost::nginx($site)];
+    }
+
+    /**
+     * Writes the configuration (the enable link of Debian's Apache included) and returns the files written.
+     *
+     * @param array<string,mixed> $l
+     * @param array<string,mixed> $site
+     * @return list<string>
+     */
+    public static function writeConfig(string $stack, array $l, array $site): array
+    {
+        $files = [];
+        foreach (self::configFiles($stack, $l, $site) as $file => $text) {
+            @mkdir(dirname($file), 0755, true);
+            file_put_contents($file, $text);
+            $files[] = $file;
+        }
+        if ($l['enable_link'] !== null && !file_exists((string) $l['enable_link'])) {
+            @symlink((string) $l['vhost'], (string) $l['enable_link']);
+            $files[] = (string) $l['enable_link'];
+        }
+        return $files;
+    }
+
+    /** The line OpenLiteSpeed's server configuration gets, so it reads the sites of the installer. */
+    public const OLS_INCLUDE = 'include ' . self::OLS_ROOT . '/conf/exp-install';
+
+    /**
+     * OpenLiteSpeed reads conf/exp-install through one include line at the end of its server configuration; journaled
+     * as a line, so uninstall takes it out again once no other site of the installer is left in that folder.
+     */
+    public static function olsInclude(Context $context, string $own): void
+    {
+        $main = self::OLS_ROOT . '/conf/httpd_config.conf';
+        $text = (string) @file_get_contents($main);
+        if ($text === '' || preg_match('/^' . preg_quote(self::OLS_INCLUDE, '/') . '\s*$/m', $text)) {
+            return;
+        }
+        file_put_contents($main, rtrim($text, "\n") . "\n\n# exp-install: the Exponential sites it set up\n" . self::OLS_INCLUDE . "\n");
+        $context->journal->log('changed', ['path' => $main, 'line_added' => self::OLS_INCLUDE, 'comment' => '# exp-install: the Exponential sites it set up',
+            'unless_dir_has' => dirname($own), 'own' => $own, 'why' => 'OpenLiteSpeed reads the installer\'s sites from ' . dirname($own)]);
+    }
+
+    /** LiteSpeed's package repository, its key checked against the pinned sha256 first; every file journaled. */
+    private function litespeedRepository(Context $context, string $pm): void
+    {
+        $family = $pm === 'apt' ? 'apt' : (in_array($pm, ['dnf', 'yum'], true) ? 'dnf' : '');
+        if ($family === '') {
+            throw new StepFailed('OpenLiteSpeed comes from LiteSpeed\'s repository for apt and dnf; this host has ' . ($pm ?: 'no package manager'), ErrorClass::PACKAGE_MANAGER);
+        }
+        $r = self::LITESPEED_REPO[$family];
+        $codename = (string) ($context->facts->get('os_codename') ?: self::osRelease('VERSION_CODENAME'));
+        $major = (int) self::osRelease('VERSION_ID');
+        [$keyUrl, $sha] = $family === 'dnf' && $major >= 10 ? [$r['key10'], $r['sha256_10']] : [$r['key'], $r['sha256']];
+        @mkdir(dirname($r['keyring']), 0755, true);
+        try {
+            $context->http->download($keyUrl, $r['keyring'], $sha, $context->progress('LiteSpeed key'));
+        } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
+            @unlink($r['keyring']);
+            throw new StepFailed($e->getMessage(), ErrorClass::CHECKSUM);
+        }
+        chmod($r['keyring'], 0644);
+        $line = $family === 'apt'
+            ? "# LiteSpeed's repository for OpenLiteSpeed, written by exp-install (removed by exp-install uninstall)\ndeb [signed-by={$r['keyring']}] http://rpms.litespeedtech.com/debian/ $codename main\n"
+            : "# LiteSpeed's repository for OpenLiteSpeed, written by exp-install (removed by exp-install uninstall)\n[exp-install-litespeed]\nname=LiteSpeed for OpenLiteSpeed\n"
+              . "baseurl=http://rpms.litespeedtech.com/centos/\$releasever/\$basearch/\nenabled=1\ngpgcheck=1\ngpgkey=file://{$r['keyring']}\n\n"
+              . "[exp-install-litespeed-update]\nname=LiteSpeed updates for OpenLiteSpeed\nbaseurl=http://rpms.litespeedtech.com/centos/\$releasever/update/\$basearch/\nenabled=1\ngpgcheck=1\ngpgkey=file://{$r['keyring']}\n";
+        file_put_contents($r['list'], $line);
+        $context->journal->log('created', ['kind' => 'files', 'files' => [$r['keyring'], $r['list']], 'by' => 'LiteSpeed\'s repository']);
+        $context->line("LiteSpeed's repository added ({$r['list']}, key sha256 " . substr($sha, 0, 12) . '...)');
+    }
+
+    private static function osRelease(string $key): string
+    {
+        foreach (@file('/etc/os-release') ?: [] as $l) {
+            if (preg_match('/^' . $key . '="?([^"\n]*)"?/', $l, $m)) {
+                return $m[1];
+            }
+        }
+        return '';
+    }
+
     /** The services of this stack with their native commands (report, start/stop, uninstall). @return list<array<string,mixed>> */
     public function services(array $with, Context $context): array
     {
@@ -481,13 +627,13 @@ final class StackServe extends BaseAction
         $id = self::id($path);
         $l = self::layout($with['stack'], (string) $context->facts->get('package_manager'), $id);
         $systemd = (bool) $context->facts->get('systemd');
-        $name = $with['stack'] === 'apache-fpm' ? 'Apache' : 'nginx';
+        $name = self::label((string) $with['stack']);
         $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
         $web = $systemd
             ? ['start' => "systemctl start {$l['service']}", 'stop' => "systemctl stop {$l['service']}", 'restart' => "systemctl restart {$l['service']}",
                'reload' => "systemctl reload {$l['service']}", 'status' => "systemctl status {$l['service']} --no-pager"]
             : ['start' => implode(' ', $l['start']), 'stop' => implode(' ', $l['stop']), 'restart' => implode(' ', $l['stop']) . '; ' . implode(' ', $l['start']),
-               'reload' => implode(' ', $l['reload']), 'status' => 'pgrep -a ' . ($with['stack'] === 'apache-fpm' ? "'apache2|httpd'" : 'nginx')];
+               'reload' => implode(' ', $l['reload']), 'status' => 'pgrep -a ' . ['apache-fpm' => "'apache2|httpd'", 'nginx-fpm' => 'nginx', 'openlitespeed' => 'litespeed'][$with['stack']]];
         $fpmCmd = $systemd
             ? ['start' => "systemctl start $id-fpm", 'stop' => "systemctl stop $id-fpm", 'restart' => "systemctl restart $id-fpm",
                'reload' => "systemctl reload $id-fpm", 'status' => "systemctl status $id-fpm --no-pager"]
@@ -495,7 +641,7 @@ final class StackServe extends BaseAction
                'restart' => "kill -USR2 \$(cat /run/$id-fpm.pid)", 'reload' => "kill -USR2 \$(cat /run/$id-fpm.pid)", 'status' => "ls -l /run/$id-fpm.sock"];
         return [
             ['name' => 'web', 'what' => "$name on port $port (configuration {$l['vhost']}; test it with " . implode(' ', $l['test']) . ')', 'kind' => $with['stack'], 'shared' => true,
-             'commands' => $web, 'logs' => ["$path/var/log/" . ($with['stack'] === 'apache-fpm' ? 'apache' : 'nginx') . '-error.log']],
+             'commands' => $web, 'logs' => ["$path/var/log/" . ['apache-fpm' => 'apache', 'nginx-fpm' => 'nginx', 'openlitespeed' => 'ols'][$with['stack']] . '-error.log']],
             ['name' => 'php', 'what' => "PHP-FPM pool $id (socket /run/$id-fpm.sock, runs as the folder's owner)", 'kind' => 'php-fpm',
              'commands' => $fpmCmd, 'logs' => ["$path/var/log/php-fpm.log"]],
         ];

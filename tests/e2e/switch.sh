@@ -22,12 +22,14 @@ esac
 case "$TO" in
     apache-fpm) SERVER=apache ;;
     nginx-fpm) SERVER=nginx ;;
+    openlitespeed) SERVER=litespeed ;;
     caddy-frankenphp) SERVER=caddy ;;
     *) SERVER='' ;;
 esac
 case "$FROM" in
     apache-fpm) OLD=apache ;;
     nginx-fpm) OLD=nginx ;;
+    openlitespeed) OLD=litespeed ;;
     caddy-frankenphp) OLD=caddy ;;
     *) OLD=none-expected ;;
 esac
