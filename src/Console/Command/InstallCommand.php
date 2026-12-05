@@ -6,8 +6,6 @@ namespace Exponential\Installer\Console\Command;
 
 use Exponential\Installer\Console\BaseCommand;
 use Exponential\Installer\Console\RecipeRunner;
-use Exponential\Installer\Run\Journal;
-use Exponential\Installer\Ui\PlainUi;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -131,71 +129,9 @@ HELP)
             $out->writeln('<error>' . $e->getMessage() . '</error>');
             return self::USAGE;
         }
-        // every answer is checked before the first change, whichever way it came (quickstart, questions, --set)
-        if (array_key_exists('path', $plan->parameters) && ($this->kernel->env['EXP_INSTALL_SKIP_VALIDATION'] ?? '') !== '1') {
-            $offered = null;
-            if (isset($given['version'])) {
-                $offered = array_column($this->kernel->exponentialVersions($channel)['versions'], 'version');
-                $offered = array_values(array_filter($offered, fn ($v) => !str_starts_with($v, 'dev-')));
-                $offered = $offered === [] ? null : $offered;
-            }
-            $check = (new \Exponential\Installer\Plan\InputValidator())->validate($plan->parameters, $this->kernel->facts(), $offered);
-            foreach ($check['notes'] as $note) {
-                $ui->notice('note', $note);
-            }
-            if ($check['problems'] !== [] && $mode !== 'plan') {
-                $ui->finish();
-                if ($in->getOption('json')) {
-                    return $this->json($out, 'install', false, self::REFUSED, ['problems' => $check['problems'], 'notes' => $check['notes']]);
-                }
-                $out->writeln('<error>Nothing was changed. Please fix first:</error>');
-                foreach ($check['problems'] as $n => $problem) {
-                    $out->writeln(sprintf('  %d. %s', $n + 1, $problem));
-                }
-                return self::REFUSED;
-            }
-            foreach ($check['problems'] as $problem) {
-                $ui->notice('warn', $problem);
-            }
-        }
-        $ui->showPlan($plan);
-        $dry = $mode === 'plan';
-        if (!$dry && $mode !== 'quickstart' && !$this->unattended($in) && !$ui->confirm('Run these ' . count($plan->steps) . ' steps?', true)) {
-            $ui->finish();
-            return self::REFUSED;
-        }
-        $journal = $dry || ($this->kernel->env['EXP_INSTALL_NO_JOURNAL'] ?? '') === '1' ? Journal::memory() : Journal::open();
-        $result = $runner->run($plan, $channel, $dry, $journal);
-        $summary = RecipeRunner::summary($result, $journal->file);
-        $report = $dry ? null : \Exponential\Installer\Run\Report::build($result, $plan, $this->kernel->facts(), $journal->file);
-        $reportFile = $report?->save();
-        if ($reportFile !== null) {
-            $summary['Report'] = $reportFile . ' (exp-install report)';
-        }
-        $ui->summary($result->ok, $summary);
-        if (!$dry) {
-            $engine = null;
-            foreach ($result->exports as $e) {
-                $engine = $e['engine'] ?? $engine;
-            }
-            $runner->telemetry($result, $recipe, $mode, $this->unattended($in), array_filter(['db' => $plan->parameters['database'] ?? null, 'engine' => $engine]));
-        }
-        $ui->finish();
-        if ($in->getOption('json')) {
-            $res = $result->toArray() + ['mode' => $mode, 'recipe' => $recipe, 'summary' => $summary, 'report' => $report?->data];
-            return $this->json($out, 'install', $result->ok, self::exitOf($result), $res);
-        }
-        if (!$ui instanceof PlainUi) {
-            // the full screen is gone: keep the essentials in the scrollback
-            (new PlainUi($out, true, (int) $this->kernel->facts()->get('colors') > 0))->summary($result->ok, $summary);
-        }
-        if ($report !== null) {
-            // the full results: what is where, how to reach it, the native commands per service, logs, next steps
-            $out->writeln('');
-            foreach ($report->lines() as $line) {
-                $out->writeln($line);
-            }
-        }
-        return self::exitOf($result);
+        return $this->runPlan($in, $out, $ui, $runner, $plan, $channel, [
+            'command' => 'install', 'recipe' => $recipe, 'mode' => $mode, 'dry' => $mode === 'plan',
+            'confirm' => $mode !== 'quickstart', 'version_given' => isset($given['version']),
+        ]);
     }
 }

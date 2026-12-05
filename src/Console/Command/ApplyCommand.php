@@ -6,8 +6,6 @@ namespace Exponential\Installer\Console\Command;
 
 use Exponential\Installer\Console\BaseCommand;
 use Exponential\Installer\Console\RecipeRunner;
-use Exponential\Installer\Run\Journal;
-use Exponential\Installer\Ui\PlainUi;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -36,7 +34,8 @@ class ApplyCommand extends BaseCommand
         $runner = new RecipeRunner($this->kernel, $ui);
         $recipe = (string) $in->getArgument('recipe');
         try {
-            $plan = $runner->plan($recipe, $this->withVersion($in, $recipe, $this->given($in)), $channel);
+            $given = $this->withVersion($in, $recipe, $this->given($in));
+            $plan = $runner->plan($recipe, $given, $channel);
         } catch (\Throwable $e) {
             if ($in->getOption('json')) {
                 return $this->json($out, $this->getName() ?? 'apply', false, self::USAGE, ['error' => $e->getMessage()]);
@@ -44,28 +43,11 @@ class ApplyCommand extends BaseCommand
             $out->writeln('<error>' . $e->getMessage() . '</error>');
             return self::USAGE;
         }
-        $dry = $this->planOnly || $in->getOption('dry-run');
         $ui->start('Exponential Installer');
         $ui->facts($this->kernel->facts());
-        $ui->showPlan($plan);
-        if (!$dry && !$this->unattended($in) && !$ui->confirm('Run these ' . count($plan->steps) . ' steps?', true)) {
-            $ui->finish();
-            return self::REFUSED;
-        }
-        $journal = $dry || ($this->kernel->env['EXP_INSTALL_NO_JOURNAL'] ?? '') === '1' ? Journal::memory() : Journal::open();
-        $result = $runner->run($plan, $channel, $dry, $journal);
-        $summary = RecipeRunner::summary($result, $journal->file);
-        $ui->summary($result->ok, $summary);
-        if (!$dry) {
-            $runner->telemetry($result, $recipe, 'recipe', $this->unattended($in));
-        }
-        $ui->finish();
-        if ($in->getOption('json')) {
-            return $this->json($out, $this->getName() ?? 'apply', $result->ok, self::exitOf($result), $result->toArray() + ['plan' => $plan->toArray()]);
-        }
-        if (!$ui instanceof PlainUi) {
-            (new PlainUi($out, true, (int) $this->kernel->facts()->get('colors') > 0))->summary($result->ok, $summary);
-        }
-        return self::exitOf($result);
+        return $this->runPlan($in, $out, $ui, $runner, $plan, $channel, [
+            'command' => $this->getName() ?? 'apply', 'recipe' => $recipe, 'mode' => 'recipe',
+            'dry' => $this->planOnly || (bool) $in->getOption('dry-run'), 'confirm' => true, 'version_given' => isset($given['version']),
+        ]);
     }
 }
