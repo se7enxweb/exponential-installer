@@ -42,6 +42,9 @@ final class StackSwitch extends BaseAction
     /** Velocity cannot listen on two ports: while it moves from the side port to the front port, a bridge serves. */
     public const BRIDGE_ENGINE = 'php';
 
+    /** How long new connections are held before a reload, so the ones in flight finish first. */
+    public const DRAIN_SECONDS = 0.5;
+
     /** The install whose bridge runs (for stopping it). */
     private ?string $bridgePath = null;
 
@@ -205,6 +208,9 @@ final class StackSwitch extends BaseAction
                 // reloads, new connections to the side port wait (held) instead of meeting the reload
                 if ($nft) {
                     $handover->hold($id, $side);
+                    // requests already in flight finish before the reload (OpenLiteSpeed's graceful restart resets
+                    // connections still waiting in its queue)
+                    Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
                 $new['on_front'] = true;
                 $this->onPorts($context, $new, $site, $url, [$side], $systemd);
@@ -228,6 +234,9 @@ final class StackSwitch extends BaseAction
                 $gap = $nft ? 0.0 : microtime(true) - $gapStart;
                 if ($nft) {
                     $handover->hold($id, $front);
+                    // requests already in flight finish before the reload (OpenLiteSpeed's graceful restart resets
+                    // connections still waiting in its queue)
+                    Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
                 $this->onPorts($context, $new, $site, $url, [], $systemd);
                 $this->waitHealthy($front, $nft);
