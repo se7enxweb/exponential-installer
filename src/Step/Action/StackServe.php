@@ -363,7 +363,13 @@ final class StackServe extends BaseAction
         $re = $how === 'apache'
             ? '/^(\s*)(Listen\s+(?:\S+:)?(?:' . $alt . ')(?:\s+\S+)?\s*)$/m'
             : '/^(\s*)(listen\s+(?:\[::\]:|[0-9.]+:)?(?:' . $alt . ')\b[^;]*;\s*)$/m';
-        return (string) preg_replace($re, '$1# exp-install (another web server holds this port): $2', $text);
+        $out = (string) preg_replace($re, '$1# exp-install (another web server holds this port): $2', $text, -1, $count);
+        if ($how === 'nginx' && $count > 0) {
+            // an nginx server block without any listen listens on port 80 after all: it gets one that takes no port
+            $out = (string) preg_replace('/^(\s*)(# exp-install \(another web server holds this port\): listen[^\n]*\n)/m',
+                "$1$2$1listen unix:/run/exp-install-nginx-default.sock; # put in by exp-install: this default server takes no port\n", $out, 1);
+        }
+        return $out;
     }
 
     /** A copy of $file under the installer's state folder, for uninstall to restore. */

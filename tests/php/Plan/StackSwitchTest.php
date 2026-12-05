@@ -63,6 +63,7 @@ final class StackSwitchTest extends TestCase
         $nginx = "    server {\n        listen       80;\n        listen       [::]:80;\n        listen 8080;\n        server_name  _;\n";
         $n = StackServe::withoutListen($nginx, [80], 'nginx');
         self::assertSame(2, substr_count($n, '# exp-install'));
+        self::assertSame(1, substr_count($n, 'listen unix:/run/exp-install-nginx-default.sock;'), 'a server block with no listen would take port 80 after all');
         self::assertStringContainsString("        listen 8080;\n", $n);
         self::assertSame(['/etc/nginx/sites-enabled/default' => 'link'], StackServe::defaultListenFiles('nginx-fpm', 'apt'));
         self::assertSame(['/etc/apache2/ports.conf' => 'apache'], StackServe::defaultListenFiles('apache-fpm', 'apt'));
