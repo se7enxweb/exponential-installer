@@ -19,6 +19,8 @@ With options, run the script as a script block:
    pinned in install.ps1 itself, so no unverified binary ever runs. It goes to
    `%ProgramData%\Exponential\installer\php\<version>` (as Administrator; `%LOCALAPPDATA%` otherwise) with a
    `php.ini` for Exponential: intl, xsl, sqlite3, pdo_sqlite, pdo_mysql, gd, mbstring, openssl, curl, zip, sodium.
+   PHP for Windows has no CA bundle: `cacert.pem` beside it is written from the machine's own trusted roots
+   (`Cert:\LocalMachine\Root`) and set as `curl.cainfo` and `openssl.cafile`.
 3. Fetches the signed manifest and checks its **minisign signature with PHP's sodium**, then downloads
    `exp-install.phar` and checks its sha256 from the signed manifest. Any failure stops with exit 3 before anything
    is installed.

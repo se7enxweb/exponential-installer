@@ -19,6 +19,8 @@ Mit Optionen läuft das Skript als Skriptblock:
    install.ps1 selbst festgelegt ist; kein ungeprüftes Programm läuft je. Ziel ist
    `%ProgramData%\Exponential\installer\php\<Version>` (als Administrator; sonst `%LOCALAPPDATA%`) mit einer
    `php.ini` für Exponential: intl, xsl, sqlite3, pdo_sqlite, pdo_mysql, gd, mbstring, openssl, curl, zip, sodium.
+   PHP für Windows bringt keine CA-Liste mit: `cacert.pem` daneben entsteht aus den vertrauenswürdigen Stammzertifikaten
+   der Maschine (`Cert:\LocalMachine\Root`) und gilt als `curl.cainfo` und `openssl.cafile`.
 3. Holt das signierte Manifest und prüft seine **minisign-Signatur mit PHPs sodium**, lädt dann `exp-install.phar` und
    prüft dessen sha256 aus dem signierten Manifest. Jeder Fehler beendet den Lauf mit Exit 3, bevor etwas installiert
    ist.

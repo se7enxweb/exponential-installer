@@ -56,7 +56,19 @@ function Test-Sha256([string]$File, [string]$Expected, [string]$What) {
 }
 
 # PHP's settings for the launcher and for IIS (FastCGI): the extensions Exponential needs, sodium for the signature
+# PHP for Windows has no CA bundle: the machine's own trusted roots (Cert:\LocalMachine\Root) as PEM, for curl and openssl
+function Write-CaBundle([string]$File) {
+    $sb = New-Object Text.StringBuilder
+    foreach ($c in (Get-ChildItem Cert:\LocalMachine\Root)) {
+        [void]$sb.Append("-----BEGIN CERTIFICATE-----`n")
+        [void]$sb.Append([Convert]::ToBase64String($c.RawData, 'InsertLineBreaks').Replace("`r`n", "`n"))
+        [void]$sb.Append("`n-----END CERTIFICATE-----`n")
+    }
+    [IO.File]::WriteAllText($File, $sb.ToString(), (New-Object Text.ASCIIEncoding))
+}
+
 function Write-PhpIni([string]$Dir) {
+    Write-CaBundle "$Dir\cacert.pem"
     $ini = @"
 ; written by exp-install.ps1: PHP for Exponential (CLI and IIS FastCGI)
 extension_dir = "$Dir\ext"
@@ -78,6 +90,8 @@ max_execution_time = 300
 upload_max_filesize = 64M
 post_max_size = 64M
 date.timezone = UTC
+curl.cainfo = "$Dir\cacert.pem"
+openssl.cafile = "$Dir\cacert.pem"
 cgi.fix_pathinfo = 1
 cgi.force_redirect = 0
 fastcgi.impersonate = 0
@@ -93,6 +107,7 @@ function Get-Php([string]$Root) {
     $dir = Join-Path $Root "php\$ExpPhpVersion"
     $exe = Join-Path $dir 'php.exe'
     if ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath "$dir\.sha256") -and ((Get-Content -LiteralPath "$dir\.sha256" -Raw).Trim() -eq $ExpPhpSha256)) {
+        if (-not (Test-Path -LiteralPath "$dir\cacert.pem")) { Write-PhpIni $dir }
         return $exe
     }
     # PHP for Windows needs the Visual C++ 2015-2022 runtime (x64)
