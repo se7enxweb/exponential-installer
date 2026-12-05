@@ -89,7 +89,7 @@ final class Kernel
      * The Exponential versions to choose from: the server's /api/v1/versions (when it carries the support data of
      * each version), else Packagist, else dev-main.
      *
-     * @return array{default:string,versions:list<array{version:string,kind:string,unattended:bool}>}
+     * @return array{default:string,versions:list<array<string,mixed>>}
      */
     public function exponentialVersions(string $channel = 'stable'): array
     {
