@@ -122,7 +122,8 @@ port), then:
    never stopped while it may serve other sites; one the installer brought only for this site is stopped and disabled
    when it still holds the port); Caddy stops and its unit is disabled; Velocity or PHP's own server stops. Apache,
    nginx and Caddy then take the front port as well (both ports for a moment, a graceful reload), the redirect table
-   goes, then the side port goes. Open connections finish where they are.
+   goes, then the side port goes (OpenLiteSpeed's side listener goes at its next graceful restart: a restart only for
+   that reset a request under load). Open connections finish where they are.
    Velocity listens on one port, so it moves by a restart: a bridge, Velocity's php engine (PHP's own server with the
    kernel's router) on a further side port, takes the redirect while Velocity stops on the side port and starts on the front port; Velocity is
    asked on the front port past the redirect, then the redirect goes and the bridge stops. After a switch from

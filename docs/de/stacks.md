@@ -127,7 +127,8 @@ Bericht der Installation (welcher Stack sie ausliefert, auf welchem Port), dann:
    wird nie gestoppt, solange er andere Sites ausliefern könnte; einen, den der Installer nur für diese Site gebracht
    hat, stoppt und deaktiviert er, wenn er den Port noch hält); Caddy stoppt und seine Unit wird deaktiviert; Velocity
    oder PHPs eigener Server stoppt. Apache, nginx und Caddy übernehmen dann zusätzlich den Frontport (kurz beide
-   Ports, ein sanftes Neuladen), die Umleitungstabelle verschwindet, dann der Nebenport. Offene Verbindungen laufen zu
+   Ports, ein sanftes Neuladen), die Umleitungstabelle verschwindet, dann der Nebenport (der Nebenport-Listener von
+   OpenLiteSpeed beim nächsten sanften Neustart: ein Neustart nur dafür setzte unter Last eine Anfrage zurück). Offene Verbindungen laufen zu
    Ende, wo sie sind.
    Velocity lauscht auf einem Port und zieht daher mit einem Neustart um: eine Brücke, die php-Engine von Velocity (PHPs eigener
    Server mit dem Router des Kernels) auf einem weiteren Nebenport, übernimmt die Umleitung, während Velocity auf dem Nebenport stoppt und auf

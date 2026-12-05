@@ -235,17 +235,24 @@ final class StackSwitch extends BaseAction
                 }
                 $this->verify($context, $report, $url, $path);
                 $gap = $nft ? 0.0 : microtime(true) - $gapStart;
-                if ($hold) {
+                if ($hold && $to !== 'openlitespeed') {
                     $handover->hold($id, $front);
                     // requests already in flight finish before the reload
                     Heartbeat::sleep(self::DRAIN_SECONDS);
                 }
-                $this->onPorts($context, $new, $site, $url, [], $systemd);
-                $this->waitHealthy($front, $nft);
-                if ($hold) {
-                    $handover->unhold($id);
+                if ($to === 'openlitespeed') {
+                    // its configuration loses the side port now; the listener itself goes at OpenLiteSpeed's next
+                    // graceful restart: a restart only for that reset a request under load
+                    $this->writeVhost($context, $new['layout'], $site + ['extra_ports' => []], $to);
+                    $context->journal->log('switch.side-port-gone', ['at' => self::at(), 'listener' => 'at the next restart']);
+                } else {
+                    $this->onPorts($context, $new, $site, $url, [], $systemd);
+                    $this->waitHealthy($front, $nft);
+                    if ($hold) {
+                        $handover->unhold($id);
+                    }
+                    $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
                 }
-                $context->journal->log('switch.side-port-gone', ['at' => self::at()]);
             }
             if ($kind === 'velocity') {
                 $gap = $nft ? 0.0 : microtime(true) - $gapStart;
