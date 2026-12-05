@@ -10,6 +10,8 @@ declare(strict_types=1);
  *   bin/release phar --out=build/exp-install.phar [--version=X]
  *   bin/release installer --out=build/installer.sh --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
  *   bin/release installer-ps1 --out=build/install.ps1 --base=URL --pubkey=FILE [--version=X] [--php-base=URL]
+ *   bin/release installer-bat --out=build/installer.bat --base=URL --ps1=build/install.ps1 [--version=X]
+ *                         the cmd launcher; it runs only an install.ps1 whose sha256 is the one of --ps1
  *   bin/release manifest --out=DIR --channel=C --base=URL --key=FILE --phar=FILE [--version=X] [--php-base=URL]
  *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig
  *   bin/release resign <manifest.json> --key=FILE [--days=7]   new issued/expires, new signature (weekly timer)
@@ -29,7 +31,7 @@ $cmd = array_shift($args) ?? 'help';
 $opts = [];
 $pos = [];
 foreach ($args as $a) {
-    if (preg_match('/^--([a-z-]+)=(.*)$/s', $a, $m)) {
+    if (preg_match('/^--([a-z0-9-]+)=(.*)$/s', $a, $m)) {
         $opts[$m[1]] = $m[2];
     } elseif (str_starts_with($a, '--')) {
         $opts[substr($a, 2)] = true;
@@ -201,6 +203,30 @@ switch ($cmd) {
         // Windows line endings: PowerShell 5.1 reads either, Notepad and signing tools expect CRLF
         file_put_contents($out, str_replace("\n", "\r\n", str_replace("\r\n", "\n", $script)));
         echo "PASS: $out sha256 " . hash_file('sha256', $out) . "\n";
+        exit(0);
+
+    case 'installer-bat':
+        // installer.bat, the cmd launcher: fetches install.ps1 and runs it only when its sha256 is the one built here
+        $out = opt($opts, 'out');
+        $ps1 = opt($opts, 'ps1');
+        if (!is_file($ps1)) {
+            fwrite(STDERR, "FAIL: no $ps1 (build install.ps1 first)\n");
+            exit(1);
+        }
+        $script = strtr((string) file_get_contents("$root/src/bat/installer.bat.in"), [
+            '@VERSION@' => version($root, $opts),
+            '@BASE_URL@' => rtrim(opt($opts, 'base'), '/'),
+            '@PS1_SHA256@' => hash_file('sha256', $ps1),
+        ]);
+        // cmd.exe needs CRLF (labels and goto misbehave with LF) and reads the file in the OEM code page: ASCII only
+        $script = str_replace("\n", "\r\n", str_replace("\r\n", "\n", $script));
+        if (preg_match('/[^\x09\x0a\x0d\x20-\x7e]/', $script) || preg_match('/@[A-Z0-9_]+@/', $script)) {
+            fwrite(STDERR, "FAIL: installer.bat would hold a non-ASCII character or an unreplaced placeholder\n");
+            exit(1);
+        }
+        @mkdir(dirname($out), 0755, true);
+        file_put_contents($out, $script);
+        echo "PASS: $out sha256 " . hash_file('sha256', $out) . ' (runs install.ps1 sha256 ' . hash_file('sha256', $ps1) . ")\n";
         exit(0);
 
     case 'windows-php':

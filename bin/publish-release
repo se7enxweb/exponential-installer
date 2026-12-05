@@ -6,11 +6,14 @@
 #
 # build   checks that src/Version.php, ezinfo.php and extension.xml carry <version>, that the tree is clean and that
 #         no tag v<version> exists yet (a pushed tag is permanent), then writes build/release-<version>/: the phar,
-#         installer.sh, install.ps1 (served like installer.sh with a short cache; dl/ gets only the versioned dl/install-<V>.ps1, as dl/ is cached immutable) and PHP for Windows (dl/php/), the bundle under a content-hashed name, the signed manifests of every channel, SHA256SUMS and
-#         its signature. Nothing leaves the machine.
+#         installer.sh, install.ps1 and installer.bat (served like installer.sh with a short cache; dl/ gets only the
+#         versioned dl/install-<V>.ps1 and dl/installer-<V>.bat, as dl/ is cached immutable; installer.bat pins the
+#         sha256 of install.ps1) and PHP for Windows (dl/php/), the bundle under a content-hashed name, the signed
+#         manifests of every channel, SHA256SUMS and its signature. Nothing leaves the machine.
 # publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
 #         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
-# verify  fetches installer.sh, the manifest and the phar from the live site and checks the sums and signature.
+# verify  fetches installer.sh, install.ps1, installer.bat, the manifest and the phar from the live site and checks the
+#         sums, the signature, the five-minute cache of the scripts and that an unknown script name is 404.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CMD=${1:?build, publish or verify}
@@ -53,6 +56,9 @@ build)
     php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
     php "$ROOT/bin/release" installer-ps1 --out="$OUT/install.ps1" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
     cp "$OUT/install.ps1" "$OUT/dl/install-$V.ps1"
+    # the cmd launcher, pinned to this release's install.ps1 (it refuses any other)
+    php "$ROOT/bin/release" installer-bat --out="$OUT/installer.bat" --base="$BASE" --ps1="$OUT/install.ps1" --version="$V"
+    cp "$OUT/installer.bat" "$OUT/dl/installer-$V.bat"
     # PHP for Windows, mirrored beside the static builds (install.ps1 and the manifest point at dl/php/)
     winphp=$(php "$ROOT/bin/release" windows-php)
     set -- $winphp
@@ -65,10 +71,10 @@ build)
     done
     cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
     cp "$ROOT/keys/minisign.pub" "$OUT/minisign.pub"
-    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/install.ps1" "$OUT/minisign.pub"; do
+    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/install.ps1" "$OUT/installer.bat" "$OUT/minisign.pub"; do
         sha256sum "$f" | cut -d' ' -f1 >"$f.sha256"
     done
-    (cd "$OUT" && sha256sum installer.sh install.ps1 "dl/install-$V.ps1" minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
+    (cd "$OUT" && sha256sum installer.sh install.ps1 "dl/install-$V.ps1" installer.bat "dl/installer-$V.bat" minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
     php "$ROOT/bin/release" sign "$OUT/SHA256SUMS" --key="$KEY" --comment="exp-install $V"
     php "$ROOT/bin/release" verify "$OUT/manifest-stable.json" --pubkey="$ROOT/keys/minisign.pub"
     echo "PASS: release $V built in $OUT"
@@ -80,14 +86,14 @@ publish)
     # adds and replaces, never removes: older phars and bundles stay downloadable
     rsync -a --chown="$OWNER" "$OUT/dl/" "$SERVED/dl/"
     rsync -a --chown="$OWNER" "$OUT/recipes/" "$SERVED/recipes/"
-    rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
+    rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/installer.bat "$OUT"/installer.bat.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
     # the manifests last: they point at files that are now in place
     rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$SERVED/"
     echo "PASS: $V in $SERVED"
     for h in $HOSTS; do
         rsync -a --chown="$OWNER" "$OUT/dl/" "$h:$SERVED/dl/"
         rsync -a --chown="$OWNER" "$OUT/recipes/" "$h:$SERVED/recipes/"
-        rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
+        rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/installer.bat "$OUT"/installer.bat.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
         rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$h:$SERVED/"
         echo "PASS: $V on $h"
     done
@@ -109,7 +115,20 @@ verify)
     cmp -s "$tmp/install.ps1" "$OUT/install.ps1" || fail "the live install.ps1 is not the release's"
     grep -qi '^cache-control: public, max-age=300' "$tmp/ps1.headers" || fail "install.ps1 is not served with the 5-minute cache"
     curl -fsS "$BASE/dl/install-$V.ps1" -o "$tmp/install-v.ps1" && cmp -s "$tmp/install-v.ps1" "$OUT/install.ps1" || fail "no dl/install-$V.ps1"
-    echo "PASS: $BASE serves $V (installer.sh, install.ps1, signed manifest, phar)"
+    # installer.bat from its route (a short cache, a download named exp-installer.bat), pinned to the live install.ps1
+    curl -fsS -D "$tmp/bat.headers" "$BASE/expinstaller/script/bat" -o "$tmp/installer.bat" || fail "no $BASE/expinstaller/script/bat"
+    cmp -s "$tmp/installer.bat" "$OUT/installer.bat" || fail "the live installer.bat is not the release's"
+    grep -qi '^cache-control: public, max-age=300' "$tmp/bat.headers" || fail "installer.bat is not served with the 5-minute cache"
+    grep -qi '^content-disposition: attachment; filename="exp-installer.bat"' "$tmp/bat.headers" || fail "installer.bat is not sent as exp-installer.bat"
+    grep -q "EXP_BAT_PS1_SHA256=$(sha256sum "$tmp/install.ps1" | cut -d' ' -f1)\"" "$tmp/installer.bat" || fail "the live installer.bat does not pin the live install.ps1"
+    curl -fsS "$BASE/dl/installer-$V.bat" -o "$tmp/installer-v.bat" && cmp -s "$tmp/installer-v.bat" "$OUT/installer.bat" || fail "no dl/installer-$V.bat"
+    # the clean path, once the vhost maps it (doc/routes.md); until then only reported
+    code=$(curl -s -o "$tmp/root.bat" -w '%{http_code}' "$BASE/installer.bat" || true)
+    if [ "$code" = 200 ]; then cmp -s "$tmp/root.bat" "$OUT/installer.bat" || fail "the live /installer.bat is not the release's"; else echo "NOTE: $BASE/installer.bat answers $code (the vhost does not map it yet)"; fi
+    # a script name the module does not know is 404, never another script
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/expinstaller/script/nope" || true)
+    [ "$code" = 404 ] || fail "expinstaller/script/nope answers $code, not 404"
+    echo "PASS: $BASE serves $V (installer.sh, install.ps1, installer.bat, signed manifest, phar)"
     ;;
 *) echo "usage: see the header of $0"; exit 2 ;;
 esac

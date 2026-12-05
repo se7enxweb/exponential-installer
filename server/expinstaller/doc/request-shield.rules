@@ -6,15 +6,17 @@
 # clients are curl, wget and the installer itself: no browser check, budgets answered as 429 JSON with Retry-After.
 # The extension's own abuse limits (hashed sources, bursts, download loops) come after these. Opens a site block.
 site install.exponential.earth www.install.exponential.earth {
-  [SITE-INSTALLER-DL] unblock [SCAN-BACKUP@1] at /dl/** /installer.sh   # the launcher, static PHP builds and bundles (.phar, .tar.gz), the script
+  [SITE-INSTALLER-DL] unblock [SCAN-BACKUP@1] at /dl/** /installer.sh /install.ps1 /installer.bat   # the launcher, static PHP builds and bundles (.phar, .tar.gz), the scripts
   [SITE-INSTALLER-POST] allow POST /api/v1/report /expinstaller/report   # install reports (opt-in) and verification failures
   [SITE-INSTALLER-PROG-X] post-origin except /api/v1/report /expinstaller/report   # a program: no Origin
-  [SITE-INSTALLER-PROG] challenge-exempt /installer.sh /minisign.pub /api/v1/** /dl/** /expinstaller/**   # programs: never the browser check
+  [SITE-INSTALLER-PROG] challenge-exempt /installer.sh /install.ps1 /installer.bat /minisign.pub /api/v1/** /dl/** /expinstaller/**   # programs: never the browser check
   [SITE-INSTALLER-PROG-J] api-path /api/v1/** /expinstaller/**   # a limit answers as JSON
-  [SITE-INSTALLER-API] limit installerapi 120/min at /api/v1/** /installer.sh /minisign.pub /expinstaller/**   # 120 a minute per client, then 429
+  [SITE-INSTALLER-API] limit installerapi 120/min at /api/v1/** /installer.sh /install.ps1 /installer.bat /minisign.pub /expinstaller/**   # 120 a minute per client, then 429
   expect GET https://install.exponential.earth/api/v1/channels  times 121           429
   [SITE-INSTALLER-DLS] limit installerdl 20/min at /dl/**   # downloads: 20 a minute per client, then 429
   expect GET https://install.exponential.earth/installer.sh                         answered
+  expect GET https://install.exponential.earth/installer.bat                        answered
+  expect GET https://install.exponential.earth/expinstaller/script/bat              answered
   expect GET https://install.exponential.earth/api/v1/manifest                      answered
   expect GET https://install.exponential.earth/dl/exp-install-0.0.0.1.phar          answered
   expect GET https://install.exponential.earth/dl/php/php-8.5.8-cli-linux-x86_64.tar.gz   answered
