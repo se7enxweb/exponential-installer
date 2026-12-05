@@ -16,7 +16,8 @@ Updated: --version installs every Exponential release from 6.0.0 to 6.0.14 and d
 8.5 and on Ubuntu's own PHP 8.1 (front page and administrator login). Composer runs under the site's own PHP, gets the
 root package's version, and older composer.json files are brought up to date before they resolve (retired package
 names of 6.0.0, allow-plugins for the legacy installer plugins, no require-dev pins). Older versions take their site
-packages from the current package server; PHP's own server keeps newer PHP's notices out of the pages.
+packages from the current package server; PHP's own server keeps newer PHP's notices out of the pages. 6.0.0 has no
+SQLite (it needs MySQL/MariaDB) and installs the plain site: it cannot import today's demo site classes.
 Updated: The Exponential bundle (the fast path of quickstart) resolves for PHP 8.1, so it runs on every supported
 PHP; it needed PHP 8.4.1 before.
 Added: The results report at the end of every install (what is where, access, the native commands per service, logs,
