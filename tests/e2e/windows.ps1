@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Continue'
 $env:EXP_INSTALL_BASE = $Base
 $env:EXP_INSTALL_TELEMETRY = '0'
 $ps1 = Join-Path $env:RUNNER_TEMP 'install.ps1'
-Invoke-WebRequest -UseBasicParsing "$Base/dl/install.ps1" -OutFile $ps1
+Invoke-WebRequest -UseBasicParsing "$Base/expinstaller/script/ps1" -OutFile $ps1
 function Step([string]$Text) { Write-Output "--- $Text" }
 function Must([bool]$Ok, [string]$Text) { if (-not $Ok) { throw "FAIL: $Text" } else { Write-Output "ok: $Text" } }
 

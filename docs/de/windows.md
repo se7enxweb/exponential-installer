@@ -3,13 +3,13 @@
 Exponential unter Windows Server 2019, 2022 und 2025 (und Windows 10/11 zum Entwickeln), ausgeliefert von IIS mit
 PHP über FastCGI. In einer PowerShell mit erhöhten Rechten (Als Administrator ausführen):
 
-    irm https://install.exponential.earth/dl/install.ps1 | iex
+    irm https://install.exponential.earth/expinstaller/script/ps1 | iex
 
 Mit Optionen läuft das Skript als Skriptblock:
 
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --plan
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --yes --quickstart --path=C:\sites\exponential
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --uninstall --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --yes --quickstart --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --path=C:\sites\exponential
 
 ## Was install.ps1 tut
 
@@ -82,5 +82,7 @@ Daten-Zip mit der SQLite-Datenbank).
 ## Noch nicht
 
 Velocity läuft nicht unter Windows (es braucht pcntl und posix). Der Stack-Wechsel (`exp-install server switch`) und
-das Failover gibt es nur unter Linux. Ein sauberer Pfad `/install.ps1` auf install.exponential.earth wartet auf eine
-Änderung am vhost; bis dahin liegt das Skript unter `/dl/install.ps1`.
+das Failover gibt es nur unter Linux. Ein kürzerer Pfad `/install.ps1` auf install.exponential.earth wartet auf eine
+Änderung am vhost; bis dahin ist die Adresse `/expinstaller/script/ps1` (mit fünf Minuten Cache, damit ein neues
+Release alle sofort erreicht). Unter `/dl/` liegen nur versionierte Kopien (`dl/install-<Version>.ps1`), weil dort
+alles ein Jahr lang als unveränderlich gecacht wird.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Added: Windows: install.ps1 (irm https://install.exponential.earth/dl/install.ps1 | iex) brings PHP for Windows (NTS
+Added: Windows: install.ps1 (irm https://install.exponential.earth/expinstaller/script/ps1 | iex) brings PHP for Windows (NTS
 x64, pinned by sha256), checks the signed manifest with PHP's sodium and the launcher's sha256, then hands over to the
 same launcher as on Linux and macOS.
 Added: The iis stack (Windows, as Administrator): IIS with CGI and URL Rewrite 2.1 (MSI pinned by sha256), PHP over
@@ -16,6 +16,8 @@ Added: exp-install uninstall --keep-data on Windows: PHP's ZipArchive writes var
 Updated: Uninstall finds a Windows install's journals (a drive path such as C:\exp was taken for a relative one, so
 the IIS site, its pool and the scheduled task were left and the folder was "released"), removes read-only files
 there, and the report controls the cron task with schtasks instead of crontab.
+Added: install.ps1 is served by the module at expinstaller/script/ps1 with a five-minute cache, like installer.sh;
+/dl/ (cached as immutable for a year) gets only the versioned dl/install-<version>.ps1.
 Updated: When --keep-data cannot make its copy, uninstall now stops and removes nothing more (it went on before).
 Correction to 0.0.0.5: its notes say exp-install server switch moves an install "without a refused request, in any
 direction". That is not true for a switch to openlitespeed: about one request in a few hundred can time out while
