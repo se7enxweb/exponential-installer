@@ -235,6 +235,22 @@ final class Uninstaller
         return false;
     }
 
+    private function installed(string $pm, string $package): bool
+    {
+        $argv = match ($pm) {
+            'apt' => ['dpkg-query', '-W', '-f=${db:Status-Abbrev}', $package],
+            'dnf', 'yum' => ['rpm', '-q', $package],
+            'apk' => ['apk', 'info', '-e', $package],
+            default => null,
+        };
+        if ($argv === null) {
+            return true;
+        }
+        $r = $this->runner->run($argv, null, [], null, 30);
+        // apt: installed, or removed with its configuration left (rc), which a purge still clears
+        return $r->ok() && ($pm !== 'apt' || (trim($r->out) !== '' && !str_starts_with(trim($r->out), 'u')));
+    }
+
     /** The text without the added line and the comment the installer put above it (pure, tested). */
     public static function withoutLine(string $text, string $line, string $comment = ''): string
     {
@@ -426,7 +442,13 @@ final class Uninstaller
                         }
                     }
                 }
-                $r = $this->runner->run(self::removeCommand((string) $d['pm'], (array) $d['packages']), null, ['DEBIAN_FRONTEND' => 'noninteractive'], $onLine, 1200);
+                // only what is still installed: an earlier run's list (journals stay) names packages that went already,
+                // and apt does not even know a package whose repository went with it
+                $still = array_values(array_filter((array) $d['packages'], fn ($p) => $this->installed((string) $d['pm'], (string) $p)));
+                if ($still === []) {
+                    return '';
+                }
+                $r = $this->runner->run(self::removeCommand((string) $d['pm'], $still), null, ['DEBIAN_FRONTEND' => 'noninteractive'], $onLine, 1200);
                 usort($owned, fn ($a, $b) => strlen($b) <=> strlen($a));
                 $owner = (string) $d['pm'] === 'apt' ? ['dpkg', '-S'] : ['rpm', '-qf'];
                 foreach (array_unique($owned) as $dir) {
