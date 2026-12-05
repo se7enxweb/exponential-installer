@@ -49,6 +49,8 @@ final class Detector
             'composer' => $this->which('composer') ?? '',
             'web_servers' => array_values(array_filter(['apache2', 'httpd', 'nginx', 'caddy', 'lsws'], fn (string $b) => $this->which($b) !== null || is_dir("/etc/$b"))),
             'databases' => $this->localDatabases(),
+            // listening TCP ports and their processes (names only as root): an Apache or nginx on 80/443 stays the front
+            'listeners' => $this->listeners(),
             'velocity_supported' => $os === 'linux' && extension_loaded('pcntl') && extension_loaded('posix'),
             'disk_free_mb' => (int) (@disk_free_space(getcwd() ?: '.') / 1048576),
             'memory_mb' => $this->memoryMb(),
@@ -193,5 +195,23 @@ final class Detector
             return (int) ((int) $m[1] / 1024);
         }
         return 0;
+    }
+
+    /** @return array<int,string> port => process name ('' when not visible) */
+    private function listeners(): array
+    {
+        if (($this->env['EXP_INSTALL_LISTENERS'] ?? null) !== null) {
+            // tests and dry runs: "80=nginx,443=nginx"
+            $out = [];
+            foreach (array_filter(explode(',', (string) $this->env['EXP_INSTALL_LISTENERS'])) as $pair) {
+                [$port, $name] = array_pad(explode('=', $pair, 2), 2, '');
+                $out[(int) $port] = $name;
+            }
+            return $out;
+        }
+        if ($this->which('ss') === null || !function_exists('shell_exec')) {
+            return [];
+        }
+        return \Exponential\Installer\Stack\StackChooser::parseSs((string) @shell_exec('ss -H -ltnp 2>/dev/null'));
     }
 }
