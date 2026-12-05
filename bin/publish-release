@@ -6,7 +6,7 @@
 #
 # build   checks that src/Version.php, ezinfo.php and extension.xml carry <version>, that the tree is clean and that
 #         no tag v<version> exists yet (a pushed tag is permanent), then writes build/release-<version>/: the phar,
-#         installer.sh, install.ps1 (dl/, Windows) and PHP for Windows (dl/php/), the bundle under a content-hashed name, the signed manifests of every channel, SHA256SUMS and
+#         installer.sh, install.ps1 (served like installer.sh with a short cache; dl/ gets only the versioned dl/install-<V>.ps1, as dl/ is cached immutable) and PHP for Windows (dl/php/), the bundle under a content-hashed name, the signed manifests of every channel, SHA256SUMS and
 #         its signature. Nothing leaves the machine.
 # publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
 #         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
@@ -51,7 +51,8 @@ build)
     sha=$(sha256sum "$BUNDLE" | cut -c1-12)
     cp "$BUNDLE" "$OUT/dl/exponential-dev-main-$sha.tar.gz"
     php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
-    php "$ROOT/bin/release" installer-ps1 --out="$OUT/dl/install.ps1" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
+    php "$ROOT/bin/release" installer-ps1 --out="$OUT/install.ps1" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
+    cp "$OUT/install.ps1" "$OUT/dl/install-$V.ps1"
     # PHP for Windows, mirrored beside the static builds (install.ps1 and the manifest point at dl/php/)
     winphp=$(php "$ROOT/bin/release" windows-php)
     set -- $winphp
@@ -64,10 +65,10 @@ build)
     done
     cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
     cp "$ROOT/keys/minisign.pub" "$OUT/minisign.pub"
-    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/dl/install.ps1" "$OUT/minisign.pub"; do
+    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/install.ps1" "$OUT/minisign.pub"; do
         sha256sum "$f" | cut -d' ' -f1 >"$f.sha256"
     done
-    (cd "$OUT" && sha256sum installer.sh dl/install.ps1 minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
+    (cd "$OUT" && sha256sum installer.sh install.ps1 "dl/install-$V.ps1" minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
     php "$ROOT/bin/release" sign "$OUT/SHA256SUMS" --key="$KEY" --comment="exp-install $V"
     php "$ROOT/bin/release" verify "$OUT/manifest-stable.json" --pubkey="$ROOT/keys/minisign.pub"
     echo "PASS: release $V built in $OUT"
@@ -79,14 +80,14 @@ publish)
     # adds and replaces, never removes: older phars and bundles stay downloadable
     rsync -a --chown="$OWNER" "$OUT/dl/" "$SERVED/dl/"
     rsync -a --chown="$OWNER" "$OUT/recipes/" "$SERVED/recipes/"
-    rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
+    rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
     # the manifests last: they point at files that are now in place
     rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$SERVED/"
     echo "PASS: $V in $SERVED"
     for h in $HOSTS; do
         rsync -a --chown="$OWNER" "$OUT/dl/" "$h:$SERVED/dl/"
         rsync -a --chown="$OWNER" "$OUT/recipes/" "$h:$SERVED/recipes/"
-        rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
+        rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
         rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$h:$SERVED/"
         echo "PASS: $V on $h"
     done
@@ -103,8 +104,11 @@ verify)
     grep -q "\"version\": \"$V\"" "$tmp/m.json" || fail "the live manifest is not $V"
     curl -fsS "$BASE/dl/exp-install-$V.phar" -o "$tmp/p.phar" || fail "no phar"
     cmp -s "$tmp/p.phar" "$OUT/dl/exp-install-$V.phar" || fail "the live phar is not the release's"
-    curl -fsS "$BASE/dl/install.ps1" -o "$tmp/install.ps1" || fail "no $BASE/dl/install.ps1"
-    cmp -s "$tmp/install.ps1" "$OUT/dl/install.ps1" || fail "the live install.ps1 is not the release's"
+    # install.ps1 from its route (a short cache), never an unversioned name under the immutable dl/
+    curl -fsS -D "$tmp/ps1.headers" "$BASE/expinstaller/script/ps1" -o "$tmp/install.ps1" || fail "no $BASE/expinstaller/script/ps1"
+    cmp -s "$tmp/install.ps1" "$OUT/install.ps1" || fail "the live install.ps1 is not the release's"
+    grep -qi '^cache-control: public, max-age=300' "$tmp/ps1.headers" || fail "install.ps1 is not served with the 5-minute cache"
+    curl -fsS "$BASE/dl/install-$V.ps1" -o "$tmp/install-v.ps1" && cmp -s "$tmp/install-v.ps1" "$OUT/install.ps1" || fail "no dl/install-$V.ps1"
     echo "PASS: $BASE serves $V (installer.sh, install.ps1, signed manifest, phar)"
     ;;
 *) echo "usage: see the header of $0"; exit 2 ;;

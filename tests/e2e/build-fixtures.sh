@@ -21,7 +21,7 @@ if [ -n "$PHPDIR" ]; then
     PHPBASE="$BASE/dl/php"
 fi
 php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$KEYDIR/minisign.pub" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE}
-php "$ROOT/bin/release" installer-ps1 --out="$OUT/dl/install.ps1" --base="$BASE" --pubkey="$KEYDIR/minisign.pub" --version=$VERSION
+php "$ROOT/bin/release" installer-ps1 --out="$OUT/install.ps1" --base="$BASE" --pubkey="$KEYDIR/minisign.pub" --version=$VERSION
 cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
 BUNDLE_OPT=""
 if [ -n "${EXP_E2E_BUNDLE:-}" ] && [ -f "$EXP_E2E_BUNDLE" ]; then

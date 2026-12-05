@@ -11,7 +11,8 @@ cp -R /src/expinstaller "$SITE/extension/expinstaller"
 mkdir -p "$SITE/var/expinstaller/recipes" "$SITE/var/expinstaller/dl"
 cp /src/www/installer.sh /src/www/minisign.pub /src/www/manifest-* "$SITE/var/expinstaller/"
 cp /src/www/recipes/*.yaml "$SITE/var/expinstaller/recipes/"
-cp /src/www/dl/exp-install-*.phar /src/www/dl/install.ps1 "$SITE/var/expinstaller/dl/"
+cp /src/www/dl/exp-install-*.phar "$SITE/var/expinstaller/dl/"
+cp /src/www/install.ps1 "$SITE/var/expinstaller/"
 # activate the extension and open the routes (Public=enabled only in this throwaway site)
 OVR="$SITE/settings/override/site.ini.append.php"
 sed -i '0,/^ActiveExtensions\[\]$/s/^ActiveExtensions\[\]$/ActiveExtensions[]\nActiveExtensions[]=expinstaller/' "$OVR"
@@ -26,7 +27,7 @@ sleep 2
 
 UA='exp-install-sh/0.1.0 (linux; x86_64; php 8.4; sh; stable)'
 check "installer.sh answers 200 with the script" "curl -fsS -A '$UA' $URL/expinstaller/script | head -1 | grep -q '^#!/bin/sh'"
-check "install.ps1 answers as text at script/ps1" "curl -fsS -D - -o /dev/null $URL/expinstaller/script/ps1 | grep -qi '^content-type: text/plain' && curl -fsS $URL/expinstaller/script/ps1 | cmp -s - /src/www/dl/install.ps1"
+check "install.ps1 answers as text at script/ps1" "curl -fsS -D - -o /dev/null $URL/expinstaller/script/ps1 | grep -qi '^content-type: text/plain' && curl -fsS $URL/expinstaller/script/ps1 | cmp -s - /src/www/install.ps1"
 check "manifest answers with the signed JSON" "curl -fsS -A '$UA' '$URL/expinstaller/manifest?channel=stable' | grep -q '\"channel\": \"stable\"'"
 check "signature answers" "curl -fsS '$URL/expinstaller/manifest/minisig?channel=stable' | grep -q 'trusted comment: channel=stable'"
 check "recipe answers" "curl -fsS $URL/expinstaller/recipe/quickstart | grep -q '^name: quickstart'"

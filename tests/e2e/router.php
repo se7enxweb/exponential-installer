@@ -11,6 +11,7 @@ file_put_contents("$www/access.log", sprintf("%s %s %s %s\n", gmdate('c'), $_SER
 $map = [
     '/installer.sh' => ['installer.sh', 'text/x-shellscript'],
     '/minisign.pub' => ['minisign.pub', 'text/plain'],
+    '/expinstaller/script/ps1' => ['install.ps1', 'text/plain'],
     '/api/v1/manifest' => ["manifest-$channel.json", 'application/json'],
     '/api/v1/manifest.minisig' => ["manifest-$channel.json.minisig", 'text/plain'],
 ];

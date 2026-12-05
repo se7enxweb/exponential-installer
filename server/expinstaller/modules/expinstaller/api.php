@@ -26,7 +26,7 @@ switch ( $view )
         if ( $name === 'ps1' )
         {
             expInstallerServer::begin( 'install.ps1' );
-            expInstallerServer::serveFile( 'dl/install.ps1', 'text/plain; charset=utf-8', 300 );
+            expInstallerServer::serveFile( 'install.ps1', 'text/plain; charset=utf-8', 300 );
             break;
         }
         expInstallerServer::begin( 'installer.sh' );

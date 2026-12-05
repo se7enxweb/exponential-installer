@@ -1,8 +1,8 @@
 # Exponential Installer bootstrap for Windows (install.ps1) @VERSION@
 #
-#   irm https://install.exponential.earth/dl/install.ps1 | iex
-#   & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --plan
-#   & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --uninstall --yes
+#   irm https://install.exponential.earth/expinstaller/script/ps1 | iex
+#   & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
+#   & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --yes
 #
 # What this script does, and nothing more: check for 64-bit Windows; download PHP for Windows (the NTS build IIS runs
 # over FastCGI) whose sha256 is pinned below, unless that PHP is already in place; fetch the signed manifest and check

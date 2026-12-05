@@ -3,13 +3,13 @@
 Exponential on Windows Server 2019, 2022 and 2025 (and Windows 10/11 for development), served by IIS with PHP over
 FastCGI. In an elevated PowerShell (Run as Administrator):
 
-    irm https://install.exponential.earth/dl/install.ps1 | iex
+    irm https://install.exponential.earth/expinstaller/script/ps1 | iex
 
 With options, run the script as a script block:
 
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --plan
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --yes --quickstart --path=C:\sites\exponential
-    & ([scriptblock]::Create((irm https://install.exponential.earth/dl/install.ps1))) --uninstall --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --plan
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --yes --quickstart --path=C:\sites\exponential
+    & ([scriptblock]::Create((irm https://install.exponential.earth/expinstaller/script/ps1))) --uninstall --path=C:\sites\exponential
 
 ## What install.ps1 does
 
@@ -79,5 +79,7 @@ pool and task gone, the install folder removed, the data zip next to it holding 
 ## Not yet
 
 Velocity does not run on Windows (it needs pcntl and posix). Switching stacks (`exp-install server switch`) and
-failover are Linux only. A clean route `/install.ps1` on install.exponential.earth waits for a vhost change; until
-then the script is at `/dl/install.ps1`.
+failover are Linux only. A shorter `/install.ps1` on install.exponential.earth waits for a vhost change; until then
+the address is `/expinstaller/script/ps1` (sent with a five-minute cache, so a new release reaches everyone at
+once). `/dl/` keeps only versioned copies (`dl/install-<version>.ps1`, for a pinned install), because everything
+there is cached as immutable for a year.

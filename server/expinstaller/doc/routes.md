@@ -53,7 +53,9 @@ Apache (only when nginx hands a request back) has the same rules in vhost_ssl.co
 
 ## Proposed: `/install.ps1`
 
-Not applied; the vhost is changed only with the owner's approval. Until then Windows uses `/dl/install.ps1`.
+Not applied; the vhost is changed only with the owner's approval. Until then the documented address is
+`/expinstaller/script/ps1` itself. A release publishes `install.ps1` beside `installer.sh` (served by the module) and
+a versioned copy `dl/install-<version>.ps1`; never an unversioned name under `/dl/`.
 
 1. One line in the vhost's additional nginx directives, beside the other clean routes (cluster and web):
 
@@ -68,5 +70,5 @@ Not applied; the vhost is changed only with the owner's approval. Until then Win
    charset=utf-8` (what `irm | iex` and `[scriptblock]::Create(irm ...)` expect), a five-minute cache, an ETag from
    its sha256, and the hit counted as route `install.ps1`.
 3. Check after applying: `curl -sI https://install.exponential.earth/install.ps1` answers 200 with
-   `content-type: text/plain; charset=utf-8`, and its body's sha256 equals `dl/install.ps1`'s line in `SHA256SUMS`.
+   `content-type: text/plain; charset=utf-8`, and its body's sha256 equals `install.ps1`'s line in `SHA256SUMS`.
 4. Undo: remove the line, reload nginx.
