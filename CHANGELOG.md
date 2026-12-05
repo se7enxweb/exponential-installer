@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.0.5
 
 Added: Web server stacks beside Velocity: Apache + PHP-FPM and nginx + PHP-FPM (vhosts with the kernel's own rules,
 a PHP-FPM pool per site), Caddy + FrankenPHP (caddy-frankenphp: one pinned binary, every Exponential version, no
