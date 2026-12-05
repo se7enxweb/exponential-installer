@@ -111,4 +111,37 @@ final class StackChooser
         ksort($ports);
         return $ports;
     }
+
+    /**
+     * Listening TCP ports and their process names from /proc (where ss is missing): the sockets in LISTEN state from
+     * /proc/net/tcp and tcp6, matched to processes through their open file descriptors. A process this user cannot
+     * see gives ''.
+     *
+     * @return array<int,string>
+     */
+    public static function procListeners(string $proc = '/proc'): array
+    {
+        $inodes = [];
+        foreach (['net/tcp', 'net/tcp6'] as $f) {
+            foreach (@file("$proc/$f") ?: [] as $line) {
+                $c = preg_split('/\s+/', trim($line)) ?: [];
+                if (isset($c[1], $c[3], $c[9]) && $c[3] === '0A' && preg_match('/:([0-9A-F]{4})$/', $c[1], $m)) {
+                    $inodes[$c[9]] = (int) hexdec($m[1]);
+                }
+            }
+        }
+        $out = [];
+        foreach ($inodes as $port) {
+            $out[$port] = '';
+        }
+        foreach (glob("$proc/[0-9]*/fd/*") ?: [] as $fd) {
+            $link = (string) @readlink($fd);
+            if (preg_match('/^socket:\[(\d+)\]$/', $link, $m) && isset($inodes[$m[1]]) && ($out[$inodes[$m[1]]] ?? '') === '') {
+                $comm = trim((string) @file_get_contents(dirname($fd, 2) . '/comm'));
+                $out[$inodes[$m[1]]] = $comm;
+            }
+        }
+        ksort($out);
+        return $out;
+    }
 }

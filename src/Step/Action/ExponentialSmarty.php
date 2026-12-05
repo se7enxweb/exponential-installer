@@ -49,7 +49,7 @@ final class ExponentialSmarty extends BaseAction
     {
         $path = rtrim($with['path'], '/');
         $argv = $this->composerCommand($context);
-        $this->exec($context, [...$argv, 'require', '--no-interaction', 'se7enxweb/sevenx_smarty:~1.0'], ErrorClass::COMPOSER, $path, ['COMPOSER_ALLOW_SUPERUSER' => '1']);
+        $this->exec($context, [...$argv, 'require', '--no-interaction', 'se7enxweb/sevenx_smarty:~1.0'], ErrorClass::COMPOSER, $path, self::composerEnv($context));
         return new Outcome('sevenx_smarty installed');
     }
 }

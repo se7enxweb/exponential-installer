@@ -71,6 +71,23 @@ abstract class BaseAction implements Action
     }
 
     /**
+     * The environment of every Composer run. When the person has no Composer home yet (~/.composer, ~/.config/composer
+     * or COMPOSER_HOME), the installer's run gets one of its own under the installer's state folder, so a run leaves
+     * no Composer folder in the home directory; an existing home (with its auth.json) is used as it is.
+     *
+     * @param array<string,string> $env
+     * @return array<string,string>
+     */
+    protected static function composerEnv(Context $context, array $env = []): array
+    {
+        $home = (string) getenv('HOME');
+        if (getenv('COMPOSER_HOME') === false && $home !== '' && !is_dir("$home/.composer") && !is_dir("$home/.config/composer")) {
+            $env['COMPOSER_HOME'] = ($context->vars['cache_dir'] ?? sys_get_temp_dir()) . '/composer-home';
+        }
+        return $env + ['COMPOSER_ALLOW_SUPERUSER' => '1'];
+    }
+
+    /**
      * As root, the kernel's console sleeps [eZScriptSettings] RootDelay seconds (default 10) before every command.
      * For the installer's own run that is pure waiting: an override with RootDelay=0 is written when the site has
      * none, and removed again when the run ends, so the site keeps the kernel's safety delay for people.

@@ -68,7 +68,7 @@ final class RecipeRunner
                 $out['Saved to'] = (string) $exports['password_file'] . ' (0600, delete it after the first login)';
             }
             if (isset($exports['engine'])) {
-                $out['Served by'] = $exports['engine'] === 'qbix' ? 'Exponential Velocity' : "PHP's own server (" . $exports['engine'] . ' engine)';
+                $out['Served by'] = self::servedBy((string) $exports['engine']);
             }
         }
         if (!$result->ok) {
@@ -97,5 +97,18 @@ final class RecipeRunner
         }
         $payload = Payload::outcome($result, $this->kernel->facts(), $recipe, $settings->installId(), ['mode' => $mode] + $extra);
         $this->kernel->reporter()->send($payload);
+    }
+
+    /** The web stack in words, for the summary. */
+    public static function servedBy(string $engine): string
+    {
+        return match ($engine) {
+            'qbix' => 'Exponential Velocity',
+            'frankenphp' => 'Exponential Velocity (FrankenPHP engine)',
+            'apache-fpm' => 'Apache with PHP-FPM',
+            'nginx-fpm' => 'nginx with PHP-FPM',
+            'php' => "PHP's own server (development only)",
+            default => $engine,
+        };
     }
 }

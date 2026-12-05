@@ -53,7 +53,7 @@ final class ComposerRequire extends BaseAction
     {
         $argv = $this->composerCommand($context);
         $missing = $this->missing($with);
-        $this->exec($context, [...$argv, 'require', '--no-interaction', '--no-progress', ...$missing], ErrorClass::COMPOSER, rtrim($with['path'], '/'), ['COMPOSER_ALLOW_SUPERUSER' => '1']);
+        $this->exec($context, [...$argv, 'require', '--no-interaction', '--no-progress', ...$missing], ErrorClass::COMPOSER, rtrim($with['path'], '/'), self::composerEnv($context));
         return new Outcome('required ' . implode(' ', $missing));
     }
 }

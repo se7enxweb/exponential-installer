@@ -210,7 +210,8 @@ final class Detector
             return $out;
         }
         if ($this->which('ss') === null || !function_exists('shell_exec')) {
-            return [];
+            // no ss (a minimal container): the kernel's own tables
+            return \Exponential\Installer\Stack\StackChooser::procListeners();
         }
         return \Exponential\Installer\Stack\StackChooser::parseSs((string) @shell_exec('ss -H -ltnp 2>/dev/null'));
     }

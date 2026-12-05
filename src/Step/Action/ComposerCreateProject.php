@@ -71,7 +71,7 @@ final class ComposerCreateProject extends BaseAction
         $composer = $this->composerCommand($context);
         $prefer = '--prefer-' . ($with['prefer'] ?? 'dist');
         $noDev = !empty($with['no_dev']);
-        $env = ['COMPOSER_ALLOW_SUPERUSER' => '1', 'COMPOSER_NO_INTERACTION' => '1', 'COMPOSER_MEMORY_LIMIT' => '-1'];
+        $env = self::composerEnv($context, ['COMPOSER_NO_INTERACTION' => '1', 'COMPOSER_MEMORY_LIMIT' => '-1']);
         if (!is_dir($path)) {
             // the folder is the installer's: uninstall may remove it (it never removes a folder that was there before)
             $context->journal->log('created', ['kind' => 'dir', 'path' => $path]);
