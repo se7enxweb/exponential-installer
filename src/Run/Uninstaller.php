@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Run;
+
+use Exponential\Installer\Support\ProcessRunner;
+
+/**
+ * Removes exactly what the installer added to an install, in reverse order, from its journals: the services are
+ * stopped (the report's native stop commands), then every "created" event is undone newest first (systemd units,
+ * crontab lines, databases, the install folder) and every "changed" file is restored from its backup. Nothing that the
+ * journals do not say the installer created is ever removed; an adopted install (no "created" folder) is only
+ * released: its services stopped, its folder left alone.
+ *
+ * plan() is pure (report + journal events + options -> items), so it is unit-tested and printed for --dry-run.
+ */
+final class Uninstaller
+{
+    public function __construct(private ProcessRunner $runner)
+    {
+    }
+
+    /** Journal events of every run that installed into $path (its plan's path resolves to it). @return list<array> */
+    public static function events(string $path, string $runsDir): array
+    {
+        $real = realpath($path) ?: $path;
+        $out = [];
+        $files = glob(rtrim($runsDir, '/') . '/*.jsonl') ?: [];
+        sort($files);
+        foreach ($files as $file) {
+            $events = Journal::read($file);
+            $plan = null;
+            foreach ($events as $e) {
+                if (($e['event'] ?? '') === 'plan') {
+                    $plan = $e;
+                    break;
+                }
+            }
+            if ($plan === null || !empty($plan['dry_run'])) {
+                continue;
+            }
+            $p = (string) ($plan['parameters']['path'] ?? '');
+            $abs = $p !== '' && $p[0] !== '/' ? rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $p : $p;
+            if ($abs === '' || (realpath($abs) ?: self::normalize($abs)) !== $real) {
+                continue;
+            }
+            foreach ($events as $e) {
+                if (in_array($e['event'] ?? '', ['created', 'changed'], true)) {
+                    if (isset($e['path']) && $e['path'] !== '' && $e['path'][0] !== '/') {
+                        $e['path'] = rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $e['path'];
+                    }
+                    if (isset($e['match']) && $e['match'] !== '' && $e['match'][0] !== '/') {
+                        $e['match'] = rtrim((string) ($plan['cwd'] ?? ''), '/') . '/' . $e['match'];
+                    }
+                    $out[] = $e;
+                }
+            }
+        }
+        return $out;
+    }
+
+    private static function normalize(string $path): string
+    {
+        $parts = [];
+        foreach (explode('/', $path) as $seg) {
+            if ($seg === '' || $seg === '.') {
+                continue;
+            }
+            if ($seg === '..') {
+                array_pop($parts);
+            } else {
+                $parts[] = $seg;
+            }
+        }
+        return '/' . implode('/', $parts);
+    }
+
+    /**
+     * @param array<string,mixed> $report report.json
+     * @param list<array<string,mixed>> $events created/changed events, oldest first
+     * @param array{keep_data?:bool,keep_db?:bool,stamp?:string} $options
+     * @return list<array{kind:string,what:string,native:string,data:array<string,mixed>}>
+     */
+    public static function plan(string $path, array $report, array $events, array $options = []): array
+    {
+        $real = realpath($path) ?: self::normalize($path);
+        $items = [];
+        foreach ($report['services'] ?? [] as $s) {
+            $stop = (string) ($s['commands']['stop'] ?? '');
+            if ($stop !== '') {
+                $items[] = ['kind' => 'stop', 'what' => "stop {$s['name']}: {$s['what']}", 'native' => $stop, 'data' => ['command' => $stop]];
+            }
+        }
+        $db = $report['installed']['database'] ?? [];
+        if (!empty($options['keep_data'])) {
+            $archive = dirname($real) . '/' . basename($real) . '-data-' . ($options['stamp'] ?? gmdate('Ymd-His')) . '.tar.gz';
+            $dump = ($db['engine'] ?? '') === 'mysql' ? (string) ($db['name'] ?? 'exponential') : '';
+            $items[] = ['kind' => 'archive', 'what' => 'keep the data: var/storage' . ($dump !== '' ? " and a dump of the database $dump" : ' (the SQLite database is inside)') . " in $archive",
+                'native' => ($dump !== '' ? "mysqldump $dump > $real/var/exp-install/database.sql && " : '') . "tar -czf $archive -C $real var/storage" . ($dump !== '' ? ' var/exp-install/database.sql' : ''),
+                'data' => ['archive' => $archive, 'path' => $real, 'dump' => $dump, 'db' => $db]];
+        }
+        $dirs = [];
+        foreach (array_reverse($events) as $e) {
+            if (($e['event'] ?? '') === 'changed' && !empty($e['backup']) && !empty($e['path'])) {
+                $items[] = ['kind' => 'restore', 'what' => "restore {$e['path']} from its backup", 'native' => "cp -p {$e['backup']} {$e['path']}", 'data' => $e];
+                continue;
+            }
+            switch ($e['kind'] ?? '') {
+                case 'systemd.unit':
+                    $unit = (string) $e['unit'];
+                    $items[] = ['kind' => 'systemd', 'what' => "the systemd unit $unit", 'native' => "systemctl disable --now $unit; rm -f " . implode(' ', $e['files'] ?? []) . '; systemctl daemon-reload', 'data' => $e];
+                    break;
+                case 'crontab':
+                    $m = (string) $e['match'];
+                    $items[] = ['kind' => 'crontab', 'what' => "crontab lines that name $m", 'native' => "crontab -l | grep -vF '$m' | crontab -", 'data' => $e];
+                    break;
+                case 'mysql.database':
+                    if (empty($options['keep_db'])) {
+                        $items[] = ['kind' => 'drop-db', 'what' => "the database {$e['name']} the installer created", 'native' => "mysql -e 'DROP DATABASE `{$e['name']}`'", 'data' => $e];
+                    }
+                    break;
+                case 'dir':
+                    $dirs[] = $e;
+                    break;
+            }
+        }
+        // folders last: everything else may still need them (a dump, a unit's working directory)
+        foreach ($dirs as $e) {
+            $p = realpath((string) $e['path']) ?: self::normalize((string) $e['path']);
+            if (!is_dir($p)) {
+                continue;
+            }
+            $items[] = ['kind' => 'dir', 'what' => "the folder $p and everything in it", 'native' => "rm -rf $p", 'data' => ['path' => $p]];
+        }
+        if (!array_filter($dirs, fn ($e) => (realpath((string) $e['path']) ?: self::normalize((string) $e['path'])) === $real)) {
+            $items[] = ['kind' => 'release', 'what' => "$real was there before the installer: released, not removed", 'native' => '', 'data' => ['path' => $real]];
+        }
+        return $items;
+    }
+
+    /** Whether a folder may be removed: the installer's own install, never a system or home folder. */
+    public static function removable(string $dir): bool
+    {
+        $real = realpath($dir);
+        if ($real === false || !is_dir($real) || substr_count(trim($real, '/'), '/') < 1) {
+            return false;
+        }
+        $home = (string) (getenv('HOME') ?: '');
+        if ($home !== '' && (realpath($home) ?: $home) === $real) {
+            return false;
+        }
+        if (in_array($real, ['/', '/root', '/home', '/var', '/var/www', '/srv', '/opt', '/usr', '/etc', '/tmp'], true)) {
+            return false;
+        }
+        return is_file("$real/" . Report::DIR . '/report.json') || is_file("$real/var/exp-install.done");
+    }
+
+    /**
+     * Carries out one item. Returns '' on success or the reason it was not done.
+     *
+     * @param array{kind:string,what:string,native:string,data:array<string,mixed>} $item
+     */
+    public function apply(array $item, ?\Closure $onLine = null): string
+    {
+        $d = $item['data'];
+        switch ($item['kind']) {
+            case 'stop':
+                $r = $this->runner->run(['sh', '-c', (string) $d['command']], null, [], $onLine, 120);
+                // a service that already stopped is fine
+                return '';
+            case 'archive':
+                if ($d['dump'] !== '') {
+                    @mkdir($d['path'] . '/' . Report::DIR, 0700, true);
+                    $argv = ['mysqldump', '--single-transaction', (string) $d['dump']];
+                    if (!empty($d['db']['user'])) {
+                        $argv[] = '--user=' . $d['db']['user'];
+                    }
+                    $r = $this->runner->run(['sh', '-c', implode(' ', array_map('escapeshellarg', $argv)) . ' > ' . escapeshellarg($d['path'] . '/' . Report::DIR . '/database.sql')], null, [], $onLine, 1800);
+                    if (!$r->ok()) {
+                        return 'the database dump failed: ' . $r->tail(2);
+                    }
+                }
+                $what = ['var/storage'];
+                if ($d['dump'] !== '') {
+                    $what[] = Report::DIR . '/database.sql';
+                }
+                $r = $this->runner->run(['tar', '-czf', (string) $d['archive'], '-C', (string) $d['path'], ...array_values(array_filter($what, fn ($w) => file_exists($d['path'] . '/' . $w)))], null, [], $onLine, 1800);
+                return $r->ok() ? '' : 'the archive failed: ' . $r->tail(2);
+            case 'systemd':
+                $this->runner->run(['systemctl', 'disable', '--now', (string) $d['unit']], null, [], $onLine, 120);
+                foreach ($d['files'] ?? [] as $f) {
+                    if (is_file($f) && str_starts_with($f, '/etc/systemd/system/exp-')) {
+                        unlink($f);
+                    }
+                }
+                $this->runner->run(['systemctl', 'daemon-reload'], null, [], null, 60);
+                return '';
+            case 'crontab':
+                $r = $this->runner->run(['crontab', '-l'], null, [], null, 30);
+                if (!$r->ok()) {
+                    return '';
+                }
+                $keep = array_filter(explode("\n", $r->out), fn ($l) => !str_contains($l, (string) $d['match']));
+                $tmp = tempnam(sys_get_temp_dir(), 'expcron');
+                file_put_contents($tmp, implode("\n", $keep) . "\n");
+                $r = $this->runner->run(['crontab', $tmp], null, [], null, 30);
+                unlink($tmp);
+                return $r->ok() ? '' : 'crontab: ' . $r->tail(1);
+            case 'drop-db':
+                if (!class_exists(\mysqli::class)) {
+                    return 'PHP has no mysqli to drop the database';
+                }
+                mysqli_report(MYSQLI_REPORT_OFF);
+                $db = @new \mysqli((string) ($d['host'] ?? 'localhost'), (string) (getenv('EXP_INSTALL_DB_USER') ?: 'root'), (string) (getenv('EXP_INSTALL_DB_PASSWORD') ?: ''));
+                if ($db->connect_errno) {
+                    return 'cannot connect to drop the database: ' . $db->connect_error;
+                }
+                $name = (string) $d['name'];
+                $ok = preg_match('/^[A-Za-z0-9_]{1,64}$/', $name) && $db->query("DROP DATABASE IF EXISTS `$name`");
+                $db->close();
+                return $ok ? '' : "cannot drop $name";
+            case 'dir':
+                $p = (string) $d['path'];
+                if (!is_dir($p)) {
+                    return '';
+                }
+                if (!self::removable($p)) {
+                    return "$p does not carry the installer's marker: left in place";
+                }
+                self::removeTree($p);
+                return is_dir($p) ? "$p could not be removed completely" : '';
+            case 'restore':
+                return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
+            case 'release':
+                return '';
+        }
+        return 'unknown item ' . $item['kind'];
+    }
+
+    /** Depth first, never following a symbolic link out of the tree. */
+    private static function removeTree(string $dir): void
+    {
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $f) {
+            /** @var \SplFileInfo $f */
+            if ($f->isLink() || !$f->isDir()) {
+                @unlink($f->getPathname());
+            } else {
+                @rmdir($f->getPathname());
+            }
+        }
+        @rmdir($dir);
+    }
+}

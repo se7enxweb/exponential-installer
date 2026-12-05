@@ -38,11 +38,11 @@ final class CronTimer extends BaseAction
     public function check(array $with, Context $context): Check
     {
         if (!$context->facts->get('systemd') || !$context->facts->get('root')) {
-            return Check::done(is_file(rtrim($with['path'], '/') . '/bin/php/install.php')
-                ? 'no systemd as root here: the kernel\'s crontab runs the cronjobs'
-                : 'no systemd as root here: add the cronjobs yourself: */5 * * * * cd ' . rtrim($with['path'], '/') . ' && php runcronjobs.php -q');
+            return is_file(rtrim($with['path'], '/') . '/bin/php/install.php')
+                ? Check::done('no systemd as root here: the kernel\'s crontab runs the cronjobs', ['mode' => 'crontab'])
+                : Check::done('no systemd as root here: add the cronjobs yourself: */5 * * * * cd ' . rtrim($with['path'], '/') . ' && php runcronjobs.php -q', ['mode' => 'manual']);
         }
-        return is_file('/etc/systemd/system/' . self::unit($with) . '.timer') ? Check::done('timer in place') : Check::needed();
+        return is_file('/etc/systemd/system/' . self::unit($with) . '.timer') ? Check::done('timer in place', ['unit' => self::unit($with)]) : Check::needed();
     }
 
     public function apply(array $with, Context $context): Outcome
@@ -54,6 +54,8 @@ final class CronTimer extends BaseAction
         $timer = "[Unit]\nDescription=Exponential cronjobs for $path\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=" . ($with['every'] ?? '5min') . "\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n";
         file_put_contents("/etc/systemd/system/$unit.service", $service);
         file_put_contents("/etc/systemd/system/$unit.timer", $timer);
+        // what uninstall removes: exactly these units
+        $context->journal->log('created', ['kind' => 'systemd.unit', 'unit' => "$unit.timer", 'files' => ["/etc/systemd/system/$unit.timer", "/etc/systemd/system/$unit.service"], 'path' => $path]);
         $this->exec($context, ['systemctl', 'daemon-reload'], ErrorClass::SYSTEMD);
         $this->exec($context, ['systemctl', 'enable', '--now', "$unit.timer"], ErrorClass::SYSTEMD);
         return new Outcome("$unit.timer enabled", ['unit' => $unit]);

@@ -60,7 +60,7 @@ final class Executor
                 $journal->secret($plan->parameters[$n]);
             }
         }
-        $journal->log('plan', $plan->toArray() + ['dry_run' => $context->dryRun]);
+        $journal->log('plan', $plan->toArray() + ['dry_run' => $context->dryRun, 'cwd' => (string) getcwd()]);
         $start = microtime(true);
         $states = [];
         $exports = [];

@@ -26,7 +26,7 @@ final class ExponentialInstall extends BaseAction
     {
         $s = ['type' => 'string'];
         return self::object([
-            'path' => $s, 'url' => $s, 'db' => $s, 'db_host' => $s, 'db_name' => $s, 'db_user' => $s, 'db_password' => $s,
+            'path' => $s, 'url' => $s, 'db' => $s, 'db_host' => $s, 'db_socket' => $s, 'db_name' => $s, 'db_user' => $s, 'db_password' => $s,
             'package' => $s, 'title' => $s, 'email' => $s, 'language' => $s, 'password' => $s,
             'access' => ['enum' => ['path', 'port', 'host']], 'host' => $s, 'admin_host' => $s, 'port' => $s, 'admin_port' => $s,
             'crontab' => ['type' => 'boolean'],
@@ -103,6 +103,10 @@ final class ExponentialInstall extends BaseAction
         }
         $since = time() - 1;
         $argv = [$context->php(), $console, ...self::arguments($with, (bool) $context->facts->get('root'))];
+        if (!isset($with['crontab']) || $with['crontab'] !== false) {
+            // the kernel adds a crontab line for this folder; uninstall removes the lines that name it
+            $context->journal->log('created', ['kind' => 'crontab', 'match' => $path]);
+        }
         $context->journal->log('exec', ['argv' => $argv, 'cwd' => $path]);
         $result = $context->runner->run($argv, $path, $env, fn (string $l) => $context->line($l), 1800);
         $context->journal->log('exec.done', ['exit' => $result->exit, 'seconds' => round($result->seconds, 3), 'tail' => $result->tail(4)]);
@@ -146,7 +150,7 @@ final class ExponentialInstall extends BaseAction
             'email_settings' => ['Type' => 'mta'],
             'database_choice' => ['Type' => $type],
             'database_init' => ['Server' => (string) ($with['db_host'] ?? 'localhost'), 'Port' => '', 'Database' => $dbName,
-                                'User' => (string) ($with['db_user'] ?? ''), 'Password' => (string) ($with['db_password'] ?? ''), 'Socket' => ''],
+                                'User' => (string) ($with['db_user'] ?? ''), 'Password' => (string) ($with['db_password'] ?? ''), 'Socket' => $db === 'mysql' ? self::mysqlSocket($with) : ''],
             'language_options' => ['Primary' => (string) (($with['language'] ?? '') ?: 'eng-US'), 'Languages' => []],
             'site_types' => ['Site_package' => self::WIZARD_PACKAGES[$package] ?? $package],
             'site_access' => ['Access' => 'url'],
@@ -272,7 +276,7 @@ final class ExponentialInstall extends BaseAction
             throw new StepFailed("Not a database name: $name", ErrorClass::DATABASE);
         }
         mysqli_report(MYSQLI_REPORT_OFF);
-        $db = @new \mysqli((string) ($with['db_host'] ?? 'localhost'), (string) ($with['db_user'] ?? ''), (string) ($with['db_password'] ?? ''));
+        $db = @new \mysqli((string) ($with['db_host'] ?? 'localhost'), (string) ($with['db_user'] ?? ''), (string) ($with['db_password'] ?? ''), '', 0, self::mysqlSocket($with) ?: null);
         if ($db->connect_errno) {
             throw new StepFailed('Cannot connect to MySQL/MariaDB: ' . $db->connect_error, ErrorClass::DATABASE,
                 'Give a user that may create databases: --set=db_user=... --set=db_password=... (or EXP_INSTALL_DB_PASSWORD).');
@@ -291,6 +295,25 @@ final class ExponentialInstall extends BaseAction
         } finally {
             $db->close();
         }
+    }
+
+    /** Where the local MySQL/MariaDB listens, for localhost: a PHP build's default socket path may differ. */
+    public const MYSQL_SOCKETS = ['/run/mysqld/mysqld.sock', '/var/run/mysqld/mysqld.sock', '/var/lib/mysql/mysql.sock', '/tmp/mysql.sock'];
+
+    public static function mysqlSocket(array $with): string
+    {
+        if (!in_array((string) ($with['db_host'] ?? 'localhost'), ['localhost', ''], true)) {
+            return '';
+        }
+        if (!empty($with['db_socket'])) {
+            return (string) $with['db_socket'];
+        }
+        foreach (self::MYSQL_SOCKETS as $s) {
+            if (@filetype($s) === 'socket') {
+                return $s;
+            }
+        }
+        return '';
     }
 
     private static function fixPackageIndex(string $path, Context $context): void

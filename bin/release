@@ -212,6 +212,12 @@ switch ($cmd) {
         ];
         foreach ($steps as $cmd) {
             if ($cmd === 'fixups') {
+                // the root package's version, as the installer gives it (packages that require the kernel resolve)
+                $root = \Exponential\Installer\Step\Action\ComposerCreateProject::rootVersion((string) file_get_contents("$work/exponential/composer.json"), $version);
+                if ($root !== '') {
+                    putenv("COMPOSER_ROOT_VERSION=$root");
+                    echo "COMPOSER_ROOT_VERSION=$root\n";
+                }
                 // the same fix-ups as the installer's own create-project (retired names, no require-dev)
                 foreach (\Exponential\Installer\Step\Action\ComposerCreateProject::fixComposerJson("$work/exponential/composer.json", true) as $change) {
                     echo "composer.json: $change\n";

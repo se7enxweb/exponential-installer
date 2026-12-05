@@ -170,6 +170,25 @@ jobs:
           sleep 1
       - run: sh tests/e2e/server-in-container.sh docker.io/library/debian:12 http://127.0.0.1:8099
 
+  uninstall:
+    name: Install, report, status, uninstall back to the state before (and --keep-data)
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - run: sh tests/e2e/uninstall.sh docker.io/library/debian:12 http://127.0.0.1:8099
+
   interactive:
     name: Custom install at a terminal (pseudo-TTY, near-defaults, ${{ matrix.version }})
     runs-on: ubuntu-latest

@@ -72,6 +72,10 @@ final class ComposerCreateProject extends BaseAction
         $prefer = '--prefer-' . ($with['prefer'] ?? 'dist');
         $noDev = !empty($with['no_dev']);
         $env = ['COMPOSER_ALLOW_SUPERUSER' => '1', 'COMPOSER_NO_INTERACTION' => '1', 'COMPOSER_MEMORY_LIMIT' => '-1'];
+        if (!is_dir($path)) {
+            // the folder is the installer's: uninstall may remove it (it never removes a folder that was there before)
+            $context->journal->log('created', ['kind' => 'dir', 'path' => $path]);
+        }
         if (!is_file("$path/composer.json")) {
             // in stages, so an older version's composer.json can be brought up to date before anything resolves:
             // the code without dependencies first, then the fix-ups, then the resolution for the site's own PHP
@@ -85,6 +89,12 @@ final class ComposerCreateProject extends BaseAction
                 $context->journal->log('file', ['path' => "$path/composer.json", 'change' => $change]);
             }
         }
+        // without VCS data the root package has no version ("1.0.0+no-version-set"), and packages that require the
+        // kernel itself (se7enxweb/exponential ^6.0.14) cannot resolve: give it the version that was asked for
+        $root = self::rootVersion((string) @file_get_contents("$path/composer.json"), (string) ($with['version'] ?? ''));
+        if ($root !== '') {
+            $env['COMPOSER_ROOT_VERSION'] = $root;
+        }
         $verb = is_file("$path/composer.lock") ? 'install' : 'update';
         $this->exec($context, [...$composer, $verb, '--no-interaction', '--no-progress', $prefer, ...($noDev ? ['--no-dev'] : [])], ErrorClass::COMPOSER, $path, $env, 1800);
         $json = json_decode((string) file_get_contents("$path/composer.json"), true);
@@ -95,6 +105,24 @@ final class ComposerCreateProject extends BaseAction
             throw new StepFailed("Composer ended without an installation in $path", ErrorClass::COMPOSER);
         }
         return new Outcome("{$with['package']} in $path", null, ['path' => realpath($path) ?: $path]);
+    }
+
+    /**
+     * The root package's version for Composer: a tag as it is (v6.0.13 -> 6.0.13), a branch through its branch alias
+     * (dev-main -> 6.0.x-dev), else the branch name; '' when nothing was asked for.
+     */
+    public static function rootVersion(string $composerJson, string $asked): string
+    {
+        $asked = trim($asked);
+        if ($asked === '') {
+            return '';
+        }
+        if (preg_match('/^v?(\d+\.\d+\.\d+(\.\d+)?)$/', $asked, $m)) {
+            return $m[1];
+        }
+        $json = json_decode($composerJson, true);
+        $alias = is_array($json) ? ($json['extra']['branch-alias'][$asked] ?? null) : null;
+        return is_string($alias) && $alias !== '' ? $alias : $asked;
     }
 
     /** Packages that older Exponential versions require under names Packagist no longer has: old => new. */
@@ -160,6 +188,9 @@ final class ComposerCreateProject extends BaseAction
             } catch (\RuntimeException $e) {
                 throw new StepFailed($e->getMessage(), ErrorClass::NETWORK);
             }
+        }
+        if (!is_dir($path)) {
+            $context->journal->log('created', ['kind' => 'dir', 'path' => $path]);
         }
         @mkdir($path, 0755, true);
         $r = $context->runner->run(['tar', '-xzf', $file, '-C', $path, '--strip-components=1'], null, [], null, 600);

@@ -60,8 +60,6 @@ def main() -> int:
     last_text_len = 0
     last_journal = journal_size()
     last_key = 0.0
-    blind_at = 0.0
-    blind_answers = []
     start = time.time()
     status = None
     log = open(os.environ.get("EXP_E2E_PTY_LOG", "custom-pty.log"), "wb")
@@ -106,20 +104,12 @@ def main() -> int:
                 answered.add(k)
                 last_key = now
         # anything else that waits for a person: Enter accepts the default
-        if blind_at and now - blind_at < 2 and last_progress > blind_at:
-            # an Enter pressed while no question was on the screen moved the run on: it waited on an invisible prompt
-            blind_answers.append(visible[-200:].decode("utf-8", "replace"))
-            blind_at = 0.0
         if now - last_key > 3 and now - last_progress > 3:
-            # no new words for 3 s (a clock or spinner may still redraw): whatever it waits for, Enter takes the default
-            screen = visible[-1500:]
-            if not re.search(rb"(\[ Yes \]|Yes  \[|y / n|\[Y/n\]|\(y/n\)|\xe2\x80\xba|\xe2\x94\x8c|\xe2\x8f\x8e close|enter close)", screen):
-                blind_at = now
-            os.write(fd, b"\r")
-            last_key = now
-        elif r == [] and now - last_key > 2.5 and re.search(rb"(\?\s*$|\[Y/n\]|\(y/n\)|Enter|choose|\xe2\x80\xba|>\s*$)", visible[-300:] or b""):
-            os.write(fd, b"\r")
-            last_key = now
+            # no new words for 3 s: Enter takes the default, but only when a question is visibly on the screen; a run
+            # that waits for a question it does not show stalls here and fails the watchdog below
+            if re.search(rb"(\[ Yes \]|Yes  \[|y / n|\[Y/n\]|\(y/n\)|\xe2\x80\xba|\xe2\x94\x8c|\xe2\x8f\x8e close|enter close)", visible[-1500:]):
+                os.write(fd, b"\r")
+                last_key = now
         if now - last_progress > stall:
             print(f"FAIL: no progress for {stall:.0f} s; last screen text:\n" + visible[-800:].decode("utf-8", "replace"))
             os.kill(pid, signal.SIGINT)
@@ -154,9 +144,6 @@ def main() -> int:
     code = os.waitstatus_to_exitcode(status)
     text = seen.decode("utf-8", "replace")
     missing = [k for k, _ in answers if k not in answered]
-    if blind_answers:
-        print("FAIL: the run waited on a question that was not on the screen; it was answered blind after:\n" + "\n".join(blind_answers))
-        return 1
     if code == 0 and "PASS" in text and not missing:
         print(f"PASS: interactive run ended with 0 in {time.time() - start:.0f} s, answers typed: {', '.join(sorted(answered)) or 'none'}")
         return 0

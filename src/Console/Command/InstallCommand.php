@@ -132,6 +132,11 @@ HELP)
         $journal = $dry || ($this->kernel->env['EXP_INSTALL_NO_JOURNAL'] ?? '') === '1' ? Journal::memory() : Journal::open();
         $result = $runner->run($plan, $channel, $dry, $journal);
         $summary = RecipeRunner::summary($result, $journal->file);
+        $report = $dry ? null : \Exponential\Installer\Run\Report::build($result, $plan, $this->kernel->facts(), $journal->file);
+        $reportFile = $report?->save();
+        if ($reportFile !== null) {
+            $summary['Report'] = $reportFile . ' (exp-install report)';
+        }
         $ui->summary($result->ok, $summary);
         if (!$dry) {
             $engine = null;
@@ -142,12 +147,19 @@ HELP)
         }
         $ui->finish();
         if ($in->getOption('json')) {
-            $res = $result->toArray() + ['mode' => $mode, 'recipe' => $recipe, 'summary' => $summary];
+            $res = $result->toArray() + ['mode' => $mode, 'recipe' => $recipe, 'summary' => $summary, 'report' => $report?->data];
             return $this->json($out, 'install', $result->ok, self::exitOf($result), $res);
         }
         if (!$ui instanceof PlainUi) {
             // the full screen is gone: keep the essentials in the scrollback
             (new PlainUi($out, true, (int) $this->kernel->facts()->get('colors') > 0))->summary($result->ok, $summary);
+        }
+        if ($report !== null) {
+            // the full results: what is where, how to reach it, the native commands per service, logs, next steps
+            $out->writeln('');
+            foreach ($report->lines() as $line) {
+                $out->writeln($line);
+            }
         }
         return self::exitOf($result);
     }

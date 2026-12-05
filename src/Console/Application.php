@@ -35,6 +35,9 @@ final class Application extends SymfonyApplication
             new Command\DemoCommand($kernel),
             new Command\SelfVersionCommand(),
             new Command\VersionsCommand($kernel),
+            new Command\ReportCommand($kernel),
+            new Command\UninstallCommand($kernel),
+            ...array_map(fn (string $verb) => new Command\ServiceCommand($kernel, $verb), Command\ServiceCommand::VERBS),
         ];
         foreach ($commands as $c) {
             if (method_exists($this, 'addCommand')) {

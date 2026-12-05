@@ -60,4 +60,13 @@ final class OlderVersionsTest extends TestCase
         self::assertSame(5.0, UiFactory::doneWait(['EXP_INSTALL_DONE_WAIT' => '5'], false, true));
         self::assertSame(120.0, UiFactory::doneWait(['EXP_INSTALL_DONE_WAIT' => '9999'], false, true));
     }
+
+    public function testTheRootPackageGetsTheVersionThatWasAskedFor(): void
+    {
+        $json = json_encode(['extra' => ['branch-alias' => ['dev-main' => '6.0.x-dev']]]);
+        self::assertSame('6.0.x-dev', ComposerCreateProject::rootVersion($json, 'dev-main'));
+        self::assertSame('6.0.13', ComposerCreateProject::rootVersion($json, 'v6.0.13'));
+        self::assertSame('dev-feature', ComposerCreateProject::rootVersion($json, 'dev-feature'));
+        self::assertSame('', ComposerCreateProject::rootVersion($json, ''));
+    }
 }
