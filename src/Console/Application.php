@@ -7,17 +7,25 @@ namespace Exponential\Installer\Console;
 use Exponential\Installer\Console\Command;
 use Exponential\Installer\Kernel;
 use Exponential\Installer\Version;
+use Exponential\Installer\Update\UpdateCheck;
 use Symfony\Component\Console\Application as SymfonyApplication;
+use Symfony\Component\Console\Command\Command as SymfonyCommand;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 final class Application extends SymfonyApplication
 {
+    private Kernel $kernel;
+
     public function __construct(?Kernel $kernel = null)
     {
         parent::__construct('Exponential Installer (exp-install)', Version::VERSION);
         $kernel ??= new Kernel();
+        $this->kernel = $kernel;
         $commands = [
             new Command\InstallCommand($kernel),
             new Command\PlanCommand($kernel),
@@ -82,5 +90,38 @@ final class Application extends SymfonyApplication
     {
         $input ??= new ArgvInput(self::rewriteArgv($_SERVER['argv'] ?? []));
         return parent::run($input, $output);
+    }
+
+    protected function getDefaultInputDefinition(): InputDefinition
+    {
+        $definition = parent::getDefaultInputDefinition();
+        $definition->addOption(new InputOption('no-update-check', null, InputOption::VALUE_NONE, 'No check for a newer exp-install (also EXP_INSTALL_NO_UPDATE_CHECK=1)'));
+        return $definition;
+    }
+
+    /** After the command's own output: the update notice (one line on stderr, at most once a day, see UpdateCheck). */
+    protected function doRunCommand(SymfonyCommand $command, InputInterface $input, OutputInterface $output): int
+    {
+        $exit = parent::doRunCommand($command, $input, $output);
+        try {
+            $line = $this->updateNotice((string) $command->getName(), $input);
+            if ($line !== null) {
+                ($output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output)->writeln($line, OutputInterface::OUTPUT_RAW);
+            }
+        } catch (\Throwable) {
+            // the notice never breaks a run
+        }
+        return $exit;
+    }
+
+    public function updateNotice(string $command, InputInterface $input, string $current = Version::VERSION): ?string
+    {
+        $json = $input->hasParameterOption('--json', true);
+        $skip = UpdateCheck::skipReason($this->kernel->env, $command, $input->hasParameterOption('--no-update-check', true), $json, $current);
+        if ($skip !== null) {
+            return null;
+        }
+        $given = $input->hasOption('channel') ? $input->getOption('channel') : null;
+        return $this->kernel->updateCheck($this->kernel->channel(is_string($given) ? $given : null), $current)->run();
     }
 }

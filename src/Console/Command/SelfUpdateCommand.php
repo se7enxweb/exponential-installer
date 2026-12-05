@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace Exponential\Installer\Console\Command;
 
 use Exponential\Installer\Console\BaseCommand;
+use Exponential\Installer\Update\UpdateCheck;
 use Exponential\Installer\Version;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** Replaces the running phar with the channel's launcher from the signed manifest (sha256 checked). */
+/**
+ * Replaces the running phar with the channel's launcher from the signed manifest (sha256 checked). The manifest it
+ * read counts as the day's update check, and after an update the changelog highlights of the versions in between are
+ * shown when the manifest carries them, else the link to the release.
+ */
 final class SelfUpdateCommand extends BaseCommand
 {
     protected function configure(): void
@@ -28,6 +33,7 @@ final class SelfUpdateCommand extends BaseCommand
             return self::FAIL;
         }
         $latest = $manifest->version();
+        $this->kernel->updateCheck($channel)->record($latest);
         if (version_compare($latest, Version::VERSION, '<=')) {
             $out->writeln('exp-install ' . Version::VERSION . ' is current on ' . $channel);
             return self::PASS;
@@ -47,6 +53,32 @@ final class SelfUpdateCommand extends BaseCommand
         chmod($phar . '.new', 0755);
         rename($phar . '.new', $phar);
         $out->writeln('PASS: exp-install ' . Version::VERSION . " -> $latest");
+        foreach (self::whatsNew($manifest->data['highlights'] ?? null, Version::VERSION, $latest) as $line) {
+            $out->writeln($line);
+        }
         return self::PASS;
+    }
+
+    /**
+     * What changed between the old and the new version: the manifest's highlights per version (newest last) when it
+     * carries them, then the link to the release notes.
+     *
+     * @return list<string>
+     */
+    public static function whatsNew(mixed $highlights, string $from, string $to): array
+    {
+        $lines = [];
+        foreach (UpdateCheck::highlights($highlights, $from, $to) as $version => $items) {
+            $lines[] = '';
+            $lines[] = "What is new in $version:";
+            foreach ($items as $item) {
+                $lines[] = '  - ' . $item;
+            }
+        }
+        if ($lines !== []) {
+            $lines[] = '';
+        }
+        $lines[] = 'Release notes: ' . UpdateCheck::RELEASES . $to;
+        return $lines;
     }
 }

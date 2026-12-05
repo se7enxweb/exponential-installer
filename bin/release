@@ -13,7 +13,8 @@ declare(strict_types=1);
  *   bin/release installer-bat --out=build/installer.bat --base=URL --ps1=build/install.ps1 [--version=X]
  *                         the cmd launcher; it runs only an install.ps1 whose sha256 is the one of --ps1
  *   bin/release manifest --out=DIR --channel=C --base=URL --key=FILE --phar=FILE [--version=X] [--php-base=URL]
- *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig
+ *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig, with the
+ *                         CHANGELOG.md highlights of the last versions up to this one
  *   bin/release resign <manifest.json> --key=FILE [--days=7]   new issued/expires, new signature (weekly timer)
  *   bin/release sign <file> --key=FILE --comment=TEXT
  *   bin/release verify <file> --pubkey=FILE
@@ -265,6 +266,11 @@ switch ($cmd) {
             'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
             'recipes' => $recipes,
         ];
+        // the changelog highlights of this version and the ones before it (self-update shows those it skips over)
+        $highlights = array_filter(\Exponential\Installer\Update\Changelog::highlights((string) @file_get_contents("$root/CHANGELOG.md")), fn ($v) => version_compare((string) $v, $version, '<='), ARRAY_FILTER_USE_KEY);
+        if ($highlights !== []) {
+            $manifest['highlights'] = $highlights;
+        }
         $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
         @mkdir($outDir, 0755, true);
         file_put_contents("$outDir/manifest-$channel.json", $json);

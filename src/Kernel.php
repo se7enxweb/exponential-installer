@@ -17,12 +17,18 @@ use Exponential\Installer\Support\Http;
 use Exponential\Installer\Support\ProcessRunner;
 use Exponential\Installer\Support\SymfonyProcessRunner;
 use Exponential\Installer\Telemetry\Reporter;
+use Exponential\Installer\Update\DeadlineHttp;
+use Exponential\Installer\Update\UpdateCheck;
 
 /** Builds and holds the services one command needs. Tests replace any of them. */
 final class Kernel
 {
     public ?Facts $facts = null;
     public ?Manifest $manifest = null;
+    /** The HTTP client of the update check (tests replace it); by default a fresh one with a budget of a few seconds. */
+    public ?Http $updateHttp = null;
+    /** @var \Closure():int|null the update check's clock (tests) */
+    public ?\Closure $clock = null;
     private ?RecipeRepository $recipes = null;
     private ?ActionRegistry $actions = null;
 
@@ -91,6 +97,24 @@ final class Kernel
         $client->syncRecipes($this->manifest, $this->configHome() . '/recipes');
         $this->recipes = null;
         return $this->manifest;
+    }
+
+    /**
+     * The update notice's check of a channel (see UpdateCheck): the verified manifest this run already read, else the
+     * channel's manifest fetched within a few seconds and verified like self-update does (no report is sent from here,
+     * the check is silent). The state file lives in the exp-install home: <config>/exp-install/update-check.json.
+     */
+    public function updateCheck(string $channel, string $current = Version::VERSION): UpdateCheck
+    {
+        $fetch = function () use ($channel): ?Manifest {
+            if ($this->manifest !== null) {
+                return $this->manifest->channel() === $channel ? $this->manifest : null;
+            }
+            $key = $this->env['EXP_INSTALL_PUBLIC_KEY_FILE'] ?? null;
+            $http = $this->updateHttp ?? new DeadlineHttp(Version::userAgent(PHP_OS_FAMILY, '', $channel));
+            return (new ManifestClient($http, $key ? (string) file_get_contents($key) : ManifestClient::publicKey(), null, $this->manifestUrl()))->fetch($channel);
+        };
+        return new UpdateCheck($this->configHome() . '/update-check.json', $current, $channel, $fetch, $this->clock);
     }
 
     /**

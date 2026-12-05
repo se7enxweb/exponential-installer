@@ -33,6 +33,12 @@
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": { "$ref": "#/$defs/artifact" }
     },
+    "highlights": {
+      "type": "object",
+      "$comment": "Changelog highlights per launcher version (newest first); self-update shows those of the versions it skips over.",
+      "propertyNames": { "pattern": "^\\d+\\.\\d+\\.\\d+(\\.\\d+)?(-[a-z0-9.]+)?$" },
+      "additionalProperties": { "type": "array", "items": { "type": "string", "maxLength": 400 } }
+    },
     "next_key": { "type": "string" },
     "mirrors": { "type": "array", "items": { "type": "string", "pattern": "^https://" } }
   },

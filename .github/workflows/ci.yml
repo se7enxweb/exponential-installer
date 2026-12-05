@@ -51,6 +51,18 @@ jobs:
           vendor/bin/phpunit --coverage-text --only-summary-for-coverage-text | tee build/coverage.txt
           { echo '### Coverage'; echo '```'; grep -E 'Classes|Methods|Lines' build/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+  update-notice:
+    name: Update notice (a fixture manifest announces a newer exp-install; once a day, opt-outs, bad signature, offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - name: The notice appears exactly once a day, on stderr, never with an opt-out
+        run: sh tests/e2e/update-notice.sh 8097
+
   minisign-interop:
     name: minisign tool interoperability
     runs-on: ubuntu-latest
