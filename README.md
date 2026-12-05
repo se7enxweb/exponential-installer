@@ -73,7 +73,23 @@ curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --uninstall
 
 The uninstall removes exactly what the installer created (from its journals), in reverse order, and nothing else.
 Details: [results](docs/en/results.md), [services](docs/en/services.md), [stacks and switching](docs/en/stacks.md), [uninstall](docs/en/uninstall.md),
-[troubleshooting](docs/en/troubleshooting.md), [Windows and IIS](docs/en/windows.md); German: [docs/de](docs/de).
+[troubleshooting](docs/en/troubleshooting.md), [Windows and IIS](docs/en/windows.md), [updating exp-install](docs/en/updating.md); German: [docs/de](docs/de).
+
+## Updating exp-install
+
+exp-install never updates itself and never asks. At most once a day, after a command, it checks the channel's signed
+manifest (about 3 s at most, silent offline or on any error, used only when its signature verifies) and, when a newer
+launcher is out, prints one line on stderr:
+
+```
+exp-install 0.0.0.7 is available (this is 0.0.0.6): run exp-install self-update
+```
+
+`exp-install self-update` then replaces the phar (sha256 checked against the signed manifest) and lists the changelog
+highlights of the versions in between. Off for one run with `--no-update-check`, for good with
+`EXP_INSTALL_NO_UPDATE_CHECK=1`; never in CI (`CI=true`), with `--json`, `self-update` or `self-version`.
+installer.sh and install.ps1 are always fetched fresh; a kept installer.bat says when a newer one is out.
+Details: [docs/en/updating.md](docs/en/updating.md) ([deutsch](docs/de/updating.md)).
 
 ## How it works
 
@@ -111,13 +127,14 @@ exp-install uninstall                remove exactly what the installer added (--
 exp-install self-version             the installer's own version (also -V)
 exp-install upgrade [site folder]    through xne: plan, verified backup, upgrade, automatic rollback
 exp-install rollback [run-id]        what a run can undo; --xne rolls back an upgrade with xne
-exp-install self-update              the newest phar of the channel, sha256 checked
+exp-install self-update              the newest phar of the channel, sha256 checked, with what is new
 exp-install telemetry on|off|status|show
 ```
 
 Every command takes `--plain` (one line per event: CI, screen readers), `--json` (one JSON object on stdout),
 `--yes`, `--channel`, `--set name=value`, `--prompts` (linear questions instead of the full screen), `--ascii`,
-`--theme=dark|light` and `--reduced-motion`. `NO_COLOR` turns colour off.
+`--theme=dark|light` and `--reduced-motion`. `NO_COLOR` turns colour off. `--no-update-check` skips the daily check
+for a newer exp-install.
 
 ## Recipes
 

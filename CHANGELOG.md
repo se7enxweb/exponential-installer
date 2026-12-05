@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+Added: An update notice. At most once every 24 hours exp-install asks its channel's signed manifest for the newest
+launcher and, when it is newer than the running one, prints one line on stderr after the command's output:
+`exp-install X is available (this is Y): run exp-install self-update`. It never updates and never asks; the manifest
+counts only when its signature verifies (as for self-update); the check has about 3 s in all and is silent offline or
+on any error. The last check is kept in update-check.json in the exp-install config folder. Off with
+--no-update-check or EXP_INSTALL_NO_UPDATE_CHECK=1, and never in CI (CI=true), with --json, self-update or
+self-version. Docs in English and German (updating.md), and a section in the README.
+Updated: self-update counts as the day's check and, after an update, lists the changelog highlights of each version
+between the old and the new one, then the link to the release notes. bin/release manifest writes those highlights
+from CHANGELOG.md into the signed manifest (the top-level key highlights, in the manifest schema).
+Updated: installer.bat says when a newer installer.bat is out (the route answered another install.ps1, so it ran its
+own versioned copy from dl/), with the one-liner that fetches it. installer.sh and install.ps1 are always fetched
+fresh and need no such notice.
+
 Added: installer.bat, the launcher for the Windows command prompt:
 `curl -fsSLo %TEMP%\exp-installer.bat https://install.exponential.earth/installer.bat && %TEMP%\exp-installer.bat`.
 It checks for Windows 10 or Windows Server 2019 and later and an elevated prompt (or says how to get one), fetches
