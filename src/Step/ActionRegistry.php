@@ -50,6 +50,7 @@ final class ActionRegistry
             new Action\ExponentialConsole(),
             new Action\ExponentialSmarty(),
             new Action\ExponentialServe(),
+            new Action\StackServe(),
             new Action\CronTimer(),
             new Action\HttpCheck(),
             new Action\AdminLogin(),

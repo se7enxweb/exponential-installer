@@ -1,11 +1,17 @@
 {
-  "comment": "static-php-cli prebuilt CLI binaries, the 'bulk' extension set (has intl, xsl, sqlite3, pgsql, mysqli, sockets, pcntl, sodium). Linux builds are fully static (musl) and run on glibc and musl hosts. Pinned by sha256; mirrored to install.exponential.earth/dl/php/ at release.",
+  "comment": "static-php-cli prebuilt CLI binaries, the 'bulk' extension set (has intl, xsl, sqlite3, pgsql, mysqli, sockets, pcntl, sodium). Linux builds are fully static (musl) and run on glibc and musl hosts. Pinned by sha256; mirrored to install.exponential.earth/dl/php/ at release. The fpm entries are the PHP-FPM builds of the same version, for the Apache and nginx stacks when the site runs on the static PHP.",
   "version": "8.5.8",
   "source": "https://dl.static-php.dev/static-php-cli/bulk/",
   "platforms": {
-    "linux-x86_64":   { "file": "php-8.5.8-cli-linux-x86_64.tar.gz",  "sha256": "bfaa12e0f6f5788259bc20d0d3f08e1e851bce7f05d43e38fb77041e12a32663", "size": 31430939 },
-    "linux-aarch64":  { "file": "php-8.5.8-cli-linux-aarch64.tar.gz", "sha256": "86ea1fe2f6d2415eff78c2e0bcb479b221d5637c89d72e19809b65c4c0527c27", "size": 31896047 },
-    "darwin-aarch64": { "file": "php-8.5.8-cli-macos-aarch64.tar.gz", "sha256": "5e5032e8244a2367b1e8a9c70ff6f793dee7433966c9291da85fadf2167cd55f", "size": 37744016 },
-    "darwin-x86_64":  { "file": "php-8.5.8-cli-macos-x86_64.tar.gz",  "sha256": "d5a9a505ebce66c7f6b4f4e16629c36f385f2d360df915875722d67fe8bb2161", "size": 38561850 }
+    "linux-x86_64": {"file": "php-8.5.8-cli-linux-x86_64.tar.gz", "sha256": "bfaa12e0f6f5788259bc20d0d3f08e1e851bce7f05d43e38fb77041e12a32663", "size": 31430939},
+    "linux-aarch64": {"file": "php-8.5.8-cli-linux-aarch64.tar.gz", "sha256": "86ea1fe2f6d2415eff78c2e0bcb479b221d5637c89d72e19809b65c4c0527c27", "size": 31896047},
+    "darwin-aarch64": {"file": "php-8.5.8-cli-macos-aarch64.tar.gz", "sha256": "5e5032e8244a2367b1e8a9c70ff6f793dee7433966c9291da85fadf2167cd55f", "size": 37744016},
+    "darwin-x86_64": {"file": "php-8.5.8-cli-macos-x86_64.tar.gz", "sha256": "d5a9a505ebce66c7f6b4f4e16629c36f385f2d360df915875722d67fe8bb2161", "size": 38561850}
+  },
+  "fpm": {
+    "linux-x86_64": {"file": "php-8.5.8-fpm-linux-x86_64.tar.gz", "sha256": "d2a5c031ae23a72b97ed5ab739bd5b8fe75dd09754d2f406a9216b7d7c8311d8", "size": 31453448},
+    "linux-aarch64": {"file": "php-8.5.8-fpm-linux-aarch64.tar.gz", "sha256": "4bd94d191f1f8f620a1ca76236f679d2e2491ecfa987036fc6d7a7c08e663f3b", "size": 31918915},
+    "darwin-aarch64": {"file": "php-8.5.8-fpm-macos-aarch64.tar.gz", "sha256": "1d994fbc4e49015a7cd4ad4fcb7c03e7e219f65fdb14e5e33ef1c44d928368e9", "size": 37773295},
+    "darwin-x86_64": {"file": "php-8.5.8-fpm-macos-x86_64.tar.gz", "sha256": "57cdce953a8392e655a800908eb5e8fa61e2b7d795b8e7d3f354b3d81939563d", "size": 38589780}
   }
 }

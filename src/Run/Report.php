@@ -64,6 +64,14 @@ final class Report
                 'logs' => ["$real/var/log/php-server.log"],
             ];
         }
+        // services a step declares itself (the Apache and nginx stacks: the web server and the site's PHP-FPM)
+        foreach ($ex as $e) {
+            foreach ((array) ($e['services'] ?? []) as $s) {
+                if (is_array($s) && isset($s['name'], $s['commands'])) {
+                    $services[] = $s + ['what' => $s['name'], 'kind' => '', 'logs' => []];
+                }
+            }
+        }
         $unit = (string) ($ex['cron']['unit'] ?? '');
         if ($unit !== '') {
             $services[] = [

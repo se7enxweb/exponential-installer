@@ -62,6 +62,17 @@ function staticPins(string $root, string $phpBase): array
     return [$cfg['version'], $pins];
 }
 
+/** The PHP-FPM builds of the same static PHP (Apache and nginx stacks on a host without its own PHP). */
+function staticFpmPins(string $root, string $phpBase): array
+{
+    $cfg = json_decode((string) file_get_contents("$root/config/static-php.json"), true);
+    $pins = [];
+    foreach ($cfg['fpm'] ?? [] as $platform => $p) {
+        $pins[$platform] = ['url' => rtrim($phpBase !== '' ? $phpBase : $cfg['source'], '/') . '/' . $p['file'], 'sha256' => $p['sha256'], 'size' => $p['size'], 'version' => $cfg['version']];
+    }
+    return $pins;
+}
+
 switch ($cmd) {
     case 'keygen':
         $dir = opt($opts, 'dir');
@@ -175,6 +186,7 @@ switch ($cmd) {
             'exponential' => $channels[$channel],
             'launcher' => ['url' => (string) ($opts['launcher-url'] ?? "$base/dl/exp-install-$version.phar"), 'sha256' => hash_file('sha256', $pharFile), 'size' => filesize($pharFile), 'version' => $version],
             'php' => $pins,
+            'php_fpm' => staticFpmPins($root, (string) ($opts['php-base'] ?? '')),
             'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
             'recipes' => $recipes,
         ];

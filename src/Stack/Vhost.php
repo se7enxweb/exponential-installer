@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Exponential\Installer\Stack;
+
+/**
+ * The configuration files of the Apache and nginx stacks, as pure functions (site in, text out), so every one is
+ * snapshot-tested. The rules are the kernel's own:
+ *
+ * - Apache: the install's .htaccess_root, placed in the virtual host's <Directory> with AllowOverride None. Rules in a
+ *   <Directory> section behave exactly as in .htaccess, so every Exponential version gets its own rules, without the
+ *   cost of .htaccess on every request (the kernel's hosting guide, "Apache with PHP-FPM").
+ * - nginx: the kernel's translation of .htaccess_root (doc/eng-us/examples/web-servers/nginx.conf), rule for rule;
+ *   front controllers an older version does not have are left out.
+ * - PHP-FPM: one pool per site, its own socket, run as the install's owner.
+ *
+ * @phpstan-type Site array{
+ *   id:string, root:string, server_name:string, port:int, socket:string, php_user:string, web_user:string,
+ *   htaccess?:string, front_controllers?:list<string>, tls?:array{cert:string,key:string}|null, log_dir?:string
+ * }
+ */
+final class Vhost
+{
+    /** @param Site $site */
+    public static function apache(array $site): string
+    {
+        $root = $site['root'];
+        $name = $site['server_name'];
+        $rules = trim((string) ($site['htaccess'] ?? ''));
+        if ($rules === '') {
+            // no .htaccess_root in this install: the essential rule, everything that is not a file to index.php
+            $rules = "RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^ index.php [L]";
+        }
+        $rules = implode("\n", array_map(fn ($l) => $l === '' ? '' : '        ' . $l, explode("\n", $rules)));
+        $log = rtrim((string) ($site['log_dir'] ?? ($root . '/var/log')), '/');
+        $tls = $site['tls'] ?? null;
+        $port = $tls ? 443 : $site['port'];
+        $out = "# Exponential: $name, written by exp-install (removed by exp-install uninstall)\n";
+        if ($port !== 80 && $port !== 443) {
+            $out .= "Listen $port\n";
+        }
+        if ($tls) {
+            $out .= "<VirtualHost *:80>\n    ServerName $name\n    RewriteEngine On\n    RewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/\n    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n    DocumentRoot $root\n</VirtualHost>\n\n";
+        }
+        $out .= "<VirtualHost *:$port>\n";
+        $out .= "    ServerName $name\n";
+        $out .= "    # the installation root, where index.php is\n    DocumentRoot $root\n    DirectoryIndex index.php\n";
+        if ($tls) {
+            $out .= "    SSLEngine on\n    SSLCertificateFile {$tls['cert']}\n    SSLCertificateKeyFile {$tls['key']}\n";
+        }
+        $out .= "    ErrorLog $log/apache-error.log\n    CustomLog $log/apache-access.log combined\n";
+        $out .= "    # PHP runs in the site's own PHP-FPM pool\n";
+        $out .= "    <FilesMatch \"\\.php$\">\n        SetHandler \"proxy:unix:{$site['socket']}|fcgi://localhost\"\n    </FilesMatch>\n";
+        $out .= "    <Directory $root>\n        Options -Indexes +FollowSymLinks\n        AllowOverride None\n        Require all granted\n";
+        $out .= "        # the rules of this Exponential version (.htaccess_root), as the kernel ships them\n$rules\n";
+        $out .= "    </Directory>\n</VirtualHost>\n";
+        return $out;
+    }
+
+    /** @param Site $site */
+    public static function nginx(array $site): string
+    {
+        $root = $site['root'];
+        $name = $site['server_name'];
+        $sock = $site['socket'];
+        $fc = $site['front_controllers'] ?? ['index_rest.php', 'index_treemenu.php', 'index_image.php'];
+        $tls = $site['tls'] ?? null;
+        $log = rtrim((string) ($site['log_dir'] ?? ($root . '/var/log')), '/');
+        $php = fn (string $script) => "        include fastcgi_params;\n        fastcgi_param SCRIPT_FILENAME \$document_root/$script;\n        fastcgi_param SCRIPT_NAME /$script;\n        fastcgi_pass unix:$sock;\n";
+        $id = preg_replace('/[^a-z0-9_]/', '_', strtolower($site['id']));
+        $o = "# Exponential: $name, written by exp-install (removed by exp-install uninstall)\n";
+        $o .= "# The kernel's rules (doc/eng-us/examples/web-servers/nginx.conf), rule for rule.\n";
+        foreach (['x_content_type_options' => ['xcto', 'nosniff'], 'x_frame_options' => ['xfo', 'SAMEORIGIN'],
+                  'referrer_policy' => ['rp', 'strict-origin-when-cross-origin']] as $h => [$v, $value]) {
+            $o .= "map \$upstream_http_$h \$exp_{$id}_$v {\n    \"\"      \"$value\";\n    default \"\";\n}\n";
+        }
+        if ($tls) {
+            $o .= "server {\n    listen 80;\n    listen [::]:80;\n    server_name $name;\n    root $root;\n";
+            $o .= "    location ^~ /.well-known/acme-challenge/ {\n        try_files \$uri =404;\n    }\n";
+            $o .= "    location / {\n        return 301 https://\$host\$request_uri;\n    }\n}\n";
+        }
+        $o .= "server {\n";
+        if ($tls) {
+            $o .= "    listen 443 ssl;\n    listen [::]:443 ssl;\n    http2 on;\n    ssl_certificate {$tls['cert']};\n    ssl_certificate_key {$tls['key']};\n";
+        } else {
+            $o .= "    listen {$site['port']};\n    listen [::]:{$site['port']};\n";
+        }
+        $o .= "    server_name $name;\n    root $root;\n    index index.php;\n    client_max_body_size 64m;\n";
+        $o .= "    access_log $log/nginx-access.log;\n    error_log $log/nginx-error.log;\n";
+        $o .= "    add_header X-Content-Type-Options \$exp_{$id}_xcto always;\n    add_header X-Frame-Options \$exp_{$id}_xfo always;\n    add_header Referrer-Policy \$exp_{$id}_rp always;\n";
+        $o .= "    location ~ (^|/)\\.(?!well-known(/|$)) {\n        return 404;\n    }\n";
+        $o .= "    location ~ ^/.+/[^/]+\\.(php[0-9]?|phtml|phar)$ {\n        return 404;\n    }\n";
+        if (in_array('index_rest.php', $fc, true)) {
+            $o .= "    location ^~ /api/ {\n" . $php('index_rest.php') . "    }\n    location = /index_rest.php {\n" . $php('index_rest.php') . "    }\n";
+        }
+        if (in_array('index_treemenu.php', $fc, true)) {
+            $o .= "    location ~ ^/([^/]+/)?content/treemenu {\n" . $php('index_treemenu.php') . "    }\n";
+        }
+        $missingImage = in_array('index_image.php', $fc, true) ? '/index_image.php$is_args$args' : '=404';
+        if (in_array('index_image.php', $fc, true)) {
+            $o .= "    location ~ ^/([^/]+/)?content/image/ {\n        rewrite ^ /index_image.php last;\n    }\n    location = /index_image.php {\n" . $php('index_image.php') . "    }\n";
+        }
+        $o .= "    location ~* ^/var/([^/]+/)?storage/(images(-versioned)?/.+\\.svgz?|original/image/.+\\.svg)$ {\n";
+        $o .= "        add_header Content-Security-Policy \"sandbox; default-src 'none'; style-src 'unsafe-inline'\" always;\n        add_header X-Content-Type-Options \"nosniff\" always;\n        try_files \$uri =404;\n    }\n";
+        $files = [
+            '^/var/([^/]+/)?storage/images(-versioned)?/' => $missingImage,
+            '^/var/([^/]+/)?storage/original/image/.+\\.(png|jpe?g|gif|webp|svg)$' => '=404',
+            '^/var/([^/]+/)?storage/pdf/[A-Za-z0-9][A-Za-z0-9._-]*\\.pdf$' => '=404',
+            '^/var/([^/]+/)?cache/(texttoimage|public)/' => '=404',
+            '^/design/[^/]+/(stylesheets|images|javascript|fonts)/' => '=404',
+            '^/share/icons/' => '=404',
+            '^/extension/[^/]+/icons/[A-Za-z0-9_/-]+\\.(svg|png|gif)$' => '=404',
+            '^/extension/[^/]+/design/[^/]+/(stylesheets|flash|images|lib|javascripts?|fonts|vendor|media)/' => '=404',
+            '^/packages/styles/.+/(stylesheets|images|javascript)/[^/]+/' => '=404',
+            '^/packages/styles/.+/thumbnail/' => '=404',
+            '^/var/storage/packages/.+\\.(png|jpe?g|gif|webp)$' => '=404',
+        ];
+        foreach ($files as $re => $miss) {
+            $o .= "    location ~ $re { try_files \$uri $miss; }\n";
+        }
+        foreach (['/favicon.ico', '/robots.txt', '/index.js', '/sw.js', '/w3c/p3p.xml'] as $f) {
+            $o .= "    location = $f { try_files \$uri =404; }\n";
+        }
+        $o .= "    location / {\n" . $php('index.php') . "    }\n}\n";
+        return $o;
+    }
+
+    /** One PHP-FPM pool per site, its own master (a systemd unit of the installer), its own socket. @param Site $site */
+    public static function fpm(array $site, string $pidFile, string $errorLog): string
+    {
+        return "; Exponential: {$site['server_name']}, written by exp-install (removed by exp-install uninstall)\n"
+            . "[global]\npid = $pidFile\nerror_log = $errorLog\ndaemonize = no\n\n"
+            . "[{$site['id']}]\nuser = {$site['php_user']}\ngroup = {$site['php_user']}\n"
+            . "listen = {$site['socket']}\nlisten.owner = {$site['web_user']}\nlisten.group = {$site['web_user']}\nlisten.mode = 0660\n"
+            . "pm = dynamic\npm.max_children = 10\npm.start_servers = 2\npm.min_spare_servers = 1\npm.max_spare_servers = 4\n"
+            . "pm.max_requests = 1000\nrequest_terminate_timeout = 300\ncatch_workers_output = yes\n"
+            . "php_admin_value[memory_limit] = 512M\nphp_admin_value[date.timezone] = UTC\n";
+    }
+
+    /** The systemd unit that runs the site's PHP-FPM master. */
+    public static function fpmUnit(string $id, string $fpmBinary, string $conf, string $root, bool $asRoot = false): string
+    {
+        return "[Unit]\nDescription=PHP-FPM for Exponential in $root (exp-install)\nAfter=network.target\n\n"
+            . "[Service]\nType=simple\nExecStart=$fpmBinary --nodaemonize" . ($asRoot ? ' --allow-to-run-as-root' : '') . " --fpm-config $conf\nExecReload=/bin/kill -USR2 \$MAINPID\n"
+            . "Restart=on-failure\n\n[Install]\nWantedBy=multi-user.target\n";
+    }
+
+    /** The front controllers an install has (older versions lack some). @return list<string> */
+    public static function frontControllers(string $root): array
+    {
+        return array_values(array_filter(['index_rest.php', 'index_treemenu.php', 'index_image.php'], fn ($f) => is_file(rtrim($root, '/') . "/$f")));
+    }
+}

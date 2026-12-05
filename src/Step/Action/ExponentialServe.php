@@ -26,7 +26,7 @@ final class ExponentialServe extends BaseAction
         return self::object([
             'path' => ['type' => 'string'],
             'url' => ['type' => 'string'],
-            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'none']],
+            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'apache-fpm', 'nginx-fpm', 'none']],
             'wait' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 300],
         ], ['path', 'url']);
     }
@@ -42,8 +42,21 @@ final class ExponentialServe extends BaseAction
         if ($engine !== 'auto') {
             return $engine;
         }
+        return self::choice($with, $facts, $path)['engine'];
+    }
+
+    /**
+     * The stack chooser's decision for this site, as an engine: qbix (Velocity), apache-fpm, nginx-fpm or php.
+     *
+     * @return array{engine:string,why:string,warning:string}
+     */
+    public static function choice(array $with, \Exponential\Installer\Host\Facts $facts, string $path): array
+    {
         $hasVelocity = is_dir("$path/vendor/se7enxweb/exponential-velocity") || is_file("$path/bin/php/velocity.php");
-        return $hasVelocity && $facts->get('velocity_supported') && $facts->hasExtension('sockets') ? 'qbix' : 'php';
+        $asked = ['auto' => '', 'qbix' => 'velocity', 'php' => 'php-server'][(string) ($with['engine'] ?? 'auto')] ?? (string) $with['engine'];
+        $d = \Exponential\Installer\Stack\StackChooser::choose($facts, ['velocity_in_kernel' => $hasVelocity, 'asked' => $asked]);
+        $engine = ['velocity' => 'qbix', 'php-server' => 'php'][$d['stack']] ?? $d['stack'];
+        return ['engine' => $engine, 'why' => $d['why'], 'warning' => $d['warning']];
     }
 
     /**
@@ -83,13 +96,30 @@ final class ExponentialServe extends BaseAction
         if (($with['engine'] ?? 'auto') === 'none') {
             return Check::done('serving left to the web server');
         }
+        $path = rtrim($with['path'], '/');
+        $engine = self::engine($with, $context->facts, $path);
+        if (in_array($engine, ['apache-fpm', 'nginx-fpm'], true)) {
+            return (new StackServe())->check($with + ['stack' => $engine], $context);
+        }
         return $this->answers($context, rtrim($with['url'], '/') . '/') ? Check::done($with['url'] . ' answers') : Check::needed();
     }
 
     public function apply(array $with, Context $context): Outcome
     {
         $path = rtrim($with['path'], '/');
-        $engine = self::engine($with, $context->facts, $path);
+        $choice = self::choice($with, $context->facts, $path);
+        $engine = $choice['engine'];
+        $context->line("web stack: {$choice['why']}");
+        if ($choice['warning'] !== '') {
+            $context->line($choice['warning']);
+            $context->journal->log('warning', ['text' => $choice['warning']]);
+        }
+        if (in_array($engine, ['apache-fpm', 'nginx-fpm'], true)) {
+            // the setup wizard of an older version ran on PHP's own server on this port: it gives way to the stack
+            $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
+            $context->runner->run(['pkill', '-f', '--', "-S 127.0.0.1:$port index.php"], null, [], null, 15);
+            return (new StackServe())->apply($with + ['stack' => $engine], $context);
+        }
         if (!is_file("$path/bin/php/velocity.php")) {
             // before 6.0.15 there is no exp:velocity: PHP's own server, detached, on the site's port
             $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);

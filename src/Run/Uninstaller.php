@@ -86,10 +86,19 @@ final class Uninstaller
     {
         $real = realpath($path) ?: self::normalize($path);
         $items = [];
+        $reloads = [];
         foreach ($report['services'] ?? [] as $s) {
             $stop = (string) ($s['commands']['stop'] ?? '');
+            if (!empty($s['shared'])) {
+                // a web server other sites may use: never stopped; it reloads once the site's configuration is gone
+                $reload = (string) ($s['commands']['reload'] ?? '');
+                if ($reload !== '') {
+                    $reloads[] = ['kind' => 'reload', 'what' => "reload {$s['name']} without this site", 'native' => $reload, 'data' => ['command' => $reload]];
+                }
+                continue;
+            }
             if ($stop !== '') {
-                $items[] = ['kind' => 'stop', 'what' => "stop {$s['name']}: {$s['what']}", 'native' => $stop, 'data' => ['command' => $stop]];
+                $items[] = ['kind' => 'stop', 'what' => "stop {$s['name']}: " . ($s['what'] ?? $s['name']) , 'native' => $stop, 'data' => ['command' => $stop]];
             }
         }
         $db = $report['installed']['database'] ?? [];
@@ -122,6 +131,21 @@ final class Uninstaller
                             'native' => 'rm -f <files>; rmdir <empty folders, deepest first>', 'data' => ['paths' => $paths]];
                     }
                     break;
+                case 'files':
+                    $files = array_values(array_filter((array) ($e['files'] ?? []), fn ($f) => self::removableFile((string) $f)));
+                    if ($files !== []) {
+                        $unit = (string) ($e['unit'] ?? '');
+                        $items[] = ['kind' => 'files', 'what' => implode(', ', $files), 'native' => ($unit !== '' ? "systemctl disable --now $unit; " : '') . 'rm -f ' . implode(' ', $files), 'data' => ['files' => $files, 'unit' => $unit]];
+                    }
+                    break;
+                case 'packages':
+                    $pkgs = array_values(array_filter((array) ($e['packages'] ?? []), fn ($p) => (bool) preg_match('/^[A-Za-z0-9.+_-]+$/', (string) $p)));
+                    if ($pkgs !== []) {
+                        $pm = (string) ($e['pm'] ?? 'apt');
+                        $items[] = ['kind' => 'packages', 'what' => count($pkgs) . ' packages the installer added (' . implode(', ', array_slice($pkgs, 0, 5)) . (count($pkgs) > 5 ? ' ...' : '') . ')',
+                            'native' => implode(' ', self::removeCommand($pm, $pkgs)), 'data' => ['pm' => $pm, 'packages' => $pkgs]];
+                    }
+                    break;
                 case 'mysql.database':
                     if (empty($options['keep_db'])) {
                         $items[] = ['kind' => 'drop-db', 'what' => "the database {$e['name']} the installer created", 'native' => "mysql -e 'DROP DATABASE `{$e['name']}`'", 'data' => $e];
@@ -132,6 +156,14 @@ final class Uninstaller
                     break;
             }
         }
+        // shared web servers reload once their configuration for this site is gone, before packages and folders
+        $at = 0;
+        foreach ($items as $n => $item) {
+            if (in_array($item['kind'], ['files', 'paths'], true)) {
+                $at = $n + 1;
+            }
+        }
+        array_splice($items, $at ?: count($items), 0, $reloads);
         // folders last: everything else may still need them (a dump, a unit's working directory)
         foreach ($dirs as $e) {
             $p = realpath((string) $e['path']) ?: self::normalize((string) $e['path']);
@@ -158,6 +190,31 @@ final class Uninstaller
             }
         }
         return false;
+    }
+
+    /** Files outside an install that a step may have written: web server configuration, the installer's units. */
+    public static function removableFile(string $f): bool
+    {
+        foreach (['#^/etc/apache2/(sites-available|sites-enabled|conf\.d|mods-enabled)/[^/]+$#', '#^/etc/httpd/conf\.d/exp[0-9a-f]{8}\.conf$#',
+                  '#^/etc/nginx/(conf\.d|http\.d)/exp[0-9a-f]{8}\.conf$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-fpm\.service$#',
+                  '#/\.exp-install/php/[^/]+/php-fpm$#'] as $re) {
+            if (preg_match($re, $f)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param list<string> $packages @return list<string> */
+    public static function removeCommand(string $pm, array $packages): array
+    {
+        return match ($pm) {
+            'apt' => ['apt-get', 'purge', '-y', ...$packages],
+            'dnf' => ['dnf', 'remove', '-y', ...$packages],
+            'yum' => ['yum', 'remove', '-y', ...$packages],
+            'apk' => ['apk', 'del', ...$packages],
+            default => ['true'],
+        };
     }
 
     /** Whether a folder may be removed: the installer's own install, never a system or home folder. */
@@ -268,6 +325,26 @@ final class Uninstaller
                     }
                 }
                 return $kept === [] ? '' : 'kept (not empty): ' . implode(', ', array_slice($kept, 0, 3));
+            case 'reload':
+                $this->runner->run(['sh', '-c', (string) $d['command']], null, [], $onLine, 120);
+                return '';
+            case 'files':
+                if (($d['unit'] ?? '') !== '') {
+                    $this->runner->run(['systemctl', 'disable', '--now', (string) $d['unit']], null, [], $onLine, 120);
+                }
+                $left = [];
+                foreach ((array) $d['files'] as $f) {
+                    if ((is_file($f) || is_link($f)) && !@unlink($f)) {
+                        $left[] = $f;
+                    }
+                }
+                if (($d['unit'] ?? '') !== '') {
+                    $this->runner->run(['systemctl', 'daemon-reload'], null, [], null, 60);
+                }
+                return $left === [] ? '' : 'cannot remove ' . implode(', ', $left);
+            case 'packages':
+                $r = $this->runner->run(self::removeCommand((string) $d['pm'], (array) $d['packages']), null, ['DEBIAN_FRONTEND' => 'noninteractive'], $onLine, 1200);
+                return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
             case 'release':

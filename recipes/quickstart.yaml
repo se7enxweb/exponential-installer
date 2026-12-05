@@ -47,7 +47,7 @@ parameters:
     default: "{{ manifest.exponential.version }}"
   serve:
     type: choice
-    choices: [auto, qbix, php, none]
+    choices: [auto, qbix, php, apache-fpm, nginx-fpm, none]
     default: auto
 steps:
   - id: php
