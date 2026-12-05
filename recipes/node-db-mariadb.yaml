@@ -1,0 +1,52 @@
+schema: 1
+name: node-db-mariadb
+title: Database node (MariaDB)
+summary: A MariaDB node of a cluster - listening on its private address only; the first db node is the primary (database, user, replication user), every further one replicates from it (GTID).
+tags: [cluster, node, mariadb]
+requires: { os: [linux], root: true }
+parameters:
+  address: { type: string, required: true, help: "The node's private address (MariaDB listens there only)" }
+  network_cidr: { type: string, required: true, help: "The private network the web nodes come from" }
+  db_name: { type: string, default: exponential }
+  db_user: { type: string, default: exponential }
+  db_role: { type: choice, choices: [primary, replica], default: primary }
+  db_server_id: { type: int, default: 1 }
+  db_host: { type: string, default: "", help: "The primary's address (for a replica)" }
+  db_password: { type: secret, env: EXP_SECRET_DB_PASSWORD, required: true }
+  db_replication_password: { type: secret, env: EXP_SECRET_DB_REPLICATION_PASSWORD, required: true }
+steps:
+  - id: packages
+    title: MariaDB server and client
+    action: pkg.ensure
+    with: { apt: [mariadb-server, mariadb-client], dnf: [mariadb-server], apk: [mariadb, mariadb-client] }
+  - id: conf-debian
+    title: Listen on the private address, binary log for replication
+    action: file.write
+    when: "{{ facts.package_manager == 'apt' }}"
+    with:
+      path: /etc/mysql/mariadb.conf.d/90-exp-cluster.cnf
+      mode: "0644"
+      content: "# written by exp-install (node-db-mariadb)\n[mysqld]\nbind-address = {{ address }}\nserver-id = {{ db_server_id }}\nlog_bin = exp-binlog\nbinlog_format = ROW\nlog_slave_updates = ON\n"
+  - id: conf-el
+    title: Listen on the private address, binary log for replication
+    action: file.write
+    when: "{{ facts.package_manager != 'apt' }}"
+    with:
+      path: /etc/my.cnf.d/90-exp-cluster.cnf
+      mode: "0644"
+      content: "# written by exp-install (node-db-mariadb)\n[mysqld]\nbind-address = {{ address }}\nserver-id = {{ db_server_id }}\nlog_bin = exp-binlog\nbinlog_format = ROW\nlog_slave_updates = ON\n"
+  - id: mariadb
+    title: MariaDB with the new settings
+    action: service.systemd
+    with: { unit: mariadb, state: restarted }
+  - id: cluster
+    title: Database, users and replication
+    action: mariadb.cluster
+    with:
+      role: "{{ db_role }}"
+      database: "{{ db_name }}"
+      user: "{{ db_user }}"
+      password: "{{ db_password }}"
+      replication_password: "{{ db_replication_password }}"
+      network: "{{ network_cidr }}"
+      primary: "{{ db_host }}"

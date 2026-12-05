@@ -21,6 +21,17 @@ Correction to 0.0.0.5: its notes say exp-install server switch moves an install 
 direction". That is not true for a switch to openlitespeed: about one request in a few hundred can time out while
 OpenLiteSpeed takes the front port. The other directions are refusal-free as described.
 
+Added: exp-install cluster: a cluster driven from one controller over SSH, agentless. A YAML cluster file
+(schema/cluster.schema.json) edited with cluster node add/remove or the full-screen cluster edit; the cluster's own
+ed25519 key; host keys pinned before first use (confirmed fingerprint or host_key, a mismatch refused) and used with
+StrictHostKeyChecking; a first login by a password asked once and never stored; an encrypted secret bundle
+(libsodium secretbox) of which each node gets only its roles' part; a WireGuard mesh or an existing private
+network; roles as recipes node-<role> fed with the cluster's facts; MariaDB single or primary/replica replication;
+apply in phases, parallel per phase, verified, the phase rolled back on failure; a controller journal mirrored to
+every node and a state table in the cluster database; cluster adopt reads an existing machine's roles. Docs in
+English and German (cluster.md). Galera, Patroni, Exponential across several web nodes and cluster TLS come next.
+Added: installer.sh --bootstrap: PHP and the verified launcher only (how the cluster controller prepares a node).
+
 ## 0.0.0.5
 
 Added: Web server stacks beside Velocity: Apache + PHP-FPM and nginx + PHP-FPM (vhosts with the kernel's own rules,

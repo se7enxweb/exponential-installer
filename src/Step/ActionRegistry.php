@@ -45,6 +45,7 @@ final class ActionRegistry
         foreach ([
             new Action\PhpRequire(),
             new Action\PkgEnsure(),
+            new Action\MariadbCluster(),
             new Action\ComposerCreateProject(),
             new Action\ExponentialInstall(),
             new Action\ExponentialConsole(),

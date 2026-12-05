@@ -1,0 +1,29 @@
+schema: 1
+name: cluster-network
+title: Cluster network (WireGuard)
+summary: One node of the cluster's WireGuard mesh - the interface with its address, a peer per other node, only the private range routed over it. The cluster controller runs it on every node (exp-install cluster apply).
+tags: [cluster, network, wireguard]
+hidden: true
+requires: { os: [linux], root: true }
+parameters:
+  interface: { type: string, default: wg-exp }
+  address: { type: string, required: true, help: "This node's address with the prefix, such as 10.88.0.2/24" }
+  listen_port: { type: int, default: 51820 }
+  peers: { type: string, default: "", help: "[Peer] sections for the other nodes (written by the controller; public keys only)" }
+  wg_private: { type: secret, env: EXP_SECRET_WG_PRIVATE, required: true, help: "This node's WireGuard private key (from the cluster's secret bundle)" }
+steps:
+  - id: packages
+    title: WireGuard tools
+    action: pkg.ensure
+    with: { apt: [wireguard-tools, iproute2, iputils-ping], dnf: [wireguard-tools, iproute, iputils], apk: [wireguard-tools, iproute2, iputils] }
+  - id: conf
+    title: WireGuard interface
+    action: file.write
+    with:
+      path: "/etc/wireguard/{{ interface }}.conf"
+      mode: "0600"
+      content: "# written by exp-install (cluster-network)\n[Interface]\nAddress = {{ address }}\nListenPort = {{ listen_port }}\nPrivateKey = {{ wg_private }}\n\n{{ peers }}\n"
+  - id: up
+    title: WireGuard up
+    action: service.systemd
+    with: { unit: "wg-quick@{{ interface }}", state: restarted }

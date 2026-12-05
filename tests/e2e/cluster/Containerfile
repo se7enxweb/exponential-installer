@@ -1,0 +1,11 @@
+# A cluster node for the CI test: Debian 13 with systemd as PID 1 and sshd (root may log in with a password once,
+# which cluster authorize replaces by the cluster's key). Nothing of the installer is in the image.
+FROM docker.io/library/debian:13
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus openssh-server curl ca-certificates iproute2 iputils-ping procps >/dev/null \
+ && rm -rf /var/lib/apt/lists/* \
+ && printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/90-exp-ci.conf \
+ && echo 'root:exp-ci-once' | chpasswd \
+ && systemctl enable ssh
+STOPSIGNAL SIGRTMIN+3
+CMD ["/lib/systemd/systemd"]

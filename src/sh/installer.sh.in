@@ -4,6 +4,7 @@
 #   curl -fsSL https://install.exponential.earth/installer.sh | sh
 #   curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --custom
 #   curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --uninstall [--keep-data] [--dry-run]
+#   curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --bootstrap   (PHP and exp-install only)
 #
 # What this script does, and nothing more: detect the OS, the CPU and a usable PHP; fetch the signed manifest;
 # use the system PHP when it qualifies (8.1+ with the needed extensions), otherwise download the static PHP build
@@ -416,6 +417,10 @@ main() {
     export EXP_INSTALL_PHP_STATIC="$EXP_PHP_STATIC" EXP_INSTALL_CHANNEL="$EXP_CHANNEL"
     export EXP_INSTALL_PUBLIC_KEY_FILE="$EXP_HOME/minisign.pub"
     export EXP_INSTALL_MANIFEST_URL="${EXP_INSTALL_MANIFEST_URL:-$EXP_BASE/api/v1/manifest}"
+    # --bootstrap: only PHP and the verified launcher (a cluster controller prepares its nodes this way), nothing run
+    for _a in "$@"; do
+        [ "$_a" = --bootstrap ] && return 0
+    done
     # --uninstall (curl ... | sh -s -- --uninstall [--path=...] [--keep-data] [--keep-db] [--dry-run] [--yes]): the
     # launcher's uninstall instead of an install, with the remaining arguments
     _cmd=install

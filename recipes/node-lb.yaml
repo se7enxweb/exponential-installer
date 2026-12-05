@@ -1,0 +1,21 @@
+schema: 1
+name: node-lb
+title: Load balancer node
+summary: HAProxy in front of the cluster's web nodes (their private addresses and the site's port), as the recipe cluster does by hand.
+tags: [cluster, node, haproxy]
+requires: { os: [linux], root: true }
+parameters:
+  backends: { type: string, required: true, help: "Web nodes (address:port, comma separated; the controller fills them in)" }
+  bind: { type: string, default: ":80" }
+steps:
+  - id: packages
+    title: HAProxy
+    action: pkg.ensure
+    with: { apt: [haproxy], dnf: [haproxy], apk: [haproxy] }
+  - id: haproxy-conf
+    title: HAProxy backends
+    action: haproxy.backend
+    with: { servers: "{{ backends }}", bind: "{{ bind }}" }
+  - id: haproxy
+    action: service.systemd
+    with: { unit: haproxy, state: reloaded }
