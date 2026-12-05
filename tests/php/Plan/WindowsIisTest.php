@@ -64,6 +64,17 @@ final class WindowsIisTest extends TestCase
         self::assertStringContainsString('runcronjobs.php -q >> "C:\\sites\\exponential\\var\\log\\cron.log" 2>&1', $cmd);
     }
 
+    public function testWindowsPathsStayAbsoluteWithTheirDrive(): void
+    {
+        $p = \Exponential\Installer\Plan\Planner::class;
+        self::assertSame('C:/exp/exponential', $p::absolute('C:\\exp\\exponential'));
+        self::assertSame('C:/exp/exponential', $p::absolute('c:/exp/x/../exponential/.'));
+        self::assertSame('D:/a/site', $p::absolute('site', 'D:\\a'));
+        self::assertSame('D:/srv', $p::absolute('\\srv', 'D:\\a'));
+        self::assertSame('/root/exponential', $p::absolute('./exponential', '/root'));
+        self::assertSame('/srv/x', $p::absolute('/srv/y/../x', '/root'));
+    }
+
     public function testNativeCommandsRunThroughTheHostsShell(): void
     {
         self::assertSame(['cmd.exe', '/d', '/s', '/c', 'appcmd list site'], Shell::argv('appcmd list site', 'Windows'));

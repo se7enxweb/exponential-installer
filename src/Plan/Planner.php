@@ -165,10 +165,21 @@ final class Planner
     }
 
     /** Paths become absolute (from the working folder), without "." and ".." parts: steps run in other folders. */
-    public static function absolute(string $path): string
+    public static function absolute(string $path, ?string $cwd = null): string
     {
-        if (!str_starts_with($path, '/')) {
-            $path = (getcwd() ?: '.') . '/' . $path;
+        // Windows: C:\\x and C:/x are absolute (kept with their drive, forward slashes), \\x is on the current drive
+        $drive = '';
+        $path = str_replace('\\', '/', $path);
+        $cwd = str_replace('\\', '/', $cwd ?? (getcwd() ?: '.'));
+        if (preg_match('#^([A-Za-z]:)(/.*)?$#', $path, $m)) {
+            [$drive, $path] = [strtoupper($m[1]), $m[2] ?? '/'];
+        } elseif (!str_starts_with($path, '/')) {
+            $path = $cwd . '/' . $path;
+            if (preg_match('#^([A-Za-z]:)(/.*)$#', $path, $m)) {
+                [$drive, $path] = [strtoupper($m[1]), $m[2]];
+            }
+        } elseif (preg_match('#^([A-Za-z]:)/#', $cwd, $m)) {
+            $drive = strtoupper($m[1]);
         }
         $parts = [];
         foreach (explode('/', $path) as $p) {
@@ -181,7 +192,7 @@ final class Planner
             }
             $parts[] = $p;
         }
-        return '/' . implode('/', $parts);
+        return $drive . '/' . implode('/', $parts);
     }
 
     /** A 24-character password from the secure random source (the kernel's alphabet). */

@@ -20,7 +20,7 @@ Must ($LASTEXITCODE -eq 0) 'install.ps1 prints its version'
 Step 'plan'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --plan --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -Variable plan
 Must ($LASTEXITCODE -eq 0) 'the plan runs'
-Must ([bool]($plan -match 'iis|IIS')) 'the plan names IIS'
+Must ([bool]($plan -match [regex]::Escape(($Path -replace '\\','/')))) 'the plan installs into the given path'
 
 Step 'install'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --yes --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\install.log"

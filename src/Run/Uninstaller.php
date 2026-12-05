@@ -62,18 +62,7 @@ final class Uninstaller
 
     private static function normalize(string $path): string
     {
-        $parts = [];
-        foreach (explode('/', $path) as $seg) {
-            if ($seg === '' || $seg === '.') {
-                continue;
-            }
-            if ($seg === '..') {
-                array_pop($parts);
-            } else {
-                $parts[] = $seg;
-            }
-        }
-        return '/' . implode('/', $parts);
+        return \Exponential\Installer\Plan\Planner::absolute($path, '/');
     }
 
     /**
