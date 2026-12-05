@@ -45,8 +45,11 @@ final class StackSwitch extends BaseAction
     /** How long new connections are held before a reload, so the ones in flight finish first. */
     public const DRAIN_SECONDS = 0.5;
 
-    /** How much longer the hold stays after a server's graceful restart answers, per stack. */
-    public const SETTLE_SECONDS = ['openlitespeed' => 2.0];
+    /**
+     * How much longer the hold stays after a server's graceful restart answers, per stack. Kept short: a held client
+     * sends its connection again after 1 s and 3 s, so a hold must end within 3 s.
+     */
+    public const SETTLE_SECONDS = ['openlitespeed' => 1.0];
 
     /** The install whose bridge runs (for stopping it). */
     private ?string $bridgePath = null;
