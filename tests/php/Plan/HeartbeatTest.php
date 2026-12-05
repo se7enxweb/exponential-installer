@@ -108,10 +108,13 @@ final class HeartbeatTest extends TestCase
         $dir = sys_get_temp_dir() . '/expi-raw-' . bin2hex(random_bytes(3));
         mkdir($dir);
         file_put_contents("$dir/r.php", '<?php sleep(2); header("Set-Cookie: s=1"); echo "slow " . ($_POST["a"] ?? "");');
-        $port = 20000 + random_int(0, 20000);
+        // a port the system says is free
+        $probe = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr((string) stream_socket_get_name($probe, false), strrpos((string) stream_socket_get_name($probe, false), ':') + 1);
+        fclose($probe);
         $srv = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/r.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         try {
-            for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
+            for ($i = 0; $i < 200 && !@fsockopen('127.0.0.1', $port); $i++) {
                 usleep(100000);
             }
             $beats = 0;

@@ -24,8 +24,9 @@ final class VersionsCommand extends BaseCommand
             return $this->json($out, 'versions', true, self::PASS, $list);
         }
         foreach ($list['versions'] as $v) {
-            $out->writeln(sprintf('%s %-12s %s', $v['version'] === $list['default'] ? '*' : ' ', $v['version'],
-                $v['unattended'] ? 'exp:install' : 'setup wizard with kickstart.ini'));
+            $s = isset($v['install']) ? $v : $v + \Exponential\Installer\Manifest\ExponentialVersions::support((string) $v['version']);
+            $out->writeln(sprintf('%s %-12s %-13s PHP %s-%s  %s', $v['version'] === $list['default'] ? '*' : ' ', $v['version'],
+                $s['install'], $s['php_min'], $s['php_max'], $s['notes']));
         }
         $out->writeln('* the default. Choose one: exp-install --version=<v>');
         return self::PASS;

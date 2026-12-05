@@ -86,7 +86,8 @@ final class Kernel
     }
 
     /**
-     * The Exponential versions to choose from: the server's /api/v1/versions, else Packagist, else dev-main.
+     * The Exponential versions to choose from: the server's /api/v1/versions (when it carries the support data of
+     * each version), else Packagist, else dev-main.
      *
      * @return array{default:string,versions:list<array{version:string,kind:string,unattended:bool}>}
      */
@@ -100,7 +101,9 @@ final class Kernel
             try {
                 $r = $this->http($channel)->get($url);
                 $json = $r['status'] === 200 ? json_decode($r['body'], true) : null;
-                if ($i === 0 && is_array($json) && isset($json['versions'], $json['default'])) {
+                // a server from before 0.0.0.4 lists 6.0.14 and newer only and carries no support data per version:
+                // then Packagist is asked directly, so every version from 6.0.0 on is offered
+                if ($i === 0 && is_array($json) && isset($json['versions'], $json['default']) && isset($json['versions'][0]['install'])) {
                     return ['default' => (string) $json['default'], 'versions' => $json['versions']];
                 }
                 if ($i === 1 && is_array($json)) {
