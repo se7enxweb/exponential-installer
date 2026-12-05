@@ -69,6 +69,21 @@ final class InstallerBatTest extends TestCase
         self::assertStringContainsString('setlocal EnableExtensions DisableDelayedExpansion', $bat);
     }
 
+    public function testTheFallbackSaysANewerInstallerBatIsOut(): void
+    {
+        $bat = (string) file_get_contents(self::$bat);
+        // only when the versioned dl/ copy matched after the route answered another install.ps1 (not when the route
+        // could not be reached at all), on stderr, with the one-liner that fetches the new installer.bat
+        self::assertStringContainsString('if /i "%EXP_BAT_GOT%"=="%EXP_BAT_PS1_SHA256%" goto :fallback', $bat);
+        self::assertMatchesRegularExpression('/:fallback\r\n(?:rem [^\r]*\r\n)?if "%EXP_BAT_FIRST%"=="none" goto :verified\r\n/', $bat);
+        self::assertStringContainsString('echo exp-installer: Note: a newer installer.bat is out (this one is %EXP_BAT_VERSION%', $bat);
+        self::assertStringContainsString('echo exp-installer: Get the new one with: curl -fsSLo %%TEMP%%\\exp-installer.bat %EXP_BAT_BASE%/installer.bat ^&^& %%TEMP%%\\exp-installer.bat 1>&2' . "\r\n", $bat);
+        $fallback = substr($bat, (int) strpos($bat, "\r\n:fallback\r\n"), (int) strpos($bat, "\r\n:verified\r\n") - (int) strpos($bat, "\r\n:fallback\r\n"));
+        self::assertSame(2, substr_count($fallback, ' 1>&2'), 'both lines on stderr');
+        // the route's own install.ps1 goes straight to :verified, without a notice
+        self::assertStringContainsString("call :sha256\r\nif /i \"%EXP_BAT_GOT%\"==\"%EXP_BAT_PS1_SHA256%\" goto :verified\r\nset \"EXP_BAT_FIRST=%EXP_BAT_GOT%\"", $bat);
+    }
+
     public function testRefusesAMissingInstallPs1(): void
     {
         $root = dirname(__DIR__, 3);

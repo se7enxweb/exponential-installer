@@ -4,7 +4,8 @@ rem   tests\e2e\windows-cmd.cmd http://127.0.0.1:8099
 rem The exact cmd one-liner of the docs against the fixture server (build\www, made by tests/e2e/build-fixtures.sh
 rem with that base): a quickstart served by IIS, front page 200, exit codes handed back to cmd, then the uninstall
 rem through the same launcher. Then the launcher's own checks: a stale install.ps1 on the route falls back to the
-rem versioned dl/ copy, and an install.ps1 that is not the pinned one is refused with exit 3 before it runs.
+rem versioned dl/ copy (and says a newer installer.bat is out, with the one-liner to get it), and an install.ps1
+rem that is not the pinned one is refused with exit 3 before it runs.
 setlocal EnableExtensions DisableDelayedExpansion
 set "BASE=%~1"
 if "%BASE%"=="" set "BASE=http://127.0.0.1:8099"
@@ -41,8 +42,10 @@ if "%ERRORLEVEL%"=="0" (call :ok "--self-version names installer.bat") else (cal
 echo --- exit codes reach cmd: the same unknown option through the launcher and through exp-install itself
 call "%ProgramData%\Exponential\installer\bin\exp-install.cmd" install --no-such-option --plain >nul 2>&1
 set "DIRECT=%ERRORLEVEL%"
-cmd /d /c "%TEMP%\exp-installer.bat --no-such-option --plain" >nul 2>&1
+cmd /d /c "%TEMP%\exp-installer.bat --no-such-option --plain" > "%ROOT%\build\bat-via.log" 2>&1
 set "VIA=%ERRORLEVEL%"
+findstr /l /c:"a newer installer.bat is out" "%ROOT%\build\bat-via.log" >nul
+if errorlevel 1 (call :ok "no newer-installer.bat notice while the route serves the pinned install.ps1") else (call :bad "no newer-installer.bat notice while the route serves the pinned install.ps1")
 if "%VIA%"=="%DIRECT%" (call :ok "the launcher hands back exp-install's exit code (%VIA% and %DIRECT%)") else (call :bad "the launcher hands back exp-install's exit code (%VIA% and %DIRECT%)")
 if "%DIRECT%"=="0" (call :bad "an unknown option is an error") else (call :ok "an unknown option is an error")
 
@@ -73,6 +76,10 @@ type "%ROOT%\build\bat-v.log"
 if "%RC%"=="0" (call :ok "the dl/ copy matches and runs (exit %RC%)") else (call :bad "the dl/ copy matches and runs (exit %RC%)")
 findstr /b /c:"install.ps1 " "%ROOT%\build\bat-v.log" >nul
 if "%ERRORLEVEL%"=="0" (call :ok "install.ps1 ran") else (call :bad "install.ps1 ran")
+findstr /l /c:"a newer installer.bat is out" "%ROOT%\build\bat-v.log" >nul
+if "%ERRORLEVEL%"=="0" (call :ok "the fallback says a newer installer.bat is out") else (call :bad "the fallback says a newer installer.bat is out")
+findstr /l /c:"exp-installer.bat http://127.0.0.1:8098/installer.bat && " "%ROOT%\build\bat-v.log" >nul
+if "%ERRORLEVEL%"=="0" (call :ok "the notice gives the one-liner to fetch it") else (call :bad "the notice gives the one-liner to fetch it")
 
 echo --- an install.ps1 that is not the pinned one: refused, exit 3, nothing run
 for %%f in ("%ALT%\dl\install-*.ps1") do echo # changed>>"%%f"
@@ -86,7 +93,7 @@ if "%RAN%"=="no" (call :ok "the changed install.ps1 did not run") else (call :ba
 set "EXP_INSTALL_BASE="
 
 if not "%FAILS%"=="0" (echo FAIL: %FAILS% check^(s^) failed & exit /b 1)
-echo PASS: Windows cmd: the one-liner, IIS front page, exit codes, uninstall, a stale route, a refused install.ps1
+echo PASS: Windows cmd: the one-liner, IIS front page, exit codes, uninstall, a stale route with its notice, a refused install.ps1
 exit /b 0
 
 :ok

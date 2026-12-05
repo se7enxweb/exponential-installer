@@ -66,8 +66,14 @@ set "EXP_BAT_FIRST=%EXP_BAT_GOT%"
 set "EXP_BAT_URL=%EXP_BAT_BASE%/dl/install-%EXP_BAT_VERSION%.ps1"
 call :fetch
 call :sha256
-if /i "%EXP_BAT_GOT%"=="%EXP_BAT_PS1_SHA256%" goto :verified
+if /i "%EXP_BAT_GOT%"=="%EXP_BAT_PS1_SHA256%" goto :fallback
 goto :mismatch
+
+:fallback
+rem the route answered another install.ps1: most likely a newer release is out, with its own installer.bat
+if "%EXP_BAT_FIRST%"=="none" goto :verified
+echo exp-installer: Note: a newer installer.bat is out (this one is %EXP_BAT_VERSION%, so it runs its own install.ps1 from dl/). 1>&2
+echo exp-installer: Get the new one with: curl -fsSLo %%TEMP%%\exp-installer.bat %EXP_BAT_BASE%/installer.bat ^&^& %%TEMP%%\exp-installer.bat 1>&2
 
 :verified
 rem every argument as given (--quickstart, --custom, --plan, --uninstall, --version=..., --path=...)
