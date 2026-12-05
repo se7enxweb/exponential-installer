@@ -34,6 +34,8 @@ Updated: As root, the kernel's console waited 10 s before every command (RootDel
 an override it removes when the run ends.
 Updated: install.exponential.earth offers every version from 6.0.0, each with how it installs and its PHP range.
 Added: Docs in English and German: versions, results, services, uninstall, troubleshooting.
+Updated: The launcher accepts manifest keys of later releases (the manifest is signed), so self-update keeps
+working when a release adds one.
 
 ## 0.0.0.3
 

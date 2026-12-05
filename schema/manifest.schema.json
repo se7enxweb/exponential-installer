@@ -4,7 +4,8 @@
   "title": "Exponential Installer manifest (signed with minisign)",
   "type": "object",
   "required": ["schema", "channel", "version", "issued", "expires", "launcher", "php", "recipes"],
-  "additionalProperties": false,
+  "$comment": "Top-level keys a later release adds (the manifest is signed) are accepted, so an older launcher can still read a newer manifest, for example to self-update.",
+  "additionalProperties": true,
   "properties": {
     "schema": { "const": 1 },
     "channel": { "enum": ["stable", "beta", "main"] },
