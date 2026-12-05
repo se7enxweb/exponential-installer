@@ -49,6 +49,10 @@ final class Controller
      */
     public function plan(): array
     {
+        $errors = $this->inv->validate(true);
+        if ($errors !== []) {
+            throw new \RuntimeException("The cluster cannot be applied yet:\n  - " . implode("\n  - ", $errors));
+        }
         $out = [];
         foreach (self::PHASES as $roles) {
             foreach ($this->inv->nodes() as $node) {

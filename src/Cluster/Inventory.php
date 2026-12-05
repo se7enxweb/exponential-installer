@@ -238,8 +238,13 @@ final class Inventory
         ];
     }
 
-    /** @return list<string> what is wrong, empty when the file is good */
-    public function validate(): array
+    /**
+     * What is wrong, empty when the file is good. $forApply adds what only matters for running it (a file being
+     * built may lack its second db node, or name a topology that is planned).
+     *
+     * @return list<string>
+     */
+    public function validate(bool $forApply = false): array
     {
         $e = [];
         $d = $this->data;
@@ -268,7 +273,7 @@ final class Inventory
                 $e[] = "recipes.$role: a role and a recipe name";
             }
         }
-        if (!in_array($topology, self::APPLIED_TOPOLOGIES, true)) {
+        if ($forApply && !in_array($topology, self::APPLIED_TOPOLOGIES, true)) {
             $e[] = "database.topology $topology is planned, not applied yet (single or replication today)";
         }
         $names = [];
@@ -315,7 +320,7 @@ final class Inventory
                 $e[] = "$at.port: 1-65535";
             }
         }
-        if ($topology === 'replication' && count(array_filter((array) ($d['nodes'] ?? []), fn ($n) => is_array($n) && in_array('db', (array) ($n['roles'] ?? []), true))) < 2) {
+        if ($forApply && $topology === 'replication' && count(array_filter((array) ($d['nodes'] ?? []), fn ($n) => is_array($n) && in_array('db', (array) ($n['roles'] ?? []), true))) < 2) {
             $e[] = 'database.topology replication needs at least two nodes with the role db (the first is the primary)';
         }
         return $e;

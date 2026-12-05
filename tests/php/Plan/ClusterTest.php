@@ -70,14 +70,16 @@ final class ClusterTest extends TestCase
         $inv = $this->cluster();
         $inv->putNode(['name' => 'Bad_Name', 'host' => 'x y', 'roles' => ['dns']]);
         $inv->data['database']['topology'] = 'galera';
-        $e = implode("\n", $inv->validate());
+        $e = implode("\n", $inv->validate(true));
+        self::assertStringNotContainsString('galera', implode("\n", $inv->validate()), 'a planned topology can be saved');
         self::assertStringContainsString('nodes[4].name', $e);
         self::assertStringContainsString('nodes[4].host', $e);
         self::assertStringContainsString("'dns' is not a role", $e);
         self::assertStringContainsString('galera is planned, not applied yet', $e);
         $inv2 = $this->cluster();
         $inv2->data['database']['topology'] = 'replication';
-        self::assertStringContainsString('at least two nodes with the role db', implode("\n", $inv2->validate()));
+        self::assertStringContainsString('at least two nodes with the role db', implode("\n", $inv2->validate(true)));
+        self::assertSame([], Inventory::create($this->dir . '/x.yaml', 'x')->validate(), 'an empty replication cluster can be saved');
         $inv3 = $this->cluster();
         $inv3->data['network'] = ['mode' => 'existing'];
         $inv3->putNode(['name' => 'web1', 'host' => '192.0.2.2', 'roles' => ['web'], 'address' => '']);
