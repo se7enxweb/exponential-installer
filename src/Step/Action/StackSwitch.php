@@ -16,10 +16,12 @@ use Exponential\Installer\Support\Heartbeat;
 use Exponential\Installer\Telemetry\ErrorClass;
 
 /**
- * exp-install server switch <stack>: moves a site to another web stack with no refused request. The stacks: Apache or
- * nginx with PHP-FPM, Caddy with FrankenPHP, and Exponential Velocity (qbix, Exponential 6.0.15+), in any direction.
+ * exp-install server switch <stack>: moves a site to another web stack with no refused request. The stacks: Apache,
+ * nginx or OpenLiteSpeed with PHP-FPM, Caddy with FrankenPHP, and Exponential Velocity (qbix, Exponential 6.0.15+), in
+ * any direction.
  *
- * 1. The new stack starts on a free side port (packages, the site's PHP-FPM pool, its vhost; Caddy's binary and
+ * 1. The new stack starts on a free side port (packages, the site's PHP-FPM pool, its vhost or OpenLiteSpeed's virtual
+ *    host and listener; Caddy's binary and
  *    Caddyfile; Velocity's port setting) and is verified there: the front page, the admin login page and a static file.
  * 2. Handover: nftables sends new connections for the front port to the side port, the old stack lets go of the
  *    site (its vhost out and a graceful reload, or Velocity / PHP's server stopped), the new stack takes the front
@@ -32,17 +34,17 @@ use Exponential\Installer\Telemetry\ErrorClass;
  */
 final class StackSwitch extends BaseAction
 {
-    public const TARGETS = ['apache-fpm', 'nginx-fpm', 'caddy-frankenphp', 'qbix'];
+    public const TARGETS = ['apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp', 'qbix'];
 
     /** The stacks a site can be switched away from (Velocity's other engines and PHP's own server included). */
-    public const SOURCES = ['qbix', 'frankenphp', 'php', 'apache-fpm', 'nginx-fpm', 'caddy-frankenphp'];
+    public const SOURCES = ['qbix', 'frankenphp', 'php', 'apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp'];
 
     /** Velocity cannot listen on two ports: while it moves from the side port to the front port, a bridge serves. */
     public const BRIDGE_WORKERS = 4;
 
     public static function label(string $stack): string
     {
-        return ['apache-fpm' => 'Apache with PHP-FPM', 'nginx-fpm' => 'nginx with PHP-FPM', 'caddy-frankenphp' => 'Caddy with FrankenPHP',
+        return ['apache-fpm' => 'Apache with PHP-FPM', 'nginx-fpm' => 'nginx with PHP-FPM', 'openlitespeed' => 'OpenLiteSpeed with PHP-FPM', 'caddy-frankenphp' => 'Caddy with FrankenPHP',
             'qbix' => 'Exponential Velocity', 'frankenphp' => 'Exponential Velocity (FrankenPHP engine)', 'php' => "PHP's own server"][$stack] ?? $stack;
     }
 
@@ -50,7 +52,7 @@ final class StackSwitch extends BaseAction
     public static function kind(string $stack): string
     {
         return match ($stack) {
-            'apache-fpm', 'nginx-fpm' => 'vhost',
+            'apache-fpm', 'nginx-fpm', 'openlitespeed' => 'vhost',
             'caddy-frankenphp' => 'caddy',
             default => 'velocity',
         };
@@ -146,7 +148,7 @@ final class StackSwitch extends BaseAction
             throw $e instanceof StepFailed ? $e : new StepFailed($e->getMessage(), ErrorClass::SERVE);
         }
         $listenDefault = (bool) ($started->exports['listen_default'] ?? false);
-        $site = StackServe::site(['url' => $url], $path, $l['web_user'], $listenDefault);
+        $site = StackServe::site(['url' => $url], $path, $l['web_user'], $listenDefault, $l['web_group'] ?? '');
 
         // 2. the handover
         $old = $this->oldStack($from, $pm, $id, $report, $front) + ['path' => $path];
@@ -554,10 +556,7 @@ final class StackSwitch extends BaseAction
 
     private function writeVhost(Context $context, array $l, array $site, string $stack): void
     {
-        file_put_contents($l['vhost'], $stack === 'apache-fpm' ? Vhost::apache($site) : Vhost::nginx($site));
-        if ($l['enable_link'] !== null && !file_exists($l['enable_link'])) {
-            @symlink($l['vhost'], $l['enable_link']);
-        }
+        StackServe::writeConfig($stack, $l, $site);
         $t = $context->runner->run($l['test'], null, [], null, 60);
         if (!$t->ok()) {
             throw new StepFailed('The web server refuses the configuration: ' . $t->tail(4), ErrorClass::SERVE);

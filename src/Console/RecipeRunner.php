@@ -107,6 +107,8 @@ final class RecipeRunner
             'frankenphp' => 'Exponential Velocity (FrankenPHP engine)',
             'apache-fpm' => 'Apache with PHP-FPM',
             'nginx-fpm' => 'nginx with PHP-FPM',
+            'openlitespeed' => 'OpenLiteSpeed with PHP-FPM',
+            'caddy-frankenphp' => 'Caddy with FrankenPHP',
             'php' => "PHP's own server (development only)",
             default => $engine,
         };

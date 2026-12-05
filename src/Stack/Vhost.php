@@ -18,7 +18,7 @@ namespace Exponential\Installer\Stack;
  * @phpstan-type Site array{
  *   id:string, root:string, server_name:string, port:int, socket:string, php_user:string, web_user:string,
  *   htaccess?:string, front_controllers?:list<string>, tls?:array{cert:string,key:string}|null, log_dir?:string,
- *   extra_ports?:list<int>, listen_default?:bool
+ *   extra_ports?:list<int>, listen_default?:bool, web_group?:string
  * }
  *
  * extra_ports: further ports the site answers on (a server switch serves the front port and its side port together
@@ -191,13 +191,99 @@ final class Vhost
         return $o;
     }
 
+    /**
+     * OpenLiteSpeed, server level: the site's virtual host and one listener per port, in a file of its own that the
+     * server configuration includes (conf/exp-install/<id>.conf). OpenLiteSpeed maps a listener to a virtual host; a
+     * server switch adds a second listener for the side port for a moment.
+     *
+     * @param Site $site
+     */
+    public static function olsServer(array $site, string $vhconf): string
+    {
+        $id = $site['id'];
+        $o = "# Exponential: {$site['server_name']}, written by exp-install (removed by exp-install uninstall)\n";
+        $o .= "virtualHost $id {\n    vhRoot                   " . rtrim($site['root'], '/') . "/\n    configFile               $vhconf\n";
+        $o .= "    allowSymbolLink          1\n    enableScript             1\n    restrained               0\n    setUIDMode               0\n}\n";
+        $ports = array_values(array_unique([(int) $site['port'], ...array_map('intval', $site['extra_ports'] ?? [])]));
+        foreach ($ports as $p) {
+            $o .= "listener {$id}_$p {\n    address                  *:$p\n    secure                   0\n    map                      $id *\n}\n";
+        }
+        return $o;
+    }
+
+    /**
+     * OpenLiteSpeed, the virtual host (vhconf.conf): the kernel's own translation of .htaccess_root
+     * (doc/eng-us/examples/web-servers/openlitespeed-vhost.conf), with PHP through the site's PHP-FPM pool (a FastCGI
+     * external app on its socket) instead of LSAPI, so every stack runs the same PHP. Front controllers an older
+     * version does not have are left out.
+     *
+     * @param Site $site
+     */
+    public static function olsVhost(array $site): string
+    {
+        $root = rtrim($site['root'], '/');
+        $id = $site['id'];
+        $log = rtrim((string) ($site['log_dir'] ?? ($root . '/var/log')), '/');
+        $fc = $site['front_controllers'] ?? ['index_rest.php', 'index_treemenu.php', 'index_image.php'];
+        $o = "# Exponential: {$site['server_name']}, written by exp-install (removed by exp-install uninstall)\n";
+        $o .= "# The kernel's rules (doc/eng-us/examples/web-servers/openlitespeed-vhost.conf), PHP through PHP-FPM.\n";
+        $o .= "docRoot                   $root/\nvhDomain                  {$site['server_name']}\nenableGzip                1\nenableBr                  1\n\n";
+        $o .= "errorlog $log/ols-error.log {\n  useServer               0\n  logLevel                WARN\n  rollingSize             10M\n}\n\n";
+        $o .= "accesslog $log/ols-access.log {\n  useServer               0\n  rollingSize             10M\n  keepDays                30\n}\n\n";
+        $o .= "index  {\n  useServer               0\n  indexFiles              index.php\n  autoIndex               0\n}\n\n";
+        $o .= "# PHP runs in the site's own PHP-FPM pool\nextprocessor $id {\n  type                    fcgi\n  address                 uds:/{$site['socket']}\n"
+            . "  maxConns                10\n  initTimeout             60\n  retryTimeout            0\n  persistConn             1\n  respBuffer              0\n  autoStart               0\n}\n\n";
+        $o .= "scripthandler  {\n  add                     fcgi:$id php\n}\n\n";
+        $o .= "context / {\n  location                \$DOC_ROOT/\n  allowBrowse             1\n  extraHeaders            <<<END_extraHeaders\n"
+            . "X-Content-Type-Options nosniff\nX-Frame-Options SAMEORIGIN\nReferrer-Policy strict-origin-when-cross-origin\n  END_extraHeaders\n}\n\n";
+        foreach (['/.git/', '/settings/', '/vendor/', '/var/log/'] as $c) {
+            $o .= "context $c {\n  allowBrowse             0\n}\n\n";
+        }
+        $r = [
+            '# No dot file or dot directory; .well-known stays reachable',
+            'RewriteRule (^|/)\.(?!well-known(/|$)) - [R=404,L]',
+            '# No script below the root runs because its path was asked for',
+            'RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} -f',
+            'RewriteRule ^/?.+/[^/]+\.(php[0-9]?|phtml|phar)$ - [R=404,L]',
+        ];
+        if (in_array('index_rest.php', $fc, true)) {
+            $r[] = 'RewriteRule ^/?api/ /index_rest.php [L]';
+            $r[] = 'RewriteRule ^/?index_rest\.php - [L]';
+        }
+        if (in_array('index_treemenu.php', $fc, true)) {
+            $r[] = 'RewriteRule ^/?([^/]+/)?content/treemenu.* /index_treemenu.php [L]';
+        }
+        if (in_array('index_image.php', $fc, true)) {
+            $r[] = 'RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f';
+            $r[] = 'RewriteRule ^/?var/([^/]+/)?storage/images(-versioned)?/.* /index_image.php [L]';
+            $r[] = 'RewriteRule ^/?([^/]+/)?content/image/ /index_image.php [L]';
+            $r[] = 'RewriteRule ^/?index_image\.php - [L]';
+        }
+        foreach ([
+            '^/?var/([^/]+/)?storage/images(-versioned)?/.*', '^/?var/([^/]+/)?storage/pdf/[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$',
+            '^/?var/([^/]+/)?storage/original/image/.+\.(png|jpe?g|gif|webp|svg)$', '^/?var/([^/]+/)?cache/(texttoimage|public)/.*',
+            '^/?design/[^/]+/(stylesheets|images|javascript|fonts)/.*', '^/?share/icons/.*', '^/?extension/[^/]+/icons/[A-Za-z0-9_/-]+\.(svg|png|gif)$',
+            '^/?extension/[^/]+/design/[^/]+/(stylesheets|flash|images|lib|javascripts?|fonts|vendor|media)/.*',
+            '^/?packages/styles/.+/(stylesheets|images|javascript)/[^/]+/.*', '^/?packages/styles/.+/thumbnail/.*',
+            '^/?var/storage/packages/.+\.(png|jpe?g|gif|webp)$', '^/?favicon\.ico', '^/?design/standard/images/favicon\.ico', '^/?robots\.txt',
+            '^/?index\.js$', '^/?sw\.js$', '^/?w3c/p3p\.xml',
+        ] as $re) {
+            $r[] = "RewriteRule $re - [L]";
+        }
+        $r[] = '# Everything else, settings/, var/, vendor/ and composer.json included';
+        $r[] = 'RewriteRule .* /index.php [L]';
+        $o .= "rewrite  {\n  enable                  1\n  autoLoadHtaccess        0\n  logLevel                0\n  rules                   <<<END_rules\n"
+            . implode("\n", $r) . "\n  END_rules\n}\n";
+        return $o;
+    }
+
     /** One PHP-FPM pool per site, its own master (a systemd unit of the installer), its own socket. @param Site $site */
     public static function fpm(array $site, string $pidFile, string $errorLog): string
     {
         return "; Exponential: {$site['server_name']}, written by exp-install (removed by exp-install uninstall)\n"
             . "[global]\npid = $pidFile\nerror_log = $errorLog\ndaemonize = no\n\n"
             . "[{$site['id']}]\nuser = {$site['php_user']}\ngroup = {$site['php_user']}\n"
-            . "listen = {$site['socket']}\nlisten.owner = {$site['web_user']}\nlisten.group = {$site['web_user']}\nlisten.mode = 0660\n"
+            . "listen = {$site['socket']}\nlisten.owner = {$site['web_user']}\nlisten.group = " . ($site['web_group'] ?? $site['web_user']) . "\nlisten.mode = 0660\n"
 
             . "pm = dynamic\npm.max_children = 10\npm.start_servers = 2\npm.min_spare_servers = 1\npm.max_spare_servers = 4\n"
             . "pm.max_requests = 1000\nrequest_terminate_timeout = 300\ncatch_workers_output = yes\n"

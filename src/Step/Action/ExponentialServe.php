@@ -26,7 +26,7 @@ final class ExponentialServe extends BaseAction
         return self::object([
             'path' => ['type' => 'string'],
             'url' => ['type' => 'string'],
-            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'apache-fpm', 'nginx-fpm', 'caddy-frankenphp', 'none']],
+            'engine' => ['enum' => ['auto', 'qbix', 'php', 'frankenphp', 'apache-fpm', 'nginx-fpm', 'openlitespeed', 'caddy-frankenphp', 'none']],
             'wait' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 300],
         ], ['path', 'url']);
     }
@@ -114,7 +114,7 @@ final class ExponentialServe extends BaseAction
         }
         $path = rtrim($with['path'], '/');
         $engine = self::engine($with, $context->facts, $path);
-        if (in_array($engine, ['apache-fpm', 'nginx-fpm'], true)) {
+        if (in_array($engine, ['apache-fpm', 'nginx-fpm', 'openlitespeed'], true)) {
             return (new StackServe())->check($with + ['stack' => $engine], $context);
         }
         if ($engine === 'caddy-frankenphp') {
@@ -133,7 +133,7 @@ final class ExponentialServe extends BaseAction
             $context->line($choice['warning']);
             $context->journal->log('warning', ['text' => $choice['warning']]);
         }
-        if (in_array($engine, ['apache-fpm', 'nginx-fpm'], true)) {
+        if (in_array($engine, ['apache-fpm', 'nginx-fpm', 'openlitespeed'], true)) {
             // the setup wizard of an older version ran on PHP's own server on this port: it gives way to the stack
             $port = (int) (parse_url($with['url'], PHP_URL_PORT) ?: 80);
             $context->runner->run(['pkill', '-f', '--', "-S 127.0.0.1:$port index.php"], null, [], null, 15);

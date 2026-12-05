@@ -92,17 +92,18 @@ final class Uninstaller
         $ours = [];
         foreach ($events as $e) {
             if (($e['kind'] ?? '') === 'packages') {
-                $ours = array_merge($ours, array_values(array_intersect(['nginx', 'apache2', 'httpd'], (array) ($e['packages'] ?? []))));
+                $ours = array_merge($ours, array_values(array_intersect(['nginx', 'apache2', 'httpd', 'openlitespeed'], (array) ($e['packages'] ?? []))));
             }
         }
         $ours = array_values(array_unique($ours));
-        $stopServer = ['nginx' => 'systemctl stop nginx 2>/dev/null || nginx -s quit', 'apache2' => 'systemctl stop apache2 2>/dev/null || apache2ctl stop', 'httpd' => 'systemctl stop httpd 2>/dev/null || httpd -k stop'];
+        $stopServer = ['nginx' => 'systemctl stop nginx 2>/dev/null || nginx -s quit', 'apache2' => 'systemctl stop apache2 2>/dev/null || apache2ctl stop', 'httpd' => 'systemctl stop httpd 2>/dev/null || httpd -k stop',
+            'openlitespeed' => 'systemctl stop lshttpd 2>/dev/null || /usr/local/lsws/bin/lswsctrl stop'];
         foreach ($ours as $server) {
             $items[] = ['kind' => 'stop', 'what' => "stop $server (the installer installed it; its packages go)", 'native' => $stopServer[$server], 'data' => ['command' => $stopServer[$server]]];
         }
         foreach ($report['services'] ?? [] as $s) {
             $stop = (string) ($s['commands']['stop'] ?? '');
-            $kindServers = ['nginx-fpm' => ['nginx'], 'apache-fpm' => ['apache2', 'httpd']][(string) ($s['kind'] ?? '')] ?? [];
+            $kindServers = ['nginx-fpm' => ['nginx'], 'apache-fpm' => ['apache2', 'httpd'], 'openlitespeed' => ['openlitespeed']][(string) ($s['kind'] ?? '')] ?? [];
             if (!empty($s['shared']) && array_intersect($kindServers, $ours) !== []) {
                 continue;
             }
@@ -131,6 +132,12 @@ final class Uninstaller
             if (($e['event'] ?? '') === 'changed' && !empty($e['link_target']) && !empty($e['path'])) {
                 // a symbolic link the installer took out (a distribution's default site): put back as it was
                 $items[] = ['kind' => 'relink', 'what' => "put back the link {$e['path']} -> {$e['link_target']}", 'native' => "ln -s {$e['link_target']} {$e['path']}", 'data' => $e];
+                continue;
+            }
+            if (($e['event'] ?? '') === 'changed' && !empty($e['line_added']) && !empty($e['path'])) {
+                // a line the installer added to a shared configuration (OpenLiteSpeed's include of its sites): it goes
+                // when no other site of the installer is left in the folder it reads
+                $items[] = ['kind' => 'unline', 'what' => "take the line \"{$e['line_added']}\" out of {$e['path']} (when no other site uses it)", 'native' => "sed -i '\\#^{$e['line_added']}\$#d' {$e['path']}", 'data' => $e];
                 continue;
             }
             if (($e['event'] ?? '') === 'changed' && !empty($e['backup']) && !empty($e['path'])) {
@@ -228,12 +235,22 @@ final class Uninstaller
         return false;
     }
 
+    /** The text without the added line and the comment the installer put above it (pure, tested). */
+    public static function withoutLine(string $text, string $line, string $comment = ''): string
+    {
+        $re = '/\n*' . ($comment !== '' ? '(?:' . preg_quote($comment, '/') . '\n)?' : '') . preg_quote($line, '/') . '[ \t]*(\n|$)/';
+        return (string) preg_replace($re, "\n", $text);
+    }
+
     /** Files outside an install that a step may have written: web server configuration, the installer's units. */
     public static function removableFile(string $f): bool
     {
         foreach (['#^/etc/apache2/(sites-available|sites-enabled|conf\.d|mods-enabled)/[^/]+$#', '#^/etc/httpd/conf\.d/exp[0-9a-f]{8}\.conf$#',
                   '#^/etc/nginx/(conf\.d|http\.d)/exp[0-9a-f]{8}\.conf$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-fpm\.service$#',
-                  '#/\.exp-install/php/[^/]+/php-fpm$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-(caddy|failover)\.(service|timer)$#'] as $re) {
+                  '#/\.exp-install/php/[^/]+/php-fpm$#', '#^/etc/systemd/system/exp[0-9a-f]{8}-(caddy|failover)\.(service|timer)$#',
+                  '#^/usr/local/lsws/conf/exp-install/exp[0-9a-f]{8}\.conf$#', '#^/usr/local/lsws/conf/vhosts/exp[0-9a-f]{8}/vhconf\.conf$#',
+                  '#^/etc/apt/(keyrings|sources\.list\.d)/exp-install-litespeed\.(gpg|list)$#', '#^/etc/yum\.repos\.d/exp-install-litespeed\.repo$#',
+                  '#^/etc/pki/rpm-gpg/RPM-GPG-KEY-exp-install-litespeed$#'] as $re) {
             if (preg_match($re, $f)) {
                 return true;
             }
@@ -366,7 +383,7 @@ final class Uninstaller
                 foreach ($paths as $x) {
                     // a web server's own state folder the installer's packages created: what the server wrote there
                     // at run time (temporary request bodies) goes with it
-                    if (is_dir($x) && !is_link($x) && in_array($x, ['/var/lib/nginx', '/var/lib/httpd', '/var/lib/apache2'], true)) {
+                    if (is_dir($x) && !is_link($x) && in_array($x, ['/var/lib/nginx', '/var/lib/httpd', '/var/lib/apache2', '/usr/local/lsws'], true)) {
                         self::removeTree($x);
                     }
                 }
@@ -421,6 +438,13 @@ final class Uninstaller
                 return $r->ok() ? '' : 'the package manager: ' . $r->tail(2);
             case 'restore':
                 return @copy((string) $d['backup'], (string) $d['path']) ? '' : "cannot restore {$d['path']}";
+            case 'unline':
+                $others = array_values(array_filter(glob(rtrim((string) ($d['unless_dir_has'] ?? ''), '/') . '/*.conf') ?: [], fn ($f) => $f !== ($d['own'] ?? '')));
+                if ($others !== [] || !is_file((string) $d['path'])) {
+                    return '';
+                }
+                file_put_contents((string) $d['path'], self::withoutLine((string) file_get_contents((string) $d['path']), (string) $d['line_added'], (string) ($d['comment'] ?? '')));
+                return '';
             case 'dirs':
                 $folders = (array) $d['dirs'];
                 usort($folders, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
