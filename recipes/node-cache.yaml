@@ -9,7 +9,15 @@ steps:
   - id: packages
     title: Valkey
     action: pkg.ensure
-    with: { apt: [valkey], dnf: [valkey], apk: [valkey] }
-  - id: valkey
+    with: { apt: [valkey-server], dnf: [valkey], apk: [valkey] }
+  # Debian and Ubuntu name the unit valkey-server (valkey.service is an alias systemctl will not enable)
+  - id: valkey-debian
+    title: Valkey running
     action: service.systemd
+    when: "{{ facts.package_manager == 'apt' }}"
+    with: { unit: valkey-server, state: started }
+  - id: valkey
+    title: Valkey running
+    action: service.systemd
+    when: "{{ facts.package_manager != 'apt' }}"
     with: { unit: valkey, state: started }
