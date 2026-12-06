@@ -31,16 +31,8 @@ on() { "$ENGINE" exec "exp-$1" sh -c "$2"; }
 cleanup() { for n in $NODES; do "$ENGINE" rm -f "exp-$n" >/dev/null 2>&1 || true; done; "$ENGINE" network rm exp-cluster >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 i=11
-# the storage node exports a folder on the runner's disk, at the same path inside and outside: the kernel's NFS
-# server cannot export the container's overlayfs, and it resolves an NFSv4 path in the runner's own mounts
-SRV="$WORK/srv"
-mkdir -p "$SRV"
-# NFSv4 walks the path from / as the squashed client: every folder above the export must be searchable (mktemp's 0700)
-chmod 0755 "$WORK" "$SRV"
 for n in $NODES; do
-    vol=; [ "$n" = st1 ] && vol="-v $SRV:$SRV"
-    # shellcheck disable=SC2086
-    "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host $vol \
+    "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host \
         -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v /lib/modules:/lib/modules:ro --tmpfs /run --tmpfs /run/lock exp-cluster-node >/dev/null
     i=$((i + 1))
 done
@@ -55,7 +47,9 @@ $X cluster node add web1 --host=172.31.0.12 --roles=web --host-key="$(fp web1)"
 $X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
 $X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
 $X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
-$X cluster set exponential.export="$SRV/cw"
+# the storage node's own file system: an ext4 image mounted at /srv/exp-share (a container's overlayfs cannot be
+# exported, and a folder bound in from the runner gives NFS-Ganesha unstable file handles)
+on st1 'truncate -s 2G /var/lib/exp-ci-share.img && mkfs.ext4 -q -F /var/lib/exp-ci-share.img && mkdir -p /srv/exp-share && mount -o loop /var/lib/exp-ci-share.img /srv/exp-share'
 # the kernel's NFS server cannot serve NFSv4 from inside a container: the CI storage node runs NFS-Ganesha
 $X cluster set exponential.storage_server=ganesha
 $X cluster trust --all
@@ -72,13 +66,13 @@ rc1=$?
 set -e
 cat "$WORK/apply-fail.log"
 echo '--- NFS-Ganesha on st1 (diagnostics)'
-on st1 "systemctl --no-pager status nfs-ganesha 2>&1 | tail -15; ls -la '$SRV' 2>&1; tail -20 /var/log/ganesha/ganesha.log 2>&1" || true
+on st1 "systemctl --no-pager status nfs-ganesha 2>&1 | tail -15; ls -la /srv/exp-share 2>&1; tail -20 /var/log/ganesha/ganesha.log 2>&1" || true
 check "the apply with a failing web node fails" "[ $rc1 -ne 0 ] && ! grep -q '^PASS' '$WORK/apply-fail.log'"
 check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK/apply-fail.log'"
 check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
 check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
 check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
-check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'systemctl is-active --quiet nfs-ganesha' && on st1 'cat /etc/ganesha/ganesha.conf' | grep -qF '$SRV/cw'"
+check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'systemctl is-active --quiet nfs-ganesha' && on st1 'cat /etc/ganesha/ganesha.conf' | grep -qF /srv/exp-share/cw"
 check "the rollback dropped the tables web1's install made" "! on db1 'mysql -N -e \"SHOW TABLES FROM exponential\"' | grep -qx ezcontentobject"
 on web2 'rm -rf /var/www/exponential'
 
@@ -109,7 +103,7 @@ NODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=publish EXP_PROBE_TITLE='$T
 check "a folder is published on web1 (node $NODE)" "[ -n '$NODE' ]"
 check "web2 has the folder published on web1 (the shared database)" "on web2 \"cd /var/www/exponential && EXP_PROBE=node EXP_PROBE_NODE=$NODE php bin/php/ezexec.php /root/probe.php --allow-root-user\" | grep -qF '$TITLE'"
 check "web2 reads the file web1 stored in the cluster (DFS on the NFS share)" "on web2 'cd /var/www/exponential && EXP_PROBE=read php bin/php/ezexec.php /root/probe.php --allow-root-user' | grep -qF '$TITLE'"
-check "the DFS files are on the storage node" "on st1 \"find $SRV/cw/dfs -type f | head -1\" | grep -q ."
+check "the DFS files are on the storage node" "on st1 'find /srv/exp-share/cw/dfs -type f | head -1' | grep -q ."
 
 # the administrator through the load balancer, the requests alternating between the nodes
 PW=$(on web1 'sed -n "s/^Password: //p" /var/www/exponential/var/log/initial-admin-password')
