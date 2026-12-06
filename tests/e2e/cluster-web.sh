@@ -67,6 +67,9 @@ $X cluster apply --installer-sh="$WWW/installer.sh" > "$WORK/apply-fail.log" 2>&
 rc1=$?
 set -e
 cat "$WORK/apply-fail.log"
+echo '--- NFS on st1 (diagnostics)'
+on st1 "systemctl --no-pager --failed; systemctl --no-pager status nfs-server nfs-mountd rpcbind proc-fs-nfsd.mount 2>&1 | grep -E 'Active|Loaded|error|fail' ; cat /proc/fs/nfsd/versions 2>&1; exportfs -v 2>&1; rpcinfo -p 2>&1 | head; ls -la '$SRV' '$SRV/cw' 2>&1; findmnt '$SRV' 2>&1" || true
+on web1 'showmount -e 10.88.0.5 2>&1; rpcinfo -p 10.88.0.5 2>&1 | head' || true
 check "the apply with a failing web node fails" "[ $rc1 -ne 0 ] && ! grep -q '^PASS' '$WORK/apply-fail.log'"
 check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK/apply-fail.log'"
 check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
