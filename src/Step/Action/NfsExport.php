@@ -49,7 +49,16 @@ final class NfsExport extends BaseAction
     {
         $uid = (string) ($with['uid'] ?? '65534');
         return "# written by exp-install (nfs.export); removed by its undo\n"
-            . "{$with['path']} {$with['network']}(rw,sync,no_subtree_check,all_squash,anonuid=$uid,anongid=$uid)\n";
+            . "{$with['path']} {$with['network']}(rw,sync,no_subtree_check,all_squash,anonuid=$uid,anongid=$uid,fsid=" . self::fsid($with['path']) . ")\n";
+    }
+
+    /**
+     * A fixed fsid per path (never 0, the NFSv4 root): the export does not depend on the server reading its disk's
+     * UUID, which it cannot in a container, and the file handles stay the same when the disk is replaced.
+     */
+    public static function fsid(string $path): int
+    {
+        return (crc32($path) % 2147483646) + 1;
     }
 
     public function check(array $with, Context $context): Check

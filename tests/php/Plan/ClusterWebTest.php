@@ -131,7 +131,7 @@ final class ClusterWebTest extends TestCase
         $unit = FsMount::unit(['source' => '10.88.0.5:/srv/exp-share/ci', 'target' => '/mnt/exp-share', 'type' => 'nfs4', 'after' => 'wg-quick@wg-exp.service']);
         self::assertStringContainsString("What=10.88.0.5:/srv/exp-share/ci\nWhere=/mnt/exp-share\nType=nfs4\n", $unit);
         self::assertStringContainsString('After=network-online.target wg-quick@wg-exp.service', $unit);
-        self::assertStringContainsString("/srv/exp-share/ci 10.88.0.0/24(rw,sync,no_subtree_check,all_squash,anonuid=65534,anongid=65534)\n", NfsExport::line(['path' => '/srv/exp-share/ci', 'network' => '10.88.0.0/24']));
+        self::assertStringContainsString("/srv/exp-share/ci 10.88.0.0/24(rw,sync,no_subtree_check,all_squash,anonuid=65534,anongid=65534,fsid=" . NfsExport::fsid('/srv/exp-share/ci') . ")\n", NfsExport::line(['path' => '/srv/exp-share/ci', 'network' => '10.88.0.0/24']));
         self::assertSame('/etc/exports.d/exp-install-srv-exp-share-ci.exports', NfsExport::file('/srv/exp-share/ci'));
         $argv = ExponentialBundle::packArgv('/var/www/exponential/', '/mnt/exp-share/join/ci.tar.gz.tmp');
         self::assertSame(['tar', '-C', '/var/www/exponential'], array_slice($argv, 0, 3));
