@@ -107,7 +107,7 @@ check "the site answers through the load balancer" "curl -fsS -m 20 -o /dev/null
 TITLE="Cluster probe $(date +%s)"
 NODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=publish EXP_PROBE_TITLE='$TITLE' php bin/php/ezexec.php /root/probe.php --allow-root-user" | sed -n 's/^node //p' | tail -1)
 check "a folder is published on web1 (node $NODE)" "[ -n '$NODE' ]"
-check "web2 shows the folder published on web1" "curl -fsS -m 20 http://172.31.0.13:8087/site/content/view/full/$NODE | grep -qF '$TITLE'"
+check "web2 has the folder published on web1 (the shared database)" "on web2 \"cd /var/www/exponential && EXP_PROBE=node EXP_PROBE_NODE=$NODE php bin/php/ezexec.php /root/probe.php --allow-root-user\" | grep -qF '$TITLE'"
 check "web2 reads the file web1 stored in the cluster (DFS on the NFS share)" "on web2 'cd /var/www/exponential && EXP_PROBE=read php bin/php/ezexec.php /root/probe.php --allow-root-user' | grep -qF '$TITLE'"
 check "the DFS files are on the storage node" "on st1 \"find $SRV/cw/dfs -type f | head -1\" | grep -q ."
 
@@ -122,11 +122,15 @@ check "the login through the load balancer is accepted" "tr -d '\r' < '$WORK/log
 : > "$WORK/admin-backends"
 logged=0
 for _ in 1 2 3 4; do
-    curl -sS -m 20 -b "$J" -o "$WORK/page.html" -D "$WORK/page.h" "http://$LB/admin/content/dashboard"
-    tr -d '\r' < "$WORK/page.h" | sed -n 's/^[Xx]-[Ee]xp-[Bb]ackend: //p' >> "$WORK/admin-backends"
-    if head -1 "$WORK/page.h" | grep -q ' 200' && ! grep -q 'name="Password"' "$WORK/page.html"; then logged=$((logged + 1)); fi
+    curl -sS -m 20 -b "$J" -o "$WORK/page.html" -D "$WORK/page.h" "http://$LB/admin/content/view/full/$NODE"
+    be=$(tr -d '\r' < "$WORK/page.h" | sed -n 's/^[Xx]-[Ee]xp-[Bb]ackend: //p' | tail -1)
+    echo "$be" >> "$WORK/admin-backends"
+    st=$(head -1 "$WORK/page.h" | tr -d '\r')
+    signed=no; ! grep -q 'name="Password"' "$WORK/page.html" && grep -qF "$TITLE" "$WORK/page.html" && signed=yes
+    echo "  admin page through $be: $st, signed in and showing the folder: $signed"
+    [ "$signed" = yes ] && logged=$((logged + 1))
 done
-check "the session holds on both web nodes (4 of 4 pages signed in)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
+check "the session holds on both web nodes, which show the folder published on web1 (4 of 4 pages)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
 check "the sessions are in Valkey on the cache node" "on st1 'valkey-cli -h 10.88.0.5 --scan --pattern \"exp_cw_sess_*\"' | grep -q ."
 check "Valkey listens on the private address" "on st1 'ss -ltn' | grep -q '10.88.0.5:6379'"
 check "the share is exported to the private network only" "on st1 'grep -q \"Clients = 10.88.0.0/24;\" /etc/ganesha/ganesha.conf'"

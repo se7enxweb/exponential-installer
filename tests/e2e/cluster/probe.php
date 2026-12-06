@@ -6,6 +6,11 @@
 // file handler sees it.
 $title = (string) getenv('EXP_PROBE_TITLE');
 $name = 'var/storage/exp-cluster-probe.txt';
+if (getenv('EXP_PROBE') === 'node') {
+    $node = eZContentObjectTreeNode::fetch((int) getenv('EXP_PROBE_NODE'));
+    echo $node ? $node->attribute('name') : 'missing', "\n";
+    return 0;
+}
 if (getenv('EXP_PROBE') === 'read') {
     $file = eZClusterFileHandler::instance($name);
     echo $file->exists() ? $file->fetchContents() : 'missing', "\n";
