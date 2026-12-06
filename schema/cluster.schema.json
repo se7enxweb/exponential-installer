@@ -46,6 +46,7 @@
         "url": { "type": "string", "description": "The site's address (default: http:// and the first load balancer)" },
         "stack": { "enum": ["apache-fpm", "nginx-fpm"], "default": "apache-fpm" },
         "share": { "type": "string", "default": "/mnt/exp-share", "description": "Where the web nodes mount the storage node's export" },
+        "storage_server": { "enum": ["kernel", "ganesha"], "default": "kernel", "description": "The storage node's NFS server: the kernel's, or NFS-Ganesha in user space (NFSv4) where the kernel's cannot run, such as a container" },
         "share_type": { "enum": ["nfs4", "nfs"], "default": "nfs4" },
         "share_options": { "type": "string", "default": "rw,hard,_netdev,noatime", "description": "Mount options of the share (nfs with vers=3 where the server cannot serve NFSv4)" },
         "export": { "type": "string", "description": "The storage node's exported folder (default /srv/exp-share/<cluster>)" },

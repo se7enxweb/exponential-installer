@@ -131,6 +131,7 @@ Settings (`exp-install cluster set <key>=<value>`, or the `exponential:` block o
 | `exponential.stack` | `apache-fpm` | or `nginx-fpm` |
 | `exponential.share` | `/mnt/exp-share` | where the web nodes mount the storage |
 | `exponential.share_type`, `exponential.share_options` | `nfs4`, `rw,hard,_netdev,noatime` | how the share is mounted (`nfs` with `vers=3` where the server cannot serve NFSv4, as in CI) |
+| `exponential.storage_server` | `kernel` | the storage node's NFS server: the kernel's, or `ganesha` (NFS-Ganesha in user space, NFSv4) where the kernel's cannot run, such as in a container (CI) |
 | `exponential.export` | `/srv/exp-share/<cluster>` | the storage node's exported folder |
 | `exponential.sessions` | `valkey` with a cache node, else `local` | `local` (PHP's files) works for one web node only |
 
@@ -167,7 +168,7 @@ the cluster file. It changes nothing on the machine; `cluster plan` then shows w
 ## Proven in CI
 
 Exponential on several web nodes (job `cluster-web`): five containers, lb1, web1, web2, db1 and st1 (storage and
-cache). First a forced failure: web2's folder is taken, so its join fails after web1 installed; the apply stops,
+cache; the storage node runs NFS-Ganesha, because the kernel's NFS server cannot serve NFSv4 from inside a container). First a forced failure: web2's folder is taken, so its join fails after web1 installed; the apply stops,
 web1's run is rolled back from the controller (its site, port and mount are gone) and the earlier phases stay (the
 database, the export). Then the same apply passes and verifies: each web node answers by itself, requests through
 HAProxy are served by both, a folder published on web1 is shown by web2, a file web1 stores through the kernel's

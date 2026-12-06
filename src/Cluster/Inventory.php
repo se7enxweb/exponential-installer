@@ -245,6 +245,7 @@ final class Inventory
             'cache_host' => ($c = $this->withRole('cache')) !== [] ? $this->address($c[0]) : '',
             'storage_host' => ($s = $this->withRole('storage')) !== [] ? $this->address($s[0]) : '',
             'storage_export' => (string) ($exp['export'] ?? '/srv/exp-share/' . $this->name()),
+            'storage_server' => (string) ($exp['storage_server'] ?? 'kernel'),
             'exponential_version' => (string) ($exp['version'] ?? ''),
             'exponential_path' => $path,
             'path' => $path,
@@ -270,7 +271,7 @@ final class Inventory
 
     /** Settings `exp-install cluster set <key>=<value>` may change (validate() checks the values). */
     public const SETTABLE = ['exponential.install', 'exponential.version', 'exponential.path', 'exponential.port', 'exponential.url',
-        'exponential.stack', 'exponential.share', 'exponential.share_type', 'exponential.share_options', 'exponential.export', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
+        'exponential.stack', 'exponential.share', 'exponential.share_type', 'exponential.share_options', 'exponential.export', 'exponential.storage_server', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
 
     /** Sets one of SETTABLE ('' removes it, back to the default). */
     public function set(string $key, string $value): void
@@ -385,6 +386,9 @@ final class Inventory
         $exp = (array) ($d['exponential'] ?? []);
         if (isset($exp['stack']) && !in_array($exp['stack'], ['apache-fpm', 'nginx-fpm'], true)) {
             $e[] = 'exponential.stack: apache-fpm or nginx-fpm (the stacks a cluster web node serves with the cluster gateway)';
+        }
+        if (isset($exp['storage_server']) && !in_array($exp['storage_server'], ['kernel', 'ganesha'], true)) {
+            $e[] = 'exponential.storage_server: kernel or ganesha';
         }
         if (isset($exp['share_type']) && !in_array($exp['share_type'], ['nfs4', 'nfs'], true)) {
             $e[] = 'exponential.share_type: nfs4 or nfs';

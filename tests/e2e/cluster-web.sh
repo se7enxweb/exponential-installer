@@ -56,6 +56,8 @@ $X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
 $X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
 $X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
 $X cluster set exponential.export="$SRV/cw"
+# the kernel's NFS server cannot serve NFSv4 from inside a container: the CI storage node runs NFS-Ganesha
+$X cluster set exponential.storage_server=ganesha
 $X cluster trust --all
 $X cluster key
 for n in $NODES; do EXP_SSH_ONE_TIME_PASSWORD=exp-ci-once $X cluster authorize "$n"; done
@@ -69,15 +71,14 @@ $X cluster apply --installer-sh="$WWW/installer.sh" > "$WORK/apply-fail.log" 2>&
 rc1=$?
 set -e
 cat "$WORK/apply-fail.log"
-echo '--- NFS on st1 (diagnostics)'
-on st1 "systemctl --no-pager --failed; systemctl --no-pager status nfs-server nfs-mountd rpcbind proc-fs-nfsd.mount 2>&1 | grep -E 'Active|Loaded|error|fail' ; cat /proc/fs/nfsd/versions 2>&1; exportfs -v 2>&1; rpcinfo -p 2>&1 | head; ls -la '$SRV' '$SRV/cw' 2>&1; findmnt '$SRV' 2>&1" || true
-on web1 'showmount -e 10.88.0.5 2>&1; rpcinfo -p 10.88.0.5 2>&1 | head' || true
+echo '--- NFS-Ganesha on st1 (diagnostics)'
+on st1 "systemctl --no-pager status nfs-ganesha 2>&1 | tail -15; ls -la '$SRV' 2>&1; tail -20 /var/log/ganesha/ganesha.log 2>&1" || true
 check "the apply with a failing web node fails" "[ $rc1 -ne 0 ] && ! grep -q '^PASS' '$WORK/apply-fail.log'"
 check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK/apply-fail.log'"
 check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
 check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
 check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
-check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'exportfs -s' | grep -q '$SRV/cw'"
+check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'systemctl is-active --quiet nfs-ganesha' && on st1 'cat /etc/ganesha/ganesha.conf' | grep -qF '$SRV/cw'"
 on web2 'rm -rf /var/www/exponential'
 
 # 2. the same apply, now it goes through
@@ -122,7 +123,7 @@ done
 check "the session holds on both web nodes (4 of 4 pages signed in)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
 check "the sessions are in Valkey on the cache node" "on st1 'valkey-cli -h 10.88.0.5 --scan --pattern \"exp_cw_sess_*\"' | grep -q ."
 check "Valkey listens on the private address" "on st1 'ss -ltn' | grep -q '10.88.0.5:6379'"
-check "the share is exported to the private network only" "on st1 'exportfs -s' | grep -q '$SRV/cw *10.88.0.0/24'"
+check "the share is exported to the private network only" "on st1 'grep -q \"Clients = 10.88.0.0/24;\" /etc/ganesha/ganesha.conf'"
 check "cronjobs run on web1 only" "! on web2 'systemctl list-timers --all' | grep -q exp-"
 
 set +e

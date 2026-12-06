@@ -102,7 +102,11 @@ final class ClusterWebTest extends TestCase
         $st = array_values(array_filter($plan, fn ($i) => in_array($i['phase'], ['cache', 'storage'], true)));
         self::assertSame([['st1'], ['st1']], array_map(fn ($w) => array_column($w, 'node'), $c->waves($st)), 'two roles of one node run one after the other');
         $storage = array_values(array_filter($plan, fn ($i) => $i['phase'] === 'storage'))[0];
-        self::assertSame(['network_cidr' => '10.88.0.0/24', 'storage_export' => '/srv/exp-share/ci'], $storage['set']);
+        self::assertSame(['network_cidr' => '10.88.0.0/24', 'storage_export' => '/srv/exp-share/ci', 'storage_server' => 'kernel'], $storage['set']);
+        $g = NfsExport::ganesha(['path' => '/srv/exp-share/ci', 'network' => '10.88.0.0/24']);
+        self::assertStringContainsString("Pseudo = \"/srv/exp-share/ci\";", $g);
+        self::assertStringContainsString("Squash = All_Squash;", $g);
+        self::assertStringContainsString("Clients = 10.88.0.0/24;\n        Access_Type = RW;", $g);
     }
 
     public function testTheVhostsAnswerStoredFilesThroughTheClusterGateway(): void

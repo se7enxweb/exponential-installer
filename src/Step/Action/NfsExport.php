@@ -15,6 +15,10 @@ use Exponential\Installer\Telemetry\ErrorClass;
  * /etc/exports.d (never an edit of /etc/exports). Every client user is mapped to one owner (all_squash, anonuid and
  * anongid): the web nodes write as that owner whatever user their PHP runs as, and a client's root has no root
  * rights on the share. Undo removes the file and re-exports; the folder and its files stay (they are the site's data).
+ *
+ * server: kernel (the default, the kernel's NFS server) or ganesha (NFS-Ganesha in user space, NFSv4 only, for hosts
+ * where the kernel's server cannot run, such as a container: its configuration file is the installer's, the old one
+ * kept for undo).
  */
 final class NfsExport extends BaseAction
 {
@@ -31,6 +35,7 @@ final class NfsExport extends BaseAction
             'path' => ['type' => 'string', 'pattern' => '^/[A-Za-z0-9._/-]+$'],
             'network' => ['type' => 'string', 'pattern' => '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'],
             'uid' => ['type' => 'string', 'pattern' => '^[0-9]{1,10}$'],
+            'server' => ['enum' => ['kernel', 'ganesha']],
         ], ['path', 'network']);
     }
 
@@ -61,8 +66,28 @@ final class NfsExport extends BaseAction
         return (crc32($path) % 2147483646) + 1;
     }
 
+    public const GANESHA_CONF = '/etc/ganesha/ganesha.conf';
+
+    /** NFS-Ganesha's configuration (pure): the one export, NFSv4 over TCP, to the network only, every client squashed. */
+    public static function ganesha(array $with): string
+    {
+        $uid = (string) ($with['uid'] ?? '65534');
+        return "# written by exp-install (nfs.export, server ganesha); the old file is put back by its undo\n"
+            . "NFS_CORE_PARAM {\n    Protocols = 4;\n}\nNFSv4 {\n    Graceless = true;\n}\n"
+            . "EXPORT {\n    Export_Id = " . (self::fsid($with['path']) % 65000 + 1) . ";\n    Path = \"{$with['path']}\";\n    Pseudo = \"{$with['path']}\";\n"
+            . "    Access_Type = None;\n    Squash = All_Squash;\n    Anonymous_Uid = $uid;\n    Anonymous_Gid = $uid;\n    SecType = sys;\n    Protocols = 4;\n    Transports = TCP;\n"
+            . "    CLIENT {\n        Clients = {$with['network']};\n        Access_Type = RW;\n    }\n    FSAL {\n        Name = VFS;\n    }\n}\n";
+    }
+
     public function check(array $with, Context $context): Check
     {
+        if (($with['server'] ?? 'kernel') === 'ganesha') {
+            if (!is_file(self::GANESHA_CONF) || file_get_contents(self::GANESHA_CONF) !== self::ganesha($with)) {
+                return Check::needed();
+            }
+            return $context->runner->run(['systemctl', 'is-active', '--quiet', 'nfs-ganesha'], null, [], null, 30)->ok()
+                ? Check::done("{$with['path']} is exported to {$with['network']} (NFS-Ganesha)") : Check::needed('NFS-Ganesha is not running');
+        }
         $file = self::file($with['path']);
         if (!is_file($file) || file_get_contents($file) !== self::line($with)) {
             return Check::needed();
@@ -87,6 +112,22 @@ final class NfsExport extends BaseAction
         @chown($with['path'], $uid);
         @chgrp($with['path'], $uid);
         @chmod($with['path'], 0770);
+        if (($with['server'] ?? 'kernel') === 'ganesha') {
+            $old = is_file(self::GANESHA_CONF) ? (string) file_get_contents(self::GANESHA_CONF) : null;
+            @mkdir(dirname(self::GANESHA_CONF), 0755, true);
+            if (@file_put_contents(self::GANESHA_CONF, self::ganesha($with)) === false) {
+                throw new StepFailed('Cannot write ' . self::GANESHA_CONF, ErrorClass::PERMISSION);
+            }
+            $undo = ['file' => self::GANESHA_CONF, 'old' => $old, 'server' => 'ganesha'];
+            try {
+                $this->exec($context, ['systemctl', 'enable', 'nfs-ganesha'], ErrorClass::SYSTEMD);
+                $this->exec($context, ['systemctl', 'restart', 'nfs-ganesha'], ErrorClass::SYSTEMD);
+            } catch (StepFailed $e) {
+                $this->undo($undo, $context);
+                throw $e;
+            }
+            return new Outcome("{$with['path']} exported to {$with['network']} (NFS-Ganesha)", $undo);
+        }
         $file = self::file($with['path']);
         $old = is_file($file) ? (string) file_get_contents($file) : null;
         @mkdir(self::DIR, 0755, true);
@@ -117,6 +158,10 @@ final class NfsExport extends BaseAction
             @unlink((string) $undo['file']);
         } else {
             file_put_contents((string) $undo['file'], (string) $undo['old']);
+        }
+        if (($undo['server'] ?? 'kernel') === 'ganesha') {
+            $context->runner->run(['systemctl', $undo['old'] === null ? 'stop' : 'restart', 'nfs-ganesha'], null, [], null, 120);
+            return;
         }
         $context->runner->run(['exportfs', '-ra'], null, [], null, 60);
     }

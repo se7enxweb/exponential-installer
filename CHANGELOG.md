@@ -20,7 +20,7 @@ database, switches on the kernel's DFS cluster (exp:cluster:enable) on the stora
 installation as a join bundle onto the share; every further web node runs after it and unpacks that bundle into the
 same path. Each web node serves the site with Apache or nginx and its own PHP-FPM pool, sends stored images and the
 public cache to the kernel's cluster gateway (index_cluster.php), and keeps the sessions in Valkey on the cache node.
-New recipe node-storage (an NFS export to the private network only, every client squashed to one owner); node-cache
+New recipe node-storage (an NFS export to the private network only, every client squashed to one owner, a fixed fsid; the kernel's NFS server, or NFS-Ganesha with exponential.storage_server=ganesha where the kernel's cannot run); node-cache
 runs the cluster's Valkey on the private address; node-web installs or joins. New actions systemd.unit, fs.mount (a
 systemd mount unit, never /etc/fstab), nfs.export (a file in /etc/exports.d) and exponential.bundle. exp-install
 cluster set <key>=<value> changes the exponential.* settings (version, url, path, port, stack, share, export, sessions,
