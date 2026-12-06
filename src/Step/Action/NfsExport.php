@@ -67,7 +67,11 @@ final class NfsExport extends BaseAction
     {
         $uid = (int) ($with['uid'] ?? '65534');
         $created = !is_dir($with['path']);
-        if ($created && !@mkdir($with['path'], 0770, true)) {
+        // the folders above stay searchable (0755): NFSv4 walks them as the squashed client
+        if ($created && !is_dir(dirname($with['path'])) && !@mkdir(dirname($with['path']), 0755, true)) {
+            throw new StepFailed('Cannot create ' . dirname($with['path']), ErrorClass::PERMISSION);
+        }
+        if ($created && !@mkdir($with['path'], 0770)) {
             throw new StepFailed("Cannot create {$with['path']}", ErrorClass::PERMISSION);
         }
         // the squashed owner owns the share, so every node may write; nobody else on this machine may
