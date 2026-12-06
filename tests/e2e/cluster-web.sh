@@ -35,6 +35,8 @@ i=11
 # server cannot export the container's overlayfs, and it resolves an NFSv4 path in the runner's own mounts
 SRV="$WORK/srv"
 mkdir -p "$SRV"
+# NFSv4 walks the path from / as the squashed client: every folder above the export must be searchable (mktemp's 0700)
+chmod 0755 "$WORK" "$SRV"
 for n in $NODES; do
     vol=; [ "$n" = st1 ] && vol="-v $SRV:$SRV"
     # shellcheck disable=SC2086
