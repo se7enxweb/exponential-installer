@@ -80,7 +80,20 @@ of the missing recipe.
 |---|---|
 | `single` | applied: one db node |
 | `replication` | applied: MariaDB; the first db node is the primary, every further one replicates from it (GTID, `slave_pos`) |
-| `galera`, `patroni` | planned; refused with that reason |
+| `galera` | planned; refused (see below) |
+| `patroni` | planned; refused (see below) |
+
+Why Galera and Patroni are refused for now (decision of 2026-12-06): a database topology that is half made loses
+data, so it is applied only when every step can be checked, applied, verified and undone, and a fail-over is proven
+in CI.
+
+- **Galera** needs three or more db nodes, a bootstrap of the first one (`galera_new_cluster`) and a recovery path
+  after a full stop or a lost quorum (the node with the newest `seqno` starts first). The installer cannot yet undo or
+  re-run that safely.
+- **Patroni** needs a consensus store (etcd with three members), Patroni from upstream packages, PgBouncer and a proxy
+  that follows the leader, and a fail-over drill. None of these is a recipe yet.
+
+`plan` names the reason. Until then: MariaDB with `replication`, or one PostgreSQL db node.
 
 ## Exponential on several web nodes
 

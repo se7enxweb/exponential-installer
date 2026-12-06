@@ -21,6 +21,14 @@ final class Inventory
     public const TOPOLOGIES = ['single', 'replication', 'galera', 'patroni'];
     /** Topologies the installer applies today; the others are planned (14.10) and refused with that reason. */
     public const APPLIED_TOPOLOGIES = ['single', 'replication'];
+    /**
+     * Why a planned topology is refused (decision of 2026-12-06, docs/en/cluster.md "Database topologies"): each needs
+     * more than a recipe that can be checked, applied and undone step by step, and a half-made one loses data.
+     */
+    public const PLANNED_WHY = [
+        'galera' => 'Galera needs three or more db nodes, a bootstrap of the first one (galera_new_cluster) and a recovery path after a full stop or a lost quorum (the node with the newest seqno starts first); exp-install cannot yet undo or re-run that safely. Use replication.',
+        'patroni' => 'Patroni needs a consensus store (etcd, three members), Patroni itself from upstream packages, PgBouncer and a proxy that follows the leader, and a fail-over drill to prove it; none of these is a recipe yet. Use one PostgreSQL db node, or MariaDB with replication.',
+    ];
 
     /** @param array<string,mixed> $data */
     public function __construct(public array $data, public readonly string $file)
@@ -325,7 +333,7 @@ final class Inventory
             }
         }
         if ($forApply && !in_array($topology, self::APPLIED_TOPOLOGIES, true)) {
-            $e[] = "database.topology $topology is planned, not applied yet (single or replication today)";
+            $e[] = "database.topology $topology is planned, not applied yet (single or replication today): " . self::PLANNED_WHY[$topology];
         }
         $names = [];
         $hosts = [];

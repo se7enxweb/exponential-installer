@@ -77,6 +77,7 @@ final class ClusterTest extends TestCase
         self::assertStringContainsString('nodes[5].host', $e);
         self::assertStringContainsString("'dns' is not a role", $e);
         self::assertStringContainsString('galera is planned, not applied yet', $e);
+        self::assertStringContainsString('three or more db nodes', $e, 'the refusal says why');
         $inv2 = $this->cluster();
         $inv2->data['database']['topology'] = 'replication';
         self::assertStringContainsString('at least two nodes with the role db', implode("\n", $inv2->validate(true)));

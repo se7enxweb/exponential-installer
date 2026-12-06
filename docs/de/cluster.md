@@ -66,7 +66,17 @@ erreichen, sonst hält apply an. `existing`: ein vorhandenes privates Netz; jede
 ## Datenbank-Topologien
 
 `single` (ein db-Knoten) und `replication` (MariaDB; der erste db-Knoten ist der Primary, jeder weitere repliziert
-per GTID) werden angewendet. `galera` und `patroni` sind geplant und werden mit diesem Grund abgelehnt.
+per GTID) werden angewendet. `galera` und `patroni` sind geplant und werden abgelehnt (Entscheidung vom
+2026-12-06): eine halb eingerichtete Topologie verliert Daten, daher wird sie erst angewendet, wenn jeder Schritt
+geprüft, ausgeführt, verifiziert und rückgängig gemacht werden kann und ein Failover in CI belegt ist.
+
+- **Galera** braucht drei oder mehr db-Knoten, einen Bootstrap des ersten (`galera_new_cluster`) und einen Weg zurück
+  nach einem vollständigen Halt oder verlorenem Quorum (der Knoten mit der neuesten `seqno` startet zuerst). Das kann
+  der Installer noch nicht sicher rückgängig machen oder wiederholen.
+- **Patroni** braucht einen Konsens-Speicher (etcd mit drei Mitgliedern), Patroni aus den Upstream-Paketen, PgBouncer
+  und einen Proxy, der dem Leader folgt, und eine Failover-Probe. Nichts davon ist schon ein Rezept.
+
+`plan` nennt den Grund. Bis dahin: MariaDB mit `replication` oder ein PostgreSQL-db-Knoten.
 
 ## Exponential auf mehreren Web-Knoten
 

@@ -29,6 +29,10 @@ names the web node that answered in X-Exp-Backend. CI (job cluster-web): five co
 rolled back across nodes, then each web node serves, HAProxy uses both, a folder published on one is shown by the
 other, a file stored through the kernel's cluster file handler on one is read on the other, the administrator signs
 in through the load balancer, the sessions are in Valkey. Docs in English and German (cluster.md).
+Updated: The Galera and Patroni database topologies stay refused, now with the reason in plan's message and the docs:
+Galera needs three or more db nodes, a bootstrap and a recovery path after a lost quorum that the installer cannot yet
+undo or re-run safely; Patroni needs etcd, PgBouncer, a leader-following proxy and a fail-over drill. Use MariaDB
+replication or one PostgreSQL db node.
 
 ## 0.0.0.6
 
