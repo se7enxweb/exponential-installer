@@ -87,6 +87,11 @@ $X cluster apply --installer-sh="$WWW/installer.sh" 2>&1 | tee "$WORK/apply.log"
 rc=$?
 set -e
 check "the apply ends with PASS" "grep -q '^PASS: the cluster is applied and verified' '$WORK/apply.log'"
+if ! grep -q '^PASS: the cluster is applied and verified' "$WORK/apply.log"; then
+    echo '--- web1 after the second apply (diagnostics)'
+    on web1 'ls -la /var/www/exponential | head -20; tail -n 40 /var/www/exponential/var/log/error.log /var/www/exponential/var/log/*.log 2>&1 | tail -n 80; ls -t /root/.local/state/exp-install/runs/*.jsonl | head -1 | xargs tail -n 15' || true
+    on db1 'mysql -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=\"exponential\""' || true
+fi
 for n in 12 13; do
     check "web node 172.31.0.$n answers by itself" "curl -fsS -m 20 -o /dev/null http://172.31.0.$n:8087/site/"
 done
