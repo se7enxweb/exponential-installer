@@ -102,6 +102,7 @@ final class ExponentialInstall extends BaseAction
             $context->journal->secret($with['password']);
         }
         $since = time() - 1;
+        $tablesBefore = self::mysqlTables($with);
         $argv = [$context->php(), $console, ...self::arguments($with, (bool) $context->facts->get('root'))];
         if (!isset($with['crontab']) || $with['crontab'] !== false) {
             // the kernel adds a crontab line for this folder; uninstall removes the lines that name it
@@ -133,7 +134,60 @@ final class ExponentialInstall extends BaseAction
         }
         @file_put_contents("$path/var/exp-install.done", gmdate('c') . "\n");
         $url = rtrim($with['url'], '/');
-        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), null, self::exports($url, $pwFile), ['admin_password' => $password]);
+        // a database server of its own (a cluster's): undo drops exactly the tables this install made, so a rolled-back
+        // install leaves the database as it found it (the kernel's own --db-action=remove only knows its schema)
+        $made = $tablesBefore === null ? [] : array_values(array_diff(self::mysqlTables($with) ?? [], $tablesBefore));
+        $undo = $made === [] ? null : ['mysql' => ['host' => (string) $with['db_host'], 'name' => (string) (($with['db_name'] ?? '') ?: 'exponential'), 'user' => (string) ($with['db_user'] ?? '')], 'tables' => $made];
+        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), $undo, self::exports($url, $pwFile), ['admin_password' => $password]);
+    }
+
+    /**
+     * The tables of the install's MySQL/MariaDB database on another host (a cluster's database node), or null when it
+     * is not such an install or cannot be read. A local database is left to uninstall (it drops what it created).
+     *
+     * @return list<string>|null
+     */
+    public static function mysqlTables(array $with): ?array
+    {
+        if (($with['db'] ?? '') !== 'mysql' || in_array((string) ($with['db_host'] ?? 'localhost'), ['', 'localhost', '127.0.0.1'], true) || !class_exists(\mysqli::class)) {
+            return null;
+        }
+        $db = self::mysqlConnect((string) $with['db_host'], (string) ($with['db_user'] ?? ''), (string) ($with['db_password'] ?? ''), (string) (($with['db_name'] ?? '') ?: 'exponential'));
+        if ($db === null) {
+            return null;
+        }
+        $out = [];
+        $r = $db->query('SHOW TABLES');
+        while ($r instanceof \mysqli_result && ($row = $r->fetch_row())) {
+            $out[] = (string) $row[0];
+        }
+        $db->close();
+        return $out;
+    }
+
+    private static function mysqlConnect(string $host, string $user, string $password, string $name): ?\mysqli
+    {
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $db = @new \mysqli($host, $user, $password, $name);
+        return $db->connect_errno ? null : $db;
+    }
+
+    /** Drops the tables the install made; the password comes from the environment of the rollback (never stored). */
+    public function undo(array $undo, Context $context): void
+    {
+        $m = (array) ($undo['mysql'] ?? []);
+        $password = (string) (getenv('EXP_SECRET_DB_PASSWORD') ?: getenv('EXP_INSTALL_DB_PASSWORD') ?: '');
+        $db = self::mysqlConnect((string) ($m['host'] ?? ''), (string) ($m['user'] ?? ''), $password, (string) ($m['name'] ?? ''));
+        if ($db === null) {
+            throw new StepFailed('Cannot reach the database ' . ($m['name'] ?? '') . ' on ' . ($m['host'] ?? '') . ' to drop the install\'s tables (EXP_SECRET_DB_PASSWORD or EXP_INSTALL_DB_PASSWORD)', ErrorClass::DATABASE);
+        }
+        $db->query('SET FOREIGN_KEY_CHECKS=0');
+        foreach ((array) ($undo['tables'] ?? []) as $t) {
+            if (preg_match('/^[A-Za-z0-9_$]{1,64}$/', (string) $t)) {
+                $db->query('DROP TABLE IF EXISTS `' . $t . '`');
+            }
+        }
+        $db->close();
     }
 
     /** Site packages of the 6.0 package server before 6.0.15 (sevenx_multisite arrived with 6.0.15). */

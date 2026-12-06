@@ -79,6 +79,7 @@ check "web1's run is rolled back from the controller" "grep -q 'roll back web1' 
 check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
 check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
 check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'systemctl is-active --quiet nfs-ganesha' && on st1 'cat /etc/ganesha/ganesha.conf' | grep -qF '$SRV/cw'"
+check "the rollback dropped the tables web1's install made" "! on db1 'mysql -N -e \"SHOW TABLES FROM exponential\"' | grep -qx ezcontentobject"
 on web2 'rm -rf /var/www/exponential'
 
 # 2. the same apply, now it goes through

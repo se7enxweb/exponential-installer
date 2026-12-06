@@ -358,7 +358,9 @@ final class Controller
             }
             $node = (array) $this->inv->node($item['node']);
             ($this->say)("  roll back {$item['node']}: run $run");
-            $r = $this->ssh->run($node, '"$HOME/.exp-install/bin/exp-install" rollback ' . escapeshellarg($run) . ' --yes --plain', null, null, 1800);
+            // the node's secrets in the environment, as for the run itself: an undo may need one (dropping an install's tables)
+            $env = escapeshellarg(self::NODE_DIR . '/' . $this->inv->name() . '.env');
+            $r = $this->ssh->run($node, 'set -a; [ -f ' . $env . ' ] && . ' . $env . '; set +a; "$HOME/.exp-install/bin/exp-install" rollback ' . escapeshellarg($run) . ' --yes --plain', null, null, 1800);
             $journal->log($r->ok() ? 'rolled-back' : 'rollback-failed', ['what' => $key, 'run' => $run, 'error' => $r->ok() ? '' : $r->tail(2)]);
         }
     }
