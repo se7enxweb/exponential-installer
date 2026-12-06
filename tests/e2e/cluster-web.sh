@@ -145,6 +145,8 @@ set -e
 check "a second apply passes" "[ $rc2 -eq 0 ] && grep -q '^PASS' '$WORK/apply2.log'"
 $X cluster status
 if [ "$fails" -ne 0 ]; then
+    # the variables below are expanded on the node, not here
+    # shellcheck disable=SC2016
     for n in web1 web2; do
         echo "--- $n logs (diagnostics)"
         on "$n" 'findmnt /mnt/exp-share; ls -la /mnt/exp-share /mnt/exp-share/dfs 2>&1 | head -12; grep -h MountPointPath /var/www/exponential/settings/override/file.ini.append.php; systemctl show -p User,PrivateTmp,ProtectSystem "$(ls /etc/systemd/system | grep -- -fpm.service | head -1)"' 2>&1 || true
