@@ -144,5 +144,11 @@ rc2=$?
 set -e
 check "a second apply passes" "[ $rc2 -eq 0 ] && grep -q '^PASS' '$WORK/apply2.log'"
 $X cluster status
+if [ "$fails" -ne 0 ]; then
+    for n in web1 web2; do
+        echo "--- $n logs (diagnostics)"
+        on "$n" 'cd /var/www/exponential/var/log && for f in error.log debug.log warning.log php-fpm.log apache-error.log; do [ -f "$f" ] && { echo "== $f"; tail -n 25 "$f"; }; done' 2>&1 | cut -c1-400 || true
+    done
+fi
 [ "$fails" -eq 0 ] && [ "$rc" -eq 0 ] || { tail -40 "$WORK/apply2.log" 2>/dev/null; echo "FAIL: $fails check(s), apply exit $rc"; exit 1; }
 echo 'PASS: cluster web: rollback of a failed phase across nodes, 2 web nodes behind HAProxy, publish on one seen on the other, DFS on NFS, sessions in Valkey'
