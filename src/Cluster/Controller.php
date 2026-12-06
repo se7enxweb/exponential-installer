@@ -293,8 +293,9 @@ final class Controller
 
     /**
      * The runs of a phase in the order they may start: the first web node installs Exponential and writes the join
-     * bundle that every further web node unpacks, so it runs alone before the others; every other phase runs as one
-     * parallel wave.
+     * bundle that every further web node unpacks, so it runs alone before the others. Within a wave a node runs one
+     * recipe at a time (two roles of one node, such as storage and cache, would share its package manager's lock):
+     * its second recipe goes to the next wave. Every node runs in parallel with the others.
      *
      * @param list<array{phase:string,node:string,recipe:string,set:array<string,string>,secrets:list<string>}> $items
      * @return list<list<array{phase:string,node:string,recipe:string,set:array<string,string>,secrets:list<string>}>>
@@ -305,7 +306,19 @@ final class Controller
         $first = $web !== [] ? (string) $web[0]['name'] : '';
         $lead = array_values(array_filter($items, fn ($i) => $i['phase'] === 'web' && $i['node'] === $first));
         $rest = array_values(array_filter($items, fn ($i) => !($i['phase'] === 'web' && $i['node'] === $first)));
-        return array_values(array_filter([$lead, $rest], fn ($w) => $w !== []));
+        $out = [];
+        foreach ([$lead, $rest] as $group) {
+            $waves = [];
+            $seen = [];
+            foreach ($group as $item) {
+                $k = $seen[$item['node']] = ($seen[$item['node']] ?? -1) + 1;
+                $waves[$k][] = $item;
+            }
+            foreach ($waves as $w) {
+                $out[] = $w;
+            }
+        }
+        return $out;
     }
 
     /**

@@ -31,8 +31,12 @@ on() { "$ENGINE" exec "exp-$1" sh -c "$2"; }
 cleanup() { for n in $NODES; do "$ENGINE" rm -f "exp-$n" >/dev/null 2>&1 || true; done; "$ENGINE" network rm exp-cluster >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 i=11
+# the storage node exports a folder on the runner's disk: the kernel's NFS server cannot export the container's overlayfs
+mkdir -p "$WORK/srv"
 for n in $NODES; do
-    "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host \
+    vol=; [ "$n" = st1 ] && vol="-v $WORK/srv:/srv"
+    # shellcheck disable=SC2086
+    "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host $vol \
         -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v /lib/modules:/lib/modules:ro --tmpfs /run --tmpfs /run/lock exp-cluster-node >/dev/null
     i=$((i + 1))
 done
