@@ -326,6 +326,7 @@ install_static_php() {
     _dir="$EXP_HOME/php/$EXP_STATIC_PHP_VERSION"
     if [ -x "$_dir/php" ] && php_qualifies "$_dir/php"; then
         EXP_PHP="$_dir/php"
+        EXP_PHP_STATIC=1
         say "using the static PHP $EXP_PHP_VERSION ($EXP_PHP)"
         return
     fi

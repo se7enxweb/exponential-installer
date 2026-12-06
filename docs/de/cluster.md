@@ -135,7 +135,7 @@ Phasen: Netz, db, dann cache/storage/search/queue/mail/monitor, dann web, dann l
 parallel, nur der erste Web-Knoten läuft vor den anderen (sie treten mit seiner Installation bei). Nach jeder Phase
 prüft der Controller: dasselbe Rezept als Plan muss jeden Schritt als erledigt melden (ein immer neu gestarteter
 Dienst, eine HTTP-Prüfung und eine Anmeldeprüfung zählen nicht).
-Scheitert ein Knoten, werden die Läufe der Phase auf den anderen Knoten zurückgerollt (`--no-rollback` behält sie),
+Scheitert ein Knoten, werden die Läufe der Phase auf den anderen Knoten zurückgerollt (`exp-install rollback <lauf> --yes` dort: die Dienste des Laufs halten an, jeder Schritt wird rückgängig gemacht, und was der Lauf angelegt hat, wird wie bei uninstall entfernt; `--no-rollback` behält sie),
 frühere Phasen bleiben, apply endet mit FAIL.
 
 ## Zustand

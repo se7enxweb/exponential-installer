@@ -143,4 +143,22 @@ final class ClusterWebTest extends TestCase
         self::assertContains('--exclude=./var/log', $argv);
         self::assertSame(['-czf', '/mnt/exp-share/join/ci.tar.gz.tmp', '.'], array_slice($argv, -3));
     }
+
+    public function testARunsOwnEventsAndUndoFileAreFoundForItsRollback(): void
+    {
+        @mkdir($this->dir, 0700, true);
+        $file = $this->dir . '/20261206-120000-abcd.jsonl';
+        $lines = [
+            ['event' => 'plan', 'cwd' => '/root', 'parameters' => ['path' => 'site']],
+            ['event' => 'created', 'kind' => 'files', 'files' => ['/etc/x.conf']],
+            ['event' => 'exec', 'argv' => ['true']],
+            ['event' => 'created', 'kind' => 'crontab', 'match' => 'site'],
+        ];
+        file_put_contents($file, implode("\n", array_map('json_encode', $lines)) . "\n");
+        $run = \Exponential\Installer\Run\Uninstaller::runEvents($file);
+        self::assertSame('/root/site', $run['path']);
+        self::assertCount(2, $run['events']);
+        self::assertSame('/root/site', $run['events'][1]['match']);
+        self::assertSame($this->dir . '/20261206-120000-abcd.undo.json', \Exponential\Installer\Run\Executor::undoFile($file));
+    }
 }

@@ -149,7 +149,7 @@ Phases in order: network, db, then cache/storage/search/queue/mail/monitor, then
 nodes run in parallel, except that the first web node runs before the other web nodes (they join with its
 installation). After a phase the controller verifies it: the same recipe as a plan must report every step
 done (a service that is always restarted, an HTTP check and a login check do not count). When a node fails or does not verify, the phase's runs on
-the other nodes are rolled back (`exp-install rollback <run>` there; `--no-rollback` keeps them), earlier phases
+the other nodes are rolled back (`exp-install rollback <run> --yes` there: the services the run started stop, each step's undo runs, and what the run created is removed as uninstall does; `--no-rollback` keeps them), earlier phases
 stay, and the apply stops with FAIL. `--node=<name>` limits an apply to some nodes.
 
 ## State

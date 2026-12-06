@@ -126,6 +126,7 @@ final class Executor
                 $context->vars['out'] = $exports;
                 if ($outcome->undo !== null) {
                     $undos[] = [$step, $outcome->undo];
+                    self::saveUndos($journal, $undos);
                 }
                 $seconds = microtime(true) - $t0;
                 $journal->log('step.done', ['step' => $step->id, 'seconds' => round($seconds, 3), 'detail' => $outcome->detail, 'exports' => $outcome->exports, 'undo' => $outcome->undo !== null]);
@@ -151,11 +152,41 @@ final class Executor
                     continue;
                 }
                 $rolledBack = $this->rollback($undos, $context, $ui);
+                if ($journal->file !== null) {
+                    // undone already: a later exp-install rollback <run> must not replay it
+                    @unlink(self::undoFile($journal->file));
+                }
                 return new RunResult($journal->runId, false, $states, $exports, $step->id, $class, $e->getMessage(), $rolledBack, microtime(true) - $start);
             }
         }
         $journal->log('run.done', ['seconds' => round(microtime(true) - $start, 3)]);
         return new RunResult($journal->runId, true, $states, $exports, null, null, null, false, microtime(true) - $start);
+    }
+
+    /** Where a run keeps its undo data: beside its journal, 0600 (it may hold the old content of a file). */
+    public static function undoFile(string $journalFile): string
+    {
+        return (string) preg_replace('/\.jsonl$/', '', $journalFile) . '.undo.json';
+    }
+
+    /**
+     * The undo data of a run's finished steps, so `exp-install rollback <run>` can undo a run that ended (a cluster
+     * rolls back a phase whose other nodes failed). Never in the journal itself.
+     *
+     * @param list<array{0:\Exponential\Installer\Plan\PlannedStep,1:array}> $undos
+     */
+    private static function saveUndos(Journal $journal, array $undos): void
+    {
+        if ($journal->file === null) {
+            return;
+        }
+        $file = self::undoFile($journal->file);
+        $data = array_map(fn ($u) => ['step' => $u[0]->id, 'action' => $u[0]->action, 'undo' => $u[1]], $undos);
+        $old = umask(0077);
+        @file_put_contents("$file.tmp", (string) json_encode($data, JSON_UNESCAPED_SLASHES));
+        umask($old);
+        @chmod("$file.tmp", 0600);
+        @rename("$file.tmp", $file);
     }
 
     /** @param list<array{0:\Exponential\Installer\Plan\PlannedStep,1:array}> $undos */

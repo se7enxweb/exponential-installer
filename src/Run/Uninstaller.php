@@ -21,6 +21,38 @@ final class Uninstaller
     {
     }
 
+    /**
+     * The created/changed events of one run and the path its plan installed into ('' when it names none).
+     *
+     * @return array{path:string,events:list<array>}
+     */
+    public static function runEvents(string $journalFile): array
+    {
+        $events = Journal::read($journalFile);
+        $plan = null;
+        foreach ($events as $e) {
+            if (($e['event'] ?? '') === 'plan') {
+                $plan = $e;
+                break;
+            }
+        }
+        $cwd = (string) ($plan['cwd'] ?? '');
+        $p = (string) ($plan['parameters']['path'] ?? '');
+        $path = $p !== '' && !self::isAbsolute($p) ? rtrim($cwd, '/\\') . '/' . $p : $p;
+        $out = [];
+        foreach ($events as $e) {
+            if (in_array($e['event'] ?? '', ['created', 'changed'], true)) {
+                foreach (['path', 'match'] as $k) {
+                    if (isset($e[$k]) && $e[$k] !== '' && !self::isAbsolute((string) $e[$k])) {
+                        $e[$k] = rtrim($cwd, '/\\') . '/' . $e[$k];
+                    }
+                }
+                $out[] = $e;
+            }
+        }
+        return ['path' => $path, 'events' => $out];
+    }
+
     /** Journal events of every run that installed into $path (its plan's path resolves to it). @return list<array> */
     public static function events(string $path, string $runsDir): array
     {

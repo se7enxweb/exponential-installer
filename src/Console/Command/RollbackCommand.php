@@ -13,14 +13,15 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Undoes the steps of a run that registered an undo, newest first. An upgrade's rollback is xne's:
+ * Undoes a run, finished or not: the undo of each step that registered one (kept beside the journal), newest
+ * first, then what the run created, as uninstall removes it (only that run's journal events). An upgrade's rollback is xne's:
  * exp-install rollback --xne <site folder> runs `xne rollback`.
  */
 final class RollbackCommand extends BaseCommand
 {
     protected function configure(): void
     {
-        $this->setName('rollback')->setDescription('Undo a run (by run id), or an upgrade through xne (rollback --xne <site folder>)')
+        $this->setName('rollback')->setDescription('Undo a run (by run id; shows what it would undo, --yes undoes it), or an upgrade through xne (rollback --xne <site folder>)')
             ->addArgument('run', InputArgument::OPTIONAL, 'Run id, or the site folder with --xne')
             ->addOption('xne', null, \Symfony\Component\Console\Input\InputOption::VALUE_NONE, 'Roll back the last upgrade with xne');
         $this->commonOptions();
@@ -49,22 +50,60 @@ final class RollbackCommand extends BaseCommand
             $out->writeln("<error>No journal for run $id</error>");
             return self::USAGE;
         }
-        $events = Journal::read($file);
-        $undos = [];
-        $actions = [];
-        foreach ($events as $e) {
-            if ($e['event'] === 'step.start') {
-                $actions[$e['step']] = $e['action'];
+        $undoFile = \Exponential\Installer\Run\Executor::undoFile($file);
+        $undos = is_file($undoFile) ? (array) json_decode((string) file_get_contents($undoFile), true) : [];
+        $run = \Exponential\Installer\Run\Uninstaller::runEvents($file);
+        $path = $run['path'];
+        $report = $path !== '' ? \Exponential\Installer\Run\Report::load($path) : null;
+        $items = $run['events'] === [] ? [] : \Exponential\Installer\Run\Uninstaller::plan($path !== '' ? $path : '/nonexistent', $report !== null ? $report->data : [], $run['events'], ['keep_data' => false]);
+        // what the run did not create is never touched: a folder that was there before is only released
+        $items = array_values(array_filter($items, fn ($i) => $i['kind'] !== 'release'));
+        $out->writeln("Rollback of run $id:");
+        foreach (array_reverse($undos) as $u) {
+            $out->writeln('  undo ' . ($u['step'] ?? '?') . ' (' . ($u['action'] ?? '?') . ')');
+        }
+        foreach ($items as $n => $item) {
+            $out->writeln(sprintf('  %2d. %s', $n + 1, $item['what']) . ($item['native'] !== '' ? "\n      \$ " . $item['native'] : ''));
+        }
+        if ($undos === [] && $items === []) {
+            $out->writeln('Nothing in this run to undo.');
+            return self::PASS;
+        }
+        if (!$in->getOption('yes')) {
+            $out->writeln('Nothing changed yet: exp-install rollback ' . $id . ' --yes undoes it.');
+            return self::PASS;
+        }
+        $journal = new Journal((string) $id, $file);
+        $journal->log('rollback.start', ['undos' => count($undos), 'items' => count($items)]);
+        $context = new \Exponential\Installer\Step\Context($this->kernel->facts(), $this->kernel->runner, $this->kernel->http('stable'), $journal);
+        $actions = \Exponential\Installer\Step\ActionRegistry::builtin();
+        $failed = 0;
+        $un = new \Exponential\Installer\Run\Uninstaller($this->kernel->runner);
+        $apply = function (array $item) use ($un, $out, &$failed): void {
+            $why = $un->apply($item, fn (string $l) => $out->writeln('  ' . $l));
+            $out->writeln(($why === '' ? 'removed: ' : '<error>kept: ') . $item['what'] . ($why === '' ? '' : " ($why)</error>"));
+            $failed += $why === '' ? 0 : 1;
+        };
+        // services stop first (they may hold files on a mount a step's undo takes away), then the steps' own undos,
+        // then the files, packages and folders the run created
+        $first = array_values(array_filter($items, fn ($i) => in_array($i['kind'], ['stop', 'systemd'], true)));
+        $rest = array_values(array_filter($items, fn ($i) => !in_array($i['kind'], ['stop', 'systemd'], true)));
+        array_map($apply, $first);
+        foreach (array_reverse($undos) as $u) {
+            try {
+                $actions->get((string) $u['action'])->undo((array) $u['undo'], $context);
+                $journal->log('step.undo', ['step' => $u['step']]);
+                $out->writeln('undone: ' . $u['step']);
+            } catch (\Throwable $e) {
+                $failed++;
+                $journal->log('step.undo-fail', ['step' => $u['step'], 'error' => $e->getMessage()]);
+                $out->writeln('<error>undo of ' . $u['step'] . ' failed: ' . $e->getMessage() . '</error>');
             }
         }
-        // undo data is not journaled (it may hold old file contents); the run's own process keeps it. Report what
-        // registered an undo, so the person can see what a rollback covers.
-        foreach ($events as $e) {
-            if ($e['event'] === 'step.done' && !empty($e['undo'])) {
-                $undos[] = $e['step'] . ' (' . ($actions[$e['step']] ?? '?') . ')';
-            }
-        }
-        $out->writeln($undos === [] ? 'Nothing in this run registered an undo.' : "Steps with an undo:\n  " . implode("\n  ", $undos) . "\nA failed run is rolled back at once; to undo a finished run, apply its recipe's teardown or restore with xne.");
-        return self::PASS;
+        @unlink($undoFile);
+        array_map($apply, $rest);
+        $journal->log($failed === 0 ? 'rollback.done' : 'rollback.partial', ['failed' => $failed]);
+        $out->writeln($failed === 0 ? "PASS: run $id rolled back" : "FAIL: run $id rolled back in part ($failed left)");
+        return $failed === 0 ? self::PASS : self::FAIL;
     }
 }

@@ -29,6 +29,12 @@ names the web node that answered in X-Exp-Backend. CI (job cluster-web): five co
 rolled back across nodes, then each web node serves, HAProxy uses both, a folder published on one is shown by the
 other, a file stored through the kernel's cluster file handler on one is read on the other, the administrator signs
 in through the load balancer, the sessions are in Valkey. Docs in English and German (cluster.md).
+Updated: exp-install rollback <run> undoes a finished run, not only a failed one: without --yes it lists what it
+would undo; with --yes it stops the run's services, replays the undo of each step that registered one (kept beside the
+journal as <run>.undo.json, 0600, never in the journal) newest first, then removes what the run created as uninstall
+does (only that run's journal events). A cluster's rollback of a failed phase uses it on the nodes that had finished.
+Fixed: installer.sh reused a cached static PHP without marking it static, so a second bootstrap of a node asked the
+package manager for an FPM of the static PHP's version.
 Updated: The Galera and Patroni database topologies stay refused, now with the reason in plan's message and the docs:
 Galera needs three or more db nodes, a bootstrap and a recovery path after a lost quorum that the installer cannot yet
 undo or re-run safely; Patroni needs etcd, PgBouncer, a leader-following proxy and a fail-over drill. Use MariaDB
