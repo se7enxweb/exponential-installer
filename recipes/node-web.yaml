@@ -21,6 +21,8 @@ parameters:
   storage_host: { type: string, default: "", help: "The storage node's private address (empty: one web node, no shared storage)" }
   storage_export: { type: string, default: "/srv/exp-share/exponential" }
   share_path: { type: string, default: "/mnt/exp-share" }
+  share_type: { type: choice, choices: [nfs4, nfs], default: nfs4 }
+  share_options: { type: string, default: "rw,hard,_netdev,noatime" }
   join_bundle: { type: string, default: "/mnt/exp-share/join/exponential.tar.gz" }
   cache_host: { type: string, default: "" }
   sessions: { type: choice, choices: [valkey, local], default: local }
@@ -36,7 +38,7 @@ steps:
     title: The shared storage mounted
     action: fs.mount
     when: "{{ install == '1' and storage_host != '' }}"
-    with: { source: "{{ storage_host }}:{{ storage_export }}", target: "{{ share_path }}", type: nfs4, after: "wg-quick@wg-exp.service" }
+    with: { source: "{{ storage_host }}:{{ storage_export }}", target: "{{ share_path }}", type: "{{ share_type }}", options: "{{ share_options }}", after: "wg-quick@wg-exp.service" }
   # the first web node: Exponential into the cluster database, the DFS cluster on, the join bundle for the others
   - id: code
     title: Get Exponential

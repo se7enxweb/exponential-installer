@@ -252,6 +252,9 @@ final class Inventory
             // web nodes: the first one installs Exponential, every further one joins with its installation
             'web_first' => $web !== [] && $web[0]['name'] === $node['name'] ? '1' : '0',
             'share_path' => $share,
+            // how the web nodes mount the export: NFSv4 by default; nfs with vers=3 where the server cannot serve v4
+            'share_type' => (string) ($exp['share_type'] ?? 'nfs4'),
+            'share_options' => (string) ($exp['share_options'] ?? 'rw,hard,_netdev,noatime'),
             'join_bundle' => $share . '/join/' . $this->name() . '.tar.gz',
             // the site's address: the cluster file's exponential.url, else the first load balancer
             'site_url' => rtrim((string) ($exp['url'] ?? ($lb !== [] ? 'http://' . self::urlHost((string) $lb[0]['host']) : 'http://' . self::urlHost($this->address($node)) . ':' . $port)), '/'),
@@ -267,7 +270,7 @@ final class Inventory
 
     /** Settings `exp-install cluster set <key>=<value>` may change (validate() checks the values). */
     public const SETTABLE = ['exponential.install', 'exponential.version', 'exponential.path', 'exponential.port', 'exponential.url',
-        'exponential.stack', 'exponential.share', 'exponential.export', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
+        'exponential.stack', 'exponential.share', 'exponential.share_type', 'exponential.share_options', 'exponential.export', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
 
     /** Sets one of SETTABLE ('' removes it, back to the default). */
     public function set(string $key, string $value): void
@@ -382,6 +385,12 @@ final class Inventory
         $exp = (array) ($d['exponential'] ?? []);
         if (isset($exp['stack']) && !in_array($exp['stack'], ['apache-fpm', 'nginx-fpm'], true)) {
             $e[] = 'exponential.stack: apache-fpm or nginx-fpm (the stacks a cluster web node serves with the cluster gateway)';
+        }
+        if (isset($exp['share_type']) && !in_array($exp['share_type'], ['nfs4', 'nfs'], true)) {
+            $e[] = 'exponential.share_type: nfs4 or nfs';
+        }
+        if (isset($exp['share_options']) && !preg_match('/^[A-Za-z0-9_=,.-]+$/', (string) $exp['share_options'])) {
+            $e[] = 'exponential.share_options: mount options, comma separated';
         }
         if (isset($exp['sessions']) && !in_array($exp['sessions'], ['valkey', 'local'], true)) {
             $e[] = 'exponential.sessions: valkey or local';

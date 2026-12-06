@@ -51,6 +51,8 @@ $X cluster node add web1 --host=172.31.0.12 --roles=web --host-key="$(fp web1)"
 $X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
 $X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
 $X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
+# the kernel's NFS server in a container serves NFSv3 (its v4 pseudo root lies outside the container's mounts)
+$X cluster set exponential.share_type=nfs exponential.share_options=rw,hard,_netdev,noatime,vers=3,nolock
 $X cluster trust --all
 $X cluster key
 for n in $NODES; do EXP_SSH_ONE_TIME_PASSWORD=exp-ci-once $X cluster authorize "$n"; done

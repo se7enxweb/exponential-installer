@@ -116,6 +116,7 @@ Einstellungen (`exp-install cluster set <schlüssel>=<wert>` oder der Block `exp
 | `exponential.port` | `8087` | der Port jedes Web-Knotens (die Backends des Load Balancers) |
 | `exponential.stack` | `apache-fpm` | oder `nginx-fpm` |
 | `exponential.share` | `/mnt/exp-share` | wo die Web-Knoten den Speicher einhängen |
+| `exponential.share_type`, `exponential.share_options` | `nfs4`, `rw,hard,_netdev,noatime` | wie der Share eingehängt wird (`nfs` mit `vers=3`, wo der Server kein NFSv4 liefert, wie in CI) |
 | `exponential.export` | `/srv/exp-share/<cluster>` | der exportierte Ordner des Speicher-Knotens |
 | `exponential.sessions` | `valkey` mit cache-Knoten, sonst `local` | `local` (PHPs Dateien) nur mit einem Web-Knoten |
 
