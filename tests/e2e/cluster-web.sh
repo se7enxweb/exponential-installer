@@ -118,6 +118,8 @@ curl -sS -m 20 -c "$J" -b "$J" -o "$WORK/form.html" "http://$LB/admin/user/login
 TOKEN=$(tr '>' '\n' < "$WORK/form.html" | sed -n 's/.*name="ezxform_token"[^>]*value="\([^"]*\)".*/\1/p; s/.*value="\([^"]*\)"[^>]*name="ezxform_token".*/\1/p' | head -1)
 curl -sS -m 20 -c "$J" -b "$J" -o /dev/null -D "$WORK/login.h" --data-urlencode Login=admin --data-urlencode "Password=$PW" \
     --data LoginButton=Login --data RedirectURI= --data-urlencode "ezxform_token=$TOKEN" "http://$LB/admin/user/login"
+tr -d '\r' < "$WORK/login.h" | grep -i '^HTTP\|^location\|^set-cookie' | sed 's/=[^;]*/=.../' || true
+echo "  cookies kept: $(grep -v '^#' "$J" | awk 'NF {print $6}' | tr '\n' ' ')"
 check "the login through the load balancer is accepted" "tr -d '\r' < '$WORK/login.h' | grep -i '^location:' | grep -vq user/login"
 : > "$WORK/admin-backends"
 logged=0
@@ -127,7 +129,7 @@ for _ in 1 2 3 4; do
     echo "$be" >> "$WORK/admin-backends"
     st=$(head -1 "$WORK/page.h" | tr -d '\r')
     signed=no; ! grep -q 'name="Password"' "$WORK/page.html" && grep -qF "$TITLE" "$WORK/page.html" && signed=yes
-    echo "  admin page through $be: $st, signed in and showing the folder: $signed"
+    echo "  admin page through $be: $st, signed in and showing the folder: $signed (password field $(grep -c 'name="Password"' "$WORK/page.html"), title $(grep -cF "$TITLE" "$WORK/page.html"), logout $(grep -c 'user/logout' "$WORK/page.html"), <title> $(tr -d '\n' < "$WORK/page.html" | sed -n 's:.*<title>\([^<]*\)</title>.*:\1:p' | head -c 120))"
     [ "$signed" = yes ] && logged=$((logged + 1))
 done
 check "the session holds on both web nodes, which show the folder published on web1 (4 of 4 pages)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
