@@ -31,10 +31,12 @@ on() { "$ENGINE" exec "exp-$1" sh -c "$2"; }
 cleanup() { for n in $NODES; do "$ENGINE" rm -f "exp-$n" >/dev/null 2>&1 || true; done; "$ENGINE" network rm exp-cluster >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 i=11
-# the storage node exports a folder on the runner's disk: the kernel's NFS server cannot export the container's overlayfs
-mkdir -p "$WORK/srv"
+# the storage node exports a folder on the runner's disk, at the same path inside and outside: the kernel's NFS
+# server cannot export the container's overlayfs, and it resolves an NFSv4 path in the runner's own mounts
+SRV="$WORK/srv"
+mkdir -p "$SRV"
 for n in $NODES; do
-    vol=; [ "$n" = st1 ] && vol="-v $WORK/srv:/srv"
+    vol=; [ "$n" = st1 ] && vol="-v $SRV:$SRV"
     # shellcheck disable=SC2086
     "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host $vol \
         -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v /lib/modules:/lib/modules:ro --tmpfs /run --tmpfs /run/lock exp-cluster-node >/dev/null
@@ -51,8 +53,7 @@ $X cluster node add web1 --host=172.31.0.12 --roles=web --host-key="$(fp web1)"
 $X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
 $X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
 $X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
-# the kernel's NFS server in a container serves NFSv3 (its v4 pseudo root lies outside the container's mounts)
-$X cluster set exponential.share_type=nfs exponential.share_options=rw,hard,_netdev,noatime,vers=3,nolock
+$X cluster set exponential.export="$SRV/cw"
 $X cluster trust --all
 $X cluster key
 for n in $NODES; do EXP_SSH_ONE_TIME_PASSWORD=exp-ci-once $X cluster authorize "$n"; done
@@ -71,7 +72,7 @@ check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK
 check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
 check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
 check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
-check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'exportfs -s' | grep -q /srv/exp-share/cw"
+check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'exportfs -s' | grep -q '$SRV/cw'"
 on web2 'rm -rf /var/www/exponential'
 
 # 2. the same apply, now it goes through
@@ -96,7 +97,7 @@ NODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=publish EXP_PROBE_TITLE='$T
 check "a folder is published on web1 (node $NODE)" "[ -n '$NODE' ]"
 check "web2 shows the folder published on web1" "curl -fsS -m 20 http://172.31.0.13:8087/site/content/view/full/$NODE | grep -qF '$TITLE'"
 check "web2 reads the file web1 stored in the cluster (DFS on the NFS share)" "on web2 'cd /var/www/exponential && EXP_PROBE=read php bin/php/ezexec.php /root/probe.php --allow-root-user' | grep -qF '$TITLE'"
-check "the DFS files are on the storage node" "on st1 'find /srv/exp-share/cw/dfs -type f | head -1' | grep -q ."
+check "the DFS files are on the storage node" "on st1 \"find $SRV/cw/dfs -type f | head -1\" | grep -q ."
 
 # the administrator through the load balancer, the requests alternating between the nodes
 PW=$(on web1 'sed -n "s/^Password: //p" /var/www/exponential/var/log/initial-admin-password')
@@ -116,7 +117,7 @@ done
 check "the session holds on both web nodes (4 of 4 pages signed in)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
 check "the sessions are in Valkey on the cache node" "on st1 'valkey-cli -h 10.88.0.5 --scan --pattern \"exp_cw_sess_*\"' | grep -q ."
 check "Valkey listens on the private address" "on st1 'ss -ltn' | grep -q '10.88.0.5:6379'"
-check "the share is exported to the private network only" "on st1 'exportfs -s' | grep -q '/srv/exp-share/cw *10.88.0.0/24'"
+check "the share is exported to the private network only" "on st1 'exportfs -s' | grep -q '$SRV/cw *10.88.0.0/24'"
 check "cronjobs run on web1 only" "! on web2 'systemctl list-timers --all' | grep -q exp-"
 
 set +e
