@@ -15,6 +15,20 @@ from CHANGELOG.md into the signed manifest (the top-level key highlights, in the
 Updated: installer.bat says when a newer installer.bat is out (the route answered another install.ps1, so it ran its
 own versioned copy from dl/), with the one-liner that fetches it. installer.sh and install.ps1 are always fetched
 fresh and need no such notice.
+Added: Exponential across several web nodes of a cluster. The first web node installs Exponential into the cluster
+database, switches on the kernel's DFS cluster (exp:cluster:enable) on the storage node's NFS export and writes its
+installation as a join bundle onto the share; every further web node runs after it and unpacks that bundle into the
+same path. Each web node serves the site with Apache or nginx and its own PHP-FPM pool, sends stored images and the
+public cache to the kernel's cluster gateway (index_cluster.php), and keeps the sessions in Valkey on the cache node.
+New recipe node-storage (an NFS export to the private network only, every client squashed to one owner); node-cache
+runs the cluster's Valkey on the private address; node-web installs or joins. New actions systemd.unit, fs.mount (a
+systemd mount unit, never /etc/fstab), nfs.export (a file in /etc/exports.d) and exponential.bundle. exp-install
+cluster set <key>=<value> changes the exponential.* settings (version, url, path, port, stack, share, export, sessions,
+install). plan refuses two or more web nodes without a storage or a cache node. HAProxy passes X-Forwarded-For and
+names the web node that answered in X-Exp-Backend. CI (job cluster-web): five containers; a forced failed web phase is
+rolled back across nodes, then each web node serves, HAProxy uses both, a folder published on one is shown by the
+other, a file stored through the kernel's cluster file handler on one is read on the other, the administrator signs
+in through the load balancer, the sessions are in Valkey. Docs in English and German (cluster.md).
 
 ## 0.0.0.6
 

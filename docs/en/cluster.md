@@ -7,9 +7,12 @@ journaled on the node with the command that undoes it.
 
     exp-install cluster init prod                       # --network=existing, --cidr=..., --topology=replication
     exp-install cluster node add lb1  --host=203.0.113.10 --roles=lb
-    exp-install cluster node add web1 --host=203.0.113.11 --roles=web,cache
-    exp-install cluster node add db1  --host=203.0.113.12 --roles=db
+    exp-install cluster node add web1 --host=203.0.113.11 --roles=web
+    exp-install cluster node add web2 --host=203.0.113.12 --roles=web
+    exp-install cluster node add db1  --host=203.0.113.13 --roles=db
+    exp-install cluster node add st1  --host=203.0.113.14 --roles=storage,cache
     exp-install cluster edit                            # the same in the full-screen editor
+    exp-install cluster set exponential.version=6.0.14  # the site's settings (see "Exponential on several web nodes")
     exp-install cluster trust --all                     # pin host keys (shown, confirmed)
     exp-install cluster key                             # the cluster's ed25519 key
     exp-install cluster authorize web1                  # put it on a node with a password asked once
@@ -59,9 +62,10 @@ see `Inventory::vars`), so a new role or a different implementation is a recipe,
 
 Shipped: `node-lb` (HAProxy with the web nodes' private addresses), `node-db-mariadb` (MariaDB on the private address,
 the database and its users reachable from the private range only), `node-db` (PostgreSQL with PgBouncer),
-`node-cache` (Valkey), `node-web` (PHP and the extensions Exponential needs). There are no recipes yet for
-`storage`, `search`, `queue`, `mail` and `monitor`: a cluster that uses them is refused at `plan` with the name of
-the missing recipe.
+`node-cache` (Valkey: the distribution's on loopback, and the cluster's own instance on the private address),
+`node-storage` (an NFS export to the private network), `node-web` (PHP, then Exponential: see below). There are no
+recipes yet for `search`, `queue`, `mail` and `monitor`: a cluster that uses them is refused at `plan` with the name
+of the missing recipe.
 
 ## Network
 
@@ -78,11 +82,58 @@ the missing recipe.
 | `replication` | applied: MariaDB; the first db node is the primary, every further one replicates from it (GTID, `slave_pos`) |
 | `galera`, `patroni` | planned; refused with that reason |
 
+## Exponential on several web nodes
+
+With nodes for `web`, `db`, `storage` and `cache`, one apply makes a site that every web node serves:
+
+1. **Storage** (`node-storage`): `/srv/exp-share/<cluster>` exported over NFS to the private network only, in a file
+   of the installer's own (`/etc/exports.d/exp-install-*.exports`). Every client user is mapped to one owner
+   (`all_squash`, uid 65534), so the web nodes write as that owner whatever user their PHP runs as, and a client's
+   root has no root rights on the share.
+2. **Cache** (`node-cache`): the cluster's Valkey, `exp-valkey.service`, listening on the node's private address only,
+   without persistence.
+3. **The first web node**: mounts the share at `/mnt/exp-share` (a systemd mount unit, `mnt-exp\x2dshare.mount`,
+   never a line in `/etc/fstab`), installs Exponential into the cluster database (`exp:install`), switches on the
+   kernel's DFS cluster on the share (`exp:cluster:enable --share=/mnt/exp-share/dfs`: the cluster tables in the
+   site's database, the stored files moved in), and writes its installation as a join bundle onto the share
+   (`/mnt/exp-share/join/<cluster>.tar.gz`, 0600; caches, logs and stored files stay out). Cronjobs run here only.
+4. **Every further web node** runs after the first one: it mounts the share and unpacks the join bundle into the same
+   path, so code, settings and extensions are identical on all nodes (the kernel's guide for several web nodes).
+5. **Each web node** serves the site with Apache or nginx and its own PHP-FPM pool on the site port (8087). The vhost
+   sends stored images and the public cache to the kernel's cluster gateway, `index_cluster.php`, so a file another
+   node made is answered from the shared storage. The pool keeps the sessions in Valkey
+   (`session.save_handler = redis`, prefix `exp_<cluster>_sess_`), so a visitor stays signed in whichever node answers.
+6. **The load balancer** (`node-lb`): HAProxy round robin over the web nodes, `X-Forwarded-For` for the kernel
+   (`TrustedProxies`), and `X-Exp-Backend` naming the node that answered.
+
+Settings (`exp-install cluster set <key>=<value>`, or the `exponential:` block of the cluster file):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `exponential.install` | `yes` | `no`: the web nodes get PHP only |
+| `exponential.version` | the manifest's | the Exponential version |
+| `exponential.url` | `http://<first lb>` | the site's address |
+| `exponential.path` | `/var/www/exponential` | where the site goes on every web node |
+| `exponential.port` | `8087` | the port each web node serves on (the load balancer's backends) |
+| `exponential.stack` | `apache-fpm` | or `nginx-fpm` |
+| `exponential.share` | `/mnt/exp-share` | where the web nodes mount the storage |
+| `exponential.export` | `/srv/exp-share/<cluster>` | the storage node's exported folder |
+| `exponential.sessions` | `valkey` with a cache node, else `local` | `local` (PHP's files) works for one web node only |
+
+`plan` refuses two or more web nodes without a `storage` node or without a `cache` node, and web nodes without a
+`db` node. The Valkey cache has no password, because the kernel's cache extension cannot send one: it listens on
+the private network only. The content caches are kept in step by the DFS cluster (the kernel's way); the
+`sevenx_valkey_cache` extension is not installed by the cluster yet.
+
+A web node of the RHEL family needs PHP's redis extension from EPEL (`php-pecl-redis5`) for sessions in Valkey; the
+recipe installs it on Debian and Ubuntu only.
+
 ## Apply
 
 Phases in order: network, db, then cache/storage/search/queue/mail/monitor, then web, then lb. Within a phase all
-nodes run in parallel. After a phase the controller verifies it: the same recipe as a plan must report every step
-done (a service that is always restarted does not count). When a node fails or does not verify, the phase's runs on
+nodes run in parallel, except that the first web node runs before the other web nodes (they join with its
+installation). After a phase the controller verifies it: the same recipe as a plan must report every step
+done (a service that is always restarted, an HTTP check and a login check do not count). When a node fails or does not verify, the phase's runs on
 the other nodes are rolled back (`exp-install rollback <run>` there; `--no-rollback` keeps them), earlier phases
 stay, and the apply stops with FAIL. `--node=<name>` limits an apply to some nodes.
 
@@ -101,7 +152,15 @@ the cluster file. It changes nothing on the machine; `cluster plan` then shows w
 
 ## Proven in CI
 
-Four containers (systemd, sshd) driven from the runner: host keys pinned from out-of-band fingerprints (a wrong one
+Exponential on several web nodes (job `cluster-web`): five containers, lb1, web1, web2, db1 and st1 (storage and
+cache). First a forced failure: web2's folder is taken, so its join fails after web1 installed; the apply stops,
+web1's run is rolled back from the controller (its site, port and mount are gone) and the earlier phases stay (the
+database, the export). Then the same apply passes and verifies: each web node answers by itself, requests through
+HAProxy are served by both, a folder published on web1 is shown by web2, a file web1 stores through the kernel's
+cluster file handler is read on web2, the administrator signs in through the load balancer while the requests
+alternate between the nodes, the sessions are in Valkey, and a second apply passes.
+
+The cluster core (job `cluster`): four containers (systemd, sshd) driven from the runner: host keys pinned from out-of-band fingerprints (a wrong one
 refused), the key authorized with a one-time password, one apply (WireGuard mesh, MariaDB primary and replica over
 it, Valkey, PHP, HAProxy), a row written on the primary read on the replica, the web node reaching the database with
 the cluster password over the mesh, a second apply, the journal on every node without a secret, the state table,
@@ -109,5 +168,6 @@ adopt.
 
 ## Not yet
 
-Exponential itself on several web nodes (shared storage and DFS, `cluster join`), Galera and Patroni, TLS for the
-cluster (14.11), the age export of the secret bundle, recipes for storage, search, queue, mail and monitor.
+Galera and Patroni, TLS for the cluster (14.11), the `sevenx_valkey_cache` extension on the web nodes, the age export
+of the secret bundle, recipes for search, queue, mail and monitor, adding a web node to a running cluster with a
+rebalance (day 2, 14.14).
