@@ -68,10 +68,15 @@ final class NfsExport extends BaseAction
 
     public const GANESHA_CONF = '/etc/ganesha/ganesha.conf';
 
-    /** NFS-Ganesha's configuration (pure): the one export, NFSv4 over TCP, to the network only, every client squashed. */
+    /**
+     * NFS-Ganesha's configuration (pure): the one export, NFSv4 over TCP, to the network only, every client mapped to
+     * one owner. That owner is root (uid 0) by default here: Ganesha's VFS layer works with file handles, which Linux
+     * opens only with the capability a process loses once it acts as another user, so a share squashed to nobody
+     * answers "Remote I/O error" for every folder a client made. The private network is the boundary.
+     */
     public static function ganesha(array $with): string
     {
-        $uid = (string) ($with['uid'] ?? '65534');
+        $uid = (string) ($with['uid'] ?? '0');
         return "# written by exp-install (nfs.export, server ganesha); the old file is put back by its undo\n"
             . "NFS_CORE_PARAM {\n    Protocols = 4;\n}\nNFSv4 {\n    Graceless = true;\n}\n"
             . "EXPORT {\n    Export_Id = " . (self::fsid($with['path']) % 65000 + 1) . ";\n    Path = \"{$with['path']}\";\n    Pseudo = \"{$with['path']}\";\n"
@@ -99,7 +104,7 @@ final class NfsExport extends BaseAction
 
     public function apply(array $with, Context $context): Outcome
     {
-        $uid = (int) ($with['uid'] ?? '65534');
+        $uid = (int) ($with['uid'] ?? (($with['server'] ?? 'kernel') === 'ganesha' ? '0' : '65534'));
         $created = !is_dir($with['path']);
         // the folders above stay searchable (0755): NFSv4 walks them as the squashed client
         if ($created && !is_dir(dirname($with['path'])) && !@mkdir(dirname($with['path']), 0755, true)) {

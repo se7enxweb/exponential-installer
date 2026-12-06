@@ -131,7 +131,7 @@ Settings (`exp-install cluster set <key>=<value>`, or the `exponential:` block o
 | `exponential.stack` | `apache-fpm` | or `nginx-fpm` |
 | `exponential.share` | `/mnt/exp-share` | where the web nodes mount the storage |
 | `exponential.share_type`, `exponential.share_options` | `nfs4`, `rw,hard,_netdev,noatime` | how the share is mounted (`nfs` with `vers=3` where the server cannot serve NFSv4, as in CI) |
-| `exponential.storage_server` | `kernel` | the storage node's NFS server: the kernel's, or `ganesha` (NFS-Ganesha in user space, NFSv4) where the kernel's cannot run, such as in a container (CI) |
+| `exponential.storage_server` | `kernel` | the storage node's NFS server: the kernel's, or `ganesha` (NFS-Ganesha in user space, NFSv4) where the kernel's cannot run, such as in a container (CI); Ganesha maps every client to root on the share, as its file handles need, so the private network is the boundary |
 | `exponential.export` | `/srv/exp-share/<cluster>` | the storage node's exported folder |
 | `exponential.sessions` | `valkey` with a cache node, else `local` | `local` (PHP's files) works for one web node only |
 
