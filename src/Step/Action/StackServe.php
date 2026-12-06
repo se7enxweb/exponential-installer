@@ -92,7 +92,9 @@ final class StackServe extends BaseAction
     {
         $s = ['type' => 'string'];
         return self::object(['path' => $s, 'url' => $s, 'stack' => ['enum' => ['apache-fpm', 'nginx-fpm', 'openlitespeed']], 'server_name' => $s,
-            'beside' => ['type' => 'boolean'], 'extra_ports' => ['type' => 'array', 'items' => ['type' => 'integer']]], ['path', 'url', 'stack']);
+            'beside' => ['type' => 'boolean'], 'extra_ports' => ['type' => 'array', 'items' => ['type' => 'integer']],
+            // a DFS cluster node: the kernel's cluster gateway in the vhost; php_admin: values of the site's PHP-FPM pool
+            'cluster' => ['type' => 'boolean'], 'php_admin' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']]], ['path', 'url', 'stack']);
     }
 
     public function describe(array $with): string
@@ -292,7 +294,7 @@ final class StackServe extends BaseAction
     /**
      * The site as the configuration builders take it (Vhost).
      *
-     * @return array{id:string,root:string,server_name:string,port:int,socket:string,php_user:string,web_user:string,web_group?:string,htaccess:string,front_controllers:list<string>,extra_ports:list<int>,listen_default:bool}
+     * @return array{id:string,root:string,server_name:string,port:int,socket:string,php_user:string,web_user:string,web_group?:string,htaccess:string,front_controllers:list<string>,extra_ports:list<int>,listen_default:bool,cluster:bool,php_admin:array<string,string>}
      */
     public static function site(array $with, string $path, string $webUser, bool $listenDefault, string $webGroup = ''): array
     {
@@ -304,6 +306,7 @@ final class StackServe extends BaseAction
             'web_user' => $webUser,
             'htaccess' => (string) @file_get_contents("$path/.htaccess_root"), 'front_controllers' => Vhost::frontControllers($path),
             'extra_ports' => array_values(array_map('intval', (array) ($with['extra_ports'] ?? []))), 'listen_default' => $listenDefault,
+            'cluster' => !empty($with['cluster']), 'php_admin' => array_map('strval', array_filter((array) ($with['php_admin'] ?? []), fn ($v) => $v !== '' && $v !== null)),
         ];
     }
 

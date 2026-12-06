@@ -1,15 +1,106 @@
 schema: 1
 name: node-web
 title: Web node
-summary: Prepares this machine as a web node of a cluster - PHP with the extensions Exponential needs, Velocity ready.
+summary: A web node of a cluster - PHP with the extensions Exponential needs; the first web node installs Exponential into the cluster database and switches on the kernel's DFS cluster on the shared storage, every further one joins with its installation; sessions in Valkey, the site served by Apache or nginx with PHP-FPM behind the load balancer.
 tags: [cluster, node]
 requires: { os: [linux], root: true }
-parameters: {}
+parameters:
+  cluster: { type: string, default: "exponential" }
+  install: { type: choice, choices: ["1", "0"], default: "1", help: "0: PHP only" }
+  web_first: { type: choice, choices: ["1", "0"], default: "1", help: "1 on the first web node (it installs), 0 on the others (they join)" }
+  path: { type: string, default: "/var/www/exponential" }
+  exponential_version: { type: string, default: "" }
+  site_url: { type: string, default: "http://localhost:8087", help: "The site's address (the load balancer)" }
+  local_url: { type: string, default: "http://127.0.0.1:8087", help: "This node's own address and port (the load balancer's backend)" }
+  stack: { type: choice, choices: [apache-fpm, nginx-fpm], default: apache-fpm }
+  db_type: { type: choice, choices: [mysql, pgsql], default: mysql }
+  db_host: { type: string, default: "" }
+  db_name: { type: string, default: exponential }
+  db_user: { type: string, default: exponential }
+  db_password: { type: secret, env: EXP_SECRET_DB_PASSWORD, default: "" }
+  storage_host: { type: string, default: "", help: "The storage node's private address (empty: one web node, no shared storage)" }
+  storage_export: { type: string, default: "/srv/exp-share/exponential" }
+  share_path: { type: string, default: "/mnt/exp-share" }
+  join_bundle: { type: string, default: "/mnt/exp-share/join/exponential.tar.gz" }
+  cache_host: { type: string, default: "" }
+  sessions: { type: choice, choices: [valkey, local], default: local }
 steps:
   - id: packages
     title: PHP and tools
     action: pkg.ensure
     with:
-      apt: [php-cli, php-fpm, php-intl, php-mbstring, php-gd, php-sqlite3, php-pgsql, php-mysql, php-curl, php-xml, php-zip, git, unzip]
-      dnf: [php-cli, php-fpm, php-intl, php-xml, php-mbstring, php-gd, php-pdo, php-pgsql, php-mysqlnd, php-sodium, git, unzip]
-      apk: [php83, php83-fpm, php83-intl, php83-xsl, php83-mbstring, php83-gd, php83-sqlite3, php83-pgsql, php83-mysqli, php83-curl, php83-dom, php83-simplexml, php83-phar, php83-iconv, php83-session, php83-sodium, git, unzip]
+      apt: [php-cli, php-fpm, php-intl, php-mbstring, php-gd, php-sqlite3, php-pgsql, php-mysql, php-curl, php-xml, php-zip, php-redis, nfs-common, git, unzip]
+      dnf: [php-cli, php-fpm, php-intl, php-xml, php-mbstring, php-gd, php-pdo, php-pgsql, php-mysqlnd, php-sodium, nfs-utils, git, unzip]
+      apk: [php83, php83-fpm, php83-intl, php83-xsl, php83-mbstring, php83-gd, php83-sqlite3, php83-pgsql, php83-mysqli, php83-curl, php83-dom, php83-simplexml, php83-phar, php83-iconv, php83-session, php83-sodium, php83-pecl-redis, nfs-utils, git, unzip]
+  - id: share
+    title: The shared storage mounted
+    action: fs.mount
+    when: "{{ install == '1' and storage_host != '' }}"
+    with: { source: "{{ storage_host }}:{{ storage_export }}", target: "{{ share_path }}", type: nfs4, after: "wg-quick@wg-exp.service" }
+  # the first web node: Exponential into the cluster database, the DFS cluster on, the join bundle for the others
+  - id: code
+    title: Get Exponential
+    action: composer.create-project
+    when: "{{ install == '1' and web_first == '1' }}"
+    with:
+      package: "{{ manifest.exponential.package }}"
+      version: "{{ exponential_version if exponential_version != '' else manifest.exponential.version }}"
+      path: "{{ path }}"
+      no_dev: true
+  - id: install
+    title: Install the site into the cluster database (exp:install)
+    action: exponential.install
+    when: "{{ install == '1' and web_first == '1' }}"
+    with:
+      path: "{{ path }}"
+      url: "{{ site_url }}"
+      db: "{{ db_type }}"
+      db_host: "{{ db_host }}"
+      db_name: "{{ db_name }}"
+      db_user: "{{ db_user }}"
+      db_password: "{{ db_password }}"
+      crontab: false
+  - id: smarty
+    title: Smarty templates on
+    action: exponential.smarty
+    when: "{{ install == '1' and web_first == '1' }}"
+    with: { path: "{{ path }}" }
+  - id: dfs
+    title: The kernel's DFS cluster on the shared storage (exp:cluster:enable)
+    action: exponential.console
+    when: "{{ install == '1' and web_first == '1' and storage_host != '' }}"
+    with: { path: "{{ path }}", args: ["exp:cluster:enable", "--apply", "--share={{ share_path }}/dfs"], unless_file: config.cluster.php }
+  - id: bundle
+    title: The installation for the other web nodes (join bundle on the shared storage)
+    action: exponential.bundle
+    when: "{{ install == '1' and web_first == '1' and storage_host != '' }}"
+    with: { path: "{{ path }}", file: "{{ join_bundle }}", mode: write }
+  # every further web node: the first one's installation
+  - id: join
+    title: Join with the first web node's installation
+    action: exponential.bundle
+    when: "{{ install == '1' and web_first == '0' }}"
+    with: { path: "{{ path }}", file: "{{ join_bundle }}", mode: read }
+  - id: serve
+    title: Serve the site on this node
+    action: stack.serve
+    when: "{{ install == '1' }}"
+    with:
+      path: "{{ path }}"
+      url: "{{ local_url }}"
+      stack: "{{ stack }}"
+      cluster: "{{ storage_host != '' }}"
+      php_admin:
+        session.save_handler: "{{ 'redis' if sessions == 'valkey' else '' }}"
+        session.save_path: "{{ ('tcp://' ~ cache_host ~ ':6379?prefix=exp_' ~ cluster ~ '_sess_') if sessions == 'valkey' else '' }}"
+  # cronjobs on one node only (the kernel's guide for several web nodes)
+  - id: cron
+    title: Cronjobs (on the first web node only)
+    action: cron.timer
+    when: "{{ install == '1' and web_first == '1' }}"
+    with: { path: "{{ path }}" }
+  - id: front-page
+    title: The site answers on this node
+    action: http.check
+    when: "{{ install == '1' }}"
+    with: { url: "{{ local_url }}/site/", expect: 200 }

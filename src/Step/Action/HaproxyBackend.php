@@ -40,7 +40,9 @@ final class HaproxyBackend extends BaseAction
     public static function config(array $with): string
     {
         $name = $with['name'] ?? 'exp_web';
-        $lines = ["# written by exp-install (haproxy.backend); edit the recipe parameters, not this file", "frontend {$name}_front", '    bind ' . ($with['bind'] ?? ':80'), "    default_backend $name", '', "backend $name", '    balance roundrobin', '    option httpchk GET ' . ($with['check'] ?? '/')];
+        $lines = ["# written by exp-install (haproxy.backend); edit the recipe parameters, not this file", "frontend {$name}_front", '    bind ' . ($with['bind'] ?? ':80'), "    default_backend $name", '', "backend $name", '    balance roundrobin', '    option httpchk GET ' . ($with['check'] ?? '/'),
+            // the visitor's address for the kernel (TrustedProxies) and which web node answered, for checks and support
+            '    option forwardfor', '    http-response set-header X-Exp-Backend %[srv_name]'];
         $i = 1;
         foreach (array_filter(array_map('trim', explode(',', $with['servers']))) as $server) {
             $lines[] = sprintf('    server web%d %s check inter 5s fall 3 rise 2', $i++, $server);

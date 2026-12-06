@@ -367,6 +367,31 @@ jobs:
       - if: failure()
         run: tail -50 build/server.log || true
 
+  cluster-web:
+    name: Exponential on two web nodes (NFS + DFS, Valkey sessions, HAProxy), a forced failed phase rolled back across nodes
+    needs: [bundle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server (every node forwards its loopback 8099 to the gateway)
+        run: |
+          sudo modprobe wireguard
+          sudo modprobe nfsd
+          sudo modprobe nfs
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 0.0.0.0:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Failed phase rolled back, then lb + 2 web + db + storage/cache applied; each node serves, publish on one seen on the other
+        run: sh tests/e2e/cluster-web.sh build/www
+      - if: failure()
+        run: tail -50 build/server.log || true
+
   failover:
     name: Automatic failover Apache -> nginx and back on ${{ matrix.image }}, then uninstall
     needs: [bundle]

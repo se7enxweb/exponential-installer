@@ -214,6 +214,10 @@ final class Inventory
         $network = (array) ($this->data['network'] ?? []);
         $exp = (array) ($this->data['exponential'] ?? []);
         $port = (int) ($exp['port'] ?? 8087);
+        $web = $this->withRole('web');
+        $lb = $this->withRole('lb');
+        $share = rtrim((string) ($exp['share'] ?? '/mnt/exp-share'), '/');
+        $path = (string) ($exp['path'] ?? '/var/www/exponential');
         return [
             'cluster' => $this->name(),
             'node' => (string) $node['name'],
@@ -232,10 +236,57 @@ final class Inventory
             'db_server_id' => $dbIndex === false ? '0' : (string) ($dbIndex + 1),
             'cache_host' => ($c = $this->withRole('cache')) !== [] ? $this->address($c[0]) : '',
             'storage_host' => ($s = $this->withRole('storage')) !== [] ? $this->address($s[0]) : '',
+            'storage_export' => (string) ($exp['export'] ?? '/srv/exp-share/' . $this->name()),
             'exponential_version' => (string) ($exp['version'] ?? ''),
-            'exponential_path' => (string) ($exp['path'] ?? '/var/www/exponential'),
+            'exponential_path' => $path,
+            'path' => $path,
             'port' => (string) $port,
+            // web nodes: the first one installs Exponential, every further one joins with its installation
+            'web_first' => $web !== [] && $web[0]['name'] === $node['name'] ? '1' : '0',
+            'share_path' => $share,
+            'join_bundle' => $share . '/join/' . $this->name() . '.tar.gz',
+            // the site's address: the cluster file's exponential.url, else the first load balancer
+            'site_url' => rtrim((string) ($exp['url'] ?? ($lb !== [] ? 'http://' . self::urlHost((string) $lb[0]['host']) : 'http://' . self::urlHost($this->address($node)) . ':' . $port)), '/'),
+            'local_url' => 'http://' . self::urlHost($this->address($node)) . ':' . $port,
+            'stack' => (string) ($exp['stack'] ?? 'apache-fpm'),
+            'install' => self::flag($exp['install'] ?? true) ? '1' : '0',
+            'db_type' => ($database['engine'] ?? 'mariadb') === 'postgresql' ? 'pgsql' : 'mysql',
+            // sessions: in Valkey on the cache node (PHP's redis handler in the site's PHP-FPM pool), seen by every web
+            // node; local: PHP's files on the node (one web node only)
+            'sessions' => (string) ($exp['sessions'] ?? ($this->withRole('cache') !== [] ? 'valkey' : 'local')),
         ];
+    }
+
+    /** Settings `exp-install cluster set <key>=<value>` may change (validate() checks the values). */
+    public const SETTABLE = ['exponential.install', 'exponential.version', 'exponential.path', 'exponential.port', 'exponential.url',
+        'exponential.stack', 'exponential.share', 'exponential.export', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
+
+    /** Sets one of SETTABLE ('' removes it, back to the default). */
+    public function set(string $key, string $value): void
+    {
+        if (!in_array($key, self::SETTABLE, true)) {
+            throw new \InvalidArgumentException("Not a setting: $key (" . implode(', ', self::SETTABLE) . ')');
+        }
+        [$a, $b] = explode('.', $key, 2);
+        if ($value === '') {
+            unset($this->data[$a][$b]);
+            return;
+        }
+        $this->data[$a][$b] = match ($key) {
+            'exponential.install' => self::flag($value),
+            'exponential.port' => (int) $value,
+            default => $value,
+        };
+    }
+
+    public static function flag(mixed $v): bool
+    {
+        return is_bool($v) ? $v : !in_array(strtolower(trim((string) $v)), ['0', 'no', 'false', 'off', ''], true);
+    }
+
+    private static function urlHost(string $host): string
+    {
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? "[$host]" : $host;
     }
 
     /**
@@ -319,6 +370,37 @@ final class Inventory
             if (isset($n['port']) && ((int) $n['port'] < 1 || (int) $n['port'] > 65535)) {
                 $e[] = "$at.port: 1-65535";
             }
+        }
+        $exp = (array) ($d['exponential'] ?? []);
+        if (isset($exp['stack']) && !in_array($exp['stack'], ['apache-fpm', 'nginx-fpm'], true)) {
+            $e[] = 'exponential.stack: apache-fpm or nginx-fpm (the stacks a cluster web node serves with the cluster gateway)';
+        }
+        if (isset($exp['sessions']) && !in_array($exp['sessions'], ['valkey', 'local'], true)) {
+            $e[] = 'exponential.sessions: valkey or local';
+        }
+        if (isset($exp['port']) && ((int) $exp['port'] < 1 || (int) $exp['port'] > 65535)) {
+            $e[] = 'exponential.port: 1-65535';
+        }
+        foreach (['path', 'share', 'export'] as $k) {
+            if (isset($exp[$k]) && !preg_match('#^/[A-Za-z0-9._/-]+$#', (string) $exp[$k])) {
+                $e[] = "exponential.$k: an absolute path";
+            }
+        }
+        if (isset($exp['url']) && !preg_match('#^https?://[^\s/]+(/\S*)?$#', (string) $exp['url'])) {
+            $e[] = 'exponential.url: http:// or https:// and a host';
+        }
+        $count = fn (string $role) => count(array_filter((array) ($d['nodes'] ?? []), fn ($n) => is_array($n) && in_array($role, (array) ($n['roles'] ?? []), true)));
+        if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 0 && $count('db') === 0) {
+            $e[] = 'the web nodes install Exponential into the cluster database: add a node with the role db (or exp-install cluster set exponential.install=no)';
+        }
+        if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 1 && $count('storage') === 0) {
+            $e[] = 'two or more web nodes share their files: add a node with the role storage (NFS for the DFS cluster)';
+        }
+        if ($forApply && ($exp['sessions'] ?? '') === 'valkey' && $count('cache') === 0) {
+            $e[] = 'exponential.sessions valkey needs a node with the role cache';
+        }
+        if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 1 && ($exp['sessions'] ?? ($count('cache') > 0 ? 'valkey' : 'local')) === 'local') {
+            $e[] = 'two or more web nodes share their sessions in Valkey: add a node with the role cache';
         }
         if ($forApply && $topology === 'replication' && count(array_filter((array) ($d['nodes'] ?? []), fn ($n) => is_array($n) && in_array('db', (array) ($n['roles'] ?? []), true))) < 2) {
             $e[] = 'database.topology replication needs at least two nodes with the role db (the first is the primary)';

@@ -37,7 +37,18 @@
     },
     "exponential": {
       "type": "object",
-      "properties": { "version": { "type": "string" }, "path": { "type": "string" }, "port": { "type": "integer" } }
+      "description": "The site the web nodes serve: the first web node installs it into the cluster database, every further web node joins with its installation (exp-install cluster set exponential.<key>=<value>)",
+      "properties": {
+        "install": { "type": "boolean", "default": true, "description": "false: the web nodes get PHP only" },
+        "version": { "type": "string", "description": "The Exponential version (default: the manifest's)" },
+        "path": { "type": "string", "default": "/var/www/exponential" },
+        "port": { "type": "integer", "default": 8087, "description": "The port each web node serves on (the load balancer's backends)" },
+        "url": { "type": "string", "description": "The site's address (default: http:// and the first load balancer)" },
+        "stack": { "enum": ["apache-fpm", "nginx-fpm"], "default": "apache-fpm" },
+        "share": { "type": "string", "default": "/mnt/exp-share", "description": "Where the web nodes mount the storage node's export" },
+        "export": { "type": "string", "description": "The storage node's exported folder (default /srv/exp-share/<cluster>)" },
+        "sessions": { "enum": ["valkey", "local"], "description": "valkey: PHP's sessions in Valkey on the cache node (the default with a cache node); local: PHP's files on the node (one web node only)" }
+      }
     },
     "recipes": {
       "type": "object",

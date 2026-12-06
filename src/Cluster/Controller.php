@@ -12,7 +12,8 @@ use Symfony\Component\Process\Process;
  * Applies a cluster file from the controller, agentless, over SSH.
  *
  * Phases, in this order: network (WireGuard mesh, or nothing on an existing network), then db, then cache, storage,
- * search, queue, mail and monitor, then web, then lb. Within a phase every node runs in parallel. Each node runs the
+ * search, queue, mail and monitor, then web, then lb. Within a phase every node runs in parallel, except that the first web
+ * node runs before the other web nodes (it installs Exponential; the others join with its installation, waves()). Each node runs the
  * role's recipe node-<role> with its own exp-install (installer.sh --bootstrap puts PHP and the verified launcher
  * there), so every step is checked first, applied only when needed and journaled on the node with its undo. After a
  * phase the controller verifies it (the same recipe as a plan: every step reports done). When a node fails, the
@@ -207,7 +208,7 @@ final class Controller
 
     /**
      * Verified when a plan of the same recipe has nothing left to do: every step reports done, except steps that
-     * always act (a service restarted or reloaded).
+     * always act (a service restarted or reloaded, an HTTP check, a login check).
      *
      * @param array{steps:array<string,mixed>,actions?:array<string,string>} $planResult
      * @return list<string> the steps still to do
@@ -219,7 +220,7 @@ final class Controller
             if (($s['state'] ?? '') === 'skip') {
                 continue;
             }
-            if (($planResult['actions'][$id] ?? '') === 'service.systemd') {
+            if (in_array($planResult['actions'][$id] ?? '', ['service.systemd', 'http.check', 'admin.login'], true)) {
                 continue;
             }
             $detail = trim((string) ($s['detail'] ?? ''));
@@ -251,7 +252,13 @@ final class Controller
             }
             $phase = implode('+', array_unique(array_column($items, 'phase')));
             ($this->say)("phase $phase: " . count($items) . ' run(s)');
-            $results = $this->runParallel($items, 'apply');
+            $results = [];
+            foreach ($this->waves($items) as $wave) {
+                $results += $this->runParallel($wave, 'apply');
+                if (array_filter($results, fn ($r) => !$r['ok']) !== []) {
+                    break;
+                }
+            }
             foreach ($results as $key => $r) {
                 $journal->log($r['ok'] ? 'applied' : 'failed', ['phase' => $phase, 'what' => $key, 'run' => $r['run'], 'error' => $r['error']]);
             }
@@ -282,6 +289,23 @@ final class Controller
         }
         $journal->log('done', ['nodes' => count(array_unique(array_column($plan, 'node')))]);
         return true;
+    }
+
+    /**
+     * The runs of a phase in the order they may start: the first web node installs Exponential and writes the join
+     * bundle that every further web node unpacks, so it runs alone before the others; every other phase runs as one
+     * parallel wave.
+     *
+     * @param list<array{phase:string,node:string,recipe:string,set:array<string,string>,secrets:list<string>}> $items
+     * @return list<list<array{phase:string,node:string,recipe:string,set:array<string,string>,secrets:list<string>}>>
+     */
+    public function waves(array $items): array
+    {
+        $web = $this->inv->withRole('web');
+        $first = $web !== [] ? (string) $web[0]['name'] : '';
+        $lead = array_values(array_filter($items, fn ($i) => $i['phase'] === 'web' && $i['node'] === $first));
+        $rest = array_values(array_filter($items, fn ($i) => !($i['phase'] === 'web' && $i['node'] === $first)));
+        return array_values(array_filter([$lead, $rest], fn ($w) => $w !== []));
     }
 
     /**

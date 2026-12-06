@@ -41,7 +41,7 @@ final class ClusterCommand extends BaseCommand
     protected function configure(): void
     {
         $this->setName('cluster')
-            ->setDescription('cluster init|node|edit|key|trust|authorize|secrets|plan|apply|verify|status|adopt|join: a cluster driven from this machine over SSH')
+            ->setDescription('cluster init|node|edit|set|key|trust|authorize|secrets|plan|apply|verify|status|adopt|join: a cluster driven from this machine over SSH')
             ->addArgument('verb', InputArgument::REQUIRED, 'What to do')
             ->addArgument('a', InputArgument::OPTIONAL, 'A name')
             ->addArgument('b', InputArgument::OPTIONAL, 'A second name')
@@ -87,6 +87,18 @@ final class ClusterCommand extends BaseCommand
                     return self::PASS;
                 case 'edit':
                     return $this->edit($out, $inv);
+                case 'set':
+                    // exp-install cluster set exponential.version=6.0.14 [more key=value ...]
+                    foreach (array_filter([$a, (string) ($in->getArgument('b') ?? '')]) as $pair) {
+                        if (!str_contains($pair, '=')) {
+                            throw new \InvalidArgumentException("Use key=value, not '$pair' (" . implode(', ', Inventory::SETTABLE) . ')');
+                        }
+                        [$k, $v] = explode('=', $pair, 2);
+                        $inv->set(trim($k), trim($v));
+                    }
+                    $inv->save();
+                    $out->writeln('PASS: ' . $inv->file);
+                    return self::PASS;
                 case 'key':
                     $out->writeln($ssh->ensureKey());
                     $out->writeln('public key: ' . trim((string) file_get_contents($ssh->keyFile() . '.pub')));
@@ -119,7 +131,7 @@ final class ClusterCommand extends BaseCommand
             $out->writeln('<error>' . $e->getMessage() . '</error>');
             return self::USAGE;
         }
-        $out->writeln('<error>Use: exp-install cluster init|node|list|edit|key|trust|authorize|secrets|plan|apply|verify|status|adopt|join (exp-install cluster --help)</error>');
+        $out->writeln('<error>Use: exp-install cluster init|node|list|edit|set|key|trust|authorize|secrets|plan|apply|verify|status|adopt|join (exp-install cluster --help)</error>');
         return self::USAGE;
     }
 

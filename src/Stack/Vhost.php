@@ -18,8 +18,13 @@ namespace Exponential\Installer\Stack;
  * @phpstan-type Site array{
  *   id:string, root:string, server_name:string, port:int, socket:string, php_user:string, web_user:string,
  *   htaccess?:string, front_controllers?:list<string>, tls?:array{cert:string,key:string}|null, log_dir?:string,
- *   extra_ports?:list<int>, listen_default?:bool, web_group?:string
+ *   extra_ports?:list<int>, listen_default?:bool, web_group?:string,
+ *   cluster?:bool, php_admin?:array<string,string>
  * }
+ *
+ * cluster: the site is a node of a DFS cluster (exp:cluster:enable): stored images and the public cache are answered by the
+ * kernel's cluster gateway, index_cluster.php, from the shared storage (expClusterSetup::webServerRules()).
+ * php_admin: php_admin_value lines of the site's PHP-FPM pool (a cluster keeps its sessions in Valkey this way).
  *
  * extra_ports: further ports the site answers on (a server switch serves the front port and its side port together
  * for a moment). listen_default: Apache declares Listen 80/443 itself, because the distribution's Listen was taken out
@@ -36,6 +41,9 @@ final class Vhost
         if ($rules === '') {
             // no .htaccess_root in this install: the essential rule, everything that is not a file to index.php
             $rules = "RewriteEngine On\nRewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^ index.php [L]";
+        }
+        if (!empty($site['cluster'])) {
+            $rules = self::clusterHtaccess($rules);
         }
         $rules = implode("\n", array_map(fn ($l) => $l === '' ? '' : '        ' . $l, explode("\n", $rules)));
         $log = rtrim((string) ($site['log_dir'] ?? ($root . '/var/log')), '/');
@@ -64,6 +72,33 @@ final class Vhost
         $out .= "        # the rules of this Exponential version (.htaccess_root), as the kernel ships them\n$rules\n";
         $out .= "    </Directory>\n</VirtualHost>\n";
         return $out;
+    }
+
+    /** The cluster gateway's rules of the kernel (expClusterSetup::webServerRules(), .htaccess form). */
+    public const CLUSTER_HTACCESS = [
+        'RewriteRule ^var/([^/]+/)?storage/images(-versioned)?/.* index_cluster.php [L]',
+        'RewriteRule ^var/([^/]+/)?cache/(texttoimage|public)/.* index_cluster.php [L]',
+        'RewriteRule ^index_cluster\\.php - [L]',
+    ];
+
+    /**
+     * .htaccess_root rules for a cluster node: the kernel ships the gateway's three lines commented out; they are
+     * switched on. A version whose file lacks them gets them after its first RewriteEngine On.
+     */
+    public static function clusterHtaccess(string $rules): string
+    {
+        $found = 0;
+        $out = preg_replace_callback('/^(\s*)#\s*(' . implode('|', array_map(fn ($r) => preg_quote($r, '/'), self::CLUSTER_HTACCESS)) . ')\s*$/m', function ($m) use (&$found) {
+            $found++;
+            return $m[1] . $m[2];
+        }, $rules);
+        if ($found === count(self::CLUSTER_HTACCESS)) {
+            return (string) $out;
+        }
+        $lines = "# the cluster gateway (exp-install): stored images and the public cache from the shared storage\n" . implode("\n", self::CLUSTER_HTACCESS);
+        $n = 0;
+        $with = preg_replace('/^(\s*RewriteEngine\s+On\s*)$/mi', "\$1\n" . $lines, $rules, 1, $n);
+        return $n > 0 ? (string) $with : "RewriteEngine On\n$lines\n$rules";
     }
 
     /** @param Site $site */
@@ -104,6 +139,11 @@ final class Vhost
         $o .= "    add_header X-Content-Type-Options \$exp_{$id}_xcto always;\n    add_header X-Frame-Options \$exp_{$id}_xfo always;\n    add_header Referrer-Policy \$exp_{$id}_rp always;\n";
         $o .= "    location ~ (^|/)\\.(?!well-known(/|$)) {\n        return 404;\n    }\n";
         $o .= "    location ~ ^/.+/[^/]+\\.(php[0-9]?|phtml|phar)$ {\n        return 404;\n    }\n";
+        if (!empty($site['cluster'])) {
+            // the kernel's cluster gateway (expClusterSetup::webServerRules()): stored images and the public cache
+            // come from the shared storage, so a file another node made is answered here too
+            $o .= "    location ~ ^/var/([^/]+/)?(storage/images(-versioned)?|cache/(texttoimage|public))/ {\n" . $php('index_cluster.php') . "    }\n";
+        }
         if (in_array('index_rest.php', $fc, true)) {
             $o .= "    location ^~ /api/ {\n" . $php('index_rest.php') . "    }\n    location = /index_rest.php {\n" . $php('index_rest.php') . "    }\n";
         }
@@ -287,7 +327,8 @@ final class Vhost
 
             . "pm = dynamic\npm.max_children = 10\npm.start_servers = 2\npm.min_spare_servers = 1\npm.max_spare_servers = 4\n"
             . "pm.max_requests = 1000\nrequest_terminate_timeout = 300\ncatch_workers_output = yes\n"
-            . "php_admin_value[memory_limit] = 512M\nphp_admin_value[date.timezone] = UTC\n";
+            . "php_admin_value[memory_limit] = 512M\nphp_admin_value[date.timezone] = UTC\n"
+            . implode('', array_map(fn ($k, $v) => "php_admin_value[$k] = \"" . addcslashes((string) $v, '"\\') . "\"\n", array_keys($site['php_admin'] ?? []), $site['php_admin'] ?? []));
     }
 
     /** The systemd unit that runs the site's PHP-FPM master. */

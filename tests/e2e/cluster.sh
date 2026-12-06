@@ -35,6 +35,8 @@ for n in lb1 web1 db1 db2; do
 done
 
 $X cluster init ci --topology=replication --plain
+# this test is about the cluster core: the web node gets PHP only (cluster-web.sh installs Exponential across nodes)
+$X cluster set exponential.install=no
 fp() { on "$1" 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | awk '{print $2}'; }
 $X cluster node add lb1 --host=172.31.0.11 --roles=lb --host-key="$(fp lb1)"
 $X cluster node add web1 --host=172.31.0.12 --roles=web,cache --host-key="$(fp web1)"

@@ -1,0 +1,123 @@
+#!/bin/sh
+# Exponential across several web nodes, end to end: five containers (systemd, sshd) as lb1 (HAProxy), web1 and web2
+# (Apache + PHP-FPM), db1 (MariaDB) and st1 (NFS storage and the Valkey cache), driven from this machine over SSH.
+#
+# 1. A forced failure first: web2 holds a file where the installation goes, so its join fails after web1 installed.
+#    PASS when the apply stops, web1's run is rolled back (its site no longer answers, its vhost and mount are gone)
+#    and the earlier phases stay (the database node still answers, the export is still there).
+# 2. The blocker removed, the same apply again. PASS when it verifies; each web node answers by itself; requests
+#    through HAProxy are served by both web nodes; a folder published on web1 is shown by web2 and a file stored on
+#    web1 through the kernel's cluster file handler is read on web2 (the DFS on the NFS share); the administrator
+#    logs in through the load balancer while the requests alternate between the nodes (the sessions in Valkey);
+#    a second apply changes nothing.
+#   tests/e2e/cluster-web.sh <fixtures-dir>   (a rootful docker, privileged containers, the nfsd module on the host;
+#   the fixtures served on 0.0.0.0:8099 with the Exponential bundle, built for http://127.0.0.1:8099)
+set -eu
+WWW=$1
+BASE=http://127.0.0.1:8099
+ENGINE=${EXP_E2E_ENGINE:-docker}
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+WORK=$(mktemp -d)
+export XDG_CONFIG_HOME="$WORK/config" EXP_INSTALL_BASE="$BASE" EXP_INSTALL_TELEMETRY=0
+X="php $ROOT/bin/exp-install"
+NODES="lb1 web1 web2 db1 st1"
+LB=172.31.0.11
+fails=0
+check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
+on() { "$ENGINE" exec "exp-$1" sh -c "$2"; }
+
+"$ENGINE" build -q -t exp-cluster-node -f "$ROOT/tests/e2e/cluster/Containerfile" "$ROOT/tests/e2e/cluster" >/dev/null
+"$ENGINE" network create --subnet 172.31.0.0/24 --gateway 172.31.0.1 exp-cluster >/dev/null
+cleanup() { for n in $NODES; do "$ENGINE" rm -f "exp-$n" >/dev/null 2>&1 || true; done; "$ENGINE" network rm exp-cluster >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+i=11
+for n in $NODES; do
+    "$ENGINE" run -d --name "exp-$n" --hostname "$n" --network exp-cluster --ip "172.31.0.$i" --privileged --cgroupns=host \
+        -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v /lib/modules:/lib/modules:ro --tmpfs /run --tmpfs /run/lock exp-cluster-node >/dev/null
+    i=$((i + 1))
+done
+for n in $NODES; do
+    for _ in $(seq 1 60); do on "$n" 'systemctl is-active --quiet ssh' && break; sleep 1; done
+done
+
+$X cluster init cw --plain
+fp() { on "$1" 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' | awk '{print $2}'; }
+$X cluster node add lb1 --host=172.31.0.11 --roles=lb --host-key="$(fp lb1)"
+$X cluster node add web1 --host=172.31.0.12 --roles=web --host-key="$(fp web1)"
+$X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
+$X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
+$X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
+$X cluster trust --all
+$X cluster key
+for n in $NODES; do EXP_SSH_ONE_TIME_PASSWORD=exp-ci-once $X cluster authorize "$n"; done
+$X cluster plan
+DIR="$XDG_CONFIG_HOME/exp-install/clusters/cw"
+
+# 1. a failed phase: web2's join finds its folder taken
+on web2 'mkdir -p /var/www/exponential && echo taken > /var/www/exponential/blocker'
+set +e
+$X cluster apply --installer-sh="$WWW/installer.sh" > "$WORK/apply-fail.log" 2>&1
+rc1=$?
+set -e
+cat "$WORK/apply-fail.log"
+check "the apply with a failing web node fails" "[ $rc1 -ne 0 ] && ! grep -q '^PASS' '$WORK/apply-fail.log'"
+check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK/apply-fail.log'"
+check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
+check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
+check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
+check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'exportfs -s' | grep -q /srv/exp-share/cw"
+on web2 'rm -rf /var/www/exponential'
+
+# 2. the same apply, now it goes through
+set +e
+$X cluster apply --installer-sh="$WWW/installer.sh" 2>&1 | tee "$WORK/apply.log"
+rc=$?
+set -e
+check "the apply ends with PASS" "grep -q '^PASS: the cluster is applied and verified' '$WORK/apply.log'"
+for n in 12 13; do
+    check "web node 172.31.0.$n answers by itself" "curl -fsS -m 20 -o /dev/null http://172.31.0.$n:8087/site/"
+done
+: > "$WORK/backends"
+for _ in 1 2 3 4 5 6; do curl -sS -m 20 -o /dev/null -D - "http://$LB/site/" | tr -d '\r' | sed -n 's/^[Xx]-[Ee]xp-[Bb]ackend: //p' >> "$WORK/backends"; done
+check "HAProxy sends requests to both web nodes" "[ \$(sort -u '$WORK/backends' | wc -l) -eq 2 ]"
+check "the site answers through the load balancer" "curl -fsS -m 20 -o /dev/null http://$LB/site/"
+
+# a publish on web1, seen on web2
+"$ENGINE" cp "$ROOT/tests/e2e/cluster/probe.php" exp-web1:/root/probe.php
+"$ENGINE" cp "$ROOT/tests/e2e/cluster/probe.php" exp-web2:/root/probe.php
+TITLE="Cluster probe $(date +%s)"
+NODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=publish EXP_PROBE_TITLE='$TITLE' php bin/php/ezexec.php /root/probe.php --allow-root-user" | sed -n 's/^node //p' | tail -1)
+check "a folder is published on web1 (node $NODE)" "[ -n '$NODE' ]"
+check "web2 shows the folder published on web1" "curl -fsS -m 20 http://172.31.0.13:8087/site/content/view/full/$NODE | grep -qF '$TITLE'"
+check "web2 reads the file web1 stored in the cluster (DFS on the NFS share)" "on web2 'cd /var/www/exponential && EXP_PROBE=read php bin/php/ezexec.php /root/probe.php --allow-root-user' | grep -qF '$TITLE'"
+check "the DFS files are on the storage node" "on st1 'find /srv/exp-share/cw/dfs -type f | head -1' | grep -q ."
+
+# the administrator through the load balancer, the requests alternating between the nodes
+PW=$(on web1 'sed -n "s/^Password: //p" /var/www/exponential/var/log/initial-admin-password')
+J="$WORK/jar"
+curl -sS -m 20 -c "$J" -b "$J" -o "$WORK/form.html" "http://$LB/admin/user/login"
+TOKEN=$(tr '>' '\n' < "$WORK/form.html" | sed -n 's/.*name="ezxform_token"[^>]*value="\([^"]*\)".*/\1/p; s/.*value="\([^"]*\)"[^>]*name="ezxform_token".*/\1/p' | head -1)
+curl -sS -m 20 -c "$J" -b "$J" -o /dev/null -D "$WORK/login.h" --data-urlencode Login=admin --data-urlencode "Password=$PW" \
+    --data LoginButton=Login --data RedirectURI= --data-urlencode "ezxform_token=$TOKEN" "http://$LB/admin/user/login"
+check "the login through the load balancer is accepted" "tr -d '\r' < '$WORK/login.h' | grep -i '^location:' | grep -vq user/login"
+: > "$WORK/admin-backends"
+logged=0
+for _ in 1 2 3 4; do
+    curl -sS -m 20 -b "$J" -o "$WORK/page.html" -D "$WORK/page.h" "http://$LB/admin/content/dashboard"
+    tr -d '\r' < "$WORK/page.h" | sed -n 's/^[Xx]-[Ee]xp-[Bb]ackend: //p' >> "$WORK/admin-backends"
+    if head -1 "$WORK/page.h" | grep -q ' 200' && ! grep -q 'name="Password"' "$WORK/page.html"; then logged=$((logged + 1)); fi
+done
+check "the session holds on both web nodes (4 of 4 pages signed in)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
+check "the sessions are in Valkey on the cache node" "on st1 'valkey-cli -h 10.88.0.5 --scan --pattern \"exp_cw_sess_*\"' | grep -q ."
+check "Valkey listens on the private address" "on st1 'ss -ltn' | grep -q '10.88.0.5:6379'"
+check "the share is exported to the private network only" "on st1 'exportfs -s' | grep -q '/srv/exp-share/cw *10.88.0.0/24'"
+check "cronjobs run on web1 only" "! on web2 'systemctl list-timers --all' | grep -q exp-"
+
+set +e
+$X cluster apply --installer-sh="$WWW/installer.sh" > "$WORK/apply2.log" 2>&1
+rc2=$?
+set -e
+check "a second apply passes" "[ $rc2 -eq 0 ] && grep -q '^PASS' '$WORK/apply2.log'"
+$X cluster status
+[ "$fails" -eq 0 ] && [ "$rc" -eq 0 ] || { tail -40 "$WORK/apply2.log" 2>/dev/null; echo "FAIL: $fails check(s), apply exit $rc"; exit 1; }
+echo 'PASS: cluster web: rollback of a failed phase across nodes, 2 web nodes behind HAProxy, publish on one seen on the other, DFS on NFS, sessions in Valkey'

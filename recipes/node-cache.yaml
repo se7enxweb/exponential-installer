@@ -1,10 +1,11 @@
 schema: 1
 name: node-cache
 title: Cache node
-summary: Prepares this machine as the cache node - Valkey for the content view, INI and template block caches.
+summary: Prepares this machine as the cache node - Valkey on the cluster's private address for the web nodes' sessions (and the content view, INI and template block caches of the sevenx_valkey_cache extension).
 tags: [cluster, node, valkey]
 requires: { os: [linux], root: true }
-parameters: {}
+parameters:
+  address: { type: string, default: "", help: "The node's private address (the cluster's Valkey listens there only)" }
 steps:
   - id: packages
     title: Valkey
@@ -21,3 +22,12 @@ steps:
     action: service.systemd
     when: "{{ facts.package_manager != 'apt' }}"
     with: { unit: valkey, state: started }
+  # the distribution's Valkey stays on loopback; the cluster's own instance listens on the private address only,
+  # without persistence (sessions and caches), under a user systemd makes for it
+  - id: valkey-private
+    title: Valkey on the private address
+    action: systemd.unit
+    when: "{{ address != '' }}"
+    with:
+      name: exp-valkey.service
+      content: "# written by exp-install (node-cache); removed by its undo\n[Unit]\nDescription=Valkey for the Exponential cluster on {{ address }} (exp-install)\nAfter=network-online.target wg-quick@wg-exp.service\nWants=network-online.target\n\n[Service]\nExecStart=/usr/bin/valkey-server --bind {{ address }} --port 6379 --protected-mode no --dir /var/lib/exp-valkey --save \"\" --appendonly no\nDynamicUser=yes\nStateDirectory=exp-valkey\nRestart=always\nRestartSec=2\n\n[Install]\nWantedBy=multi-user.target\n"

@@ -20,7 +20,7 @@ final class RecipeRepositoryTest extends TestCase
         self::assertGreaterThanOrEqual(14, count($repo->all(true)));
         $planner = new Planner($repo, ActionRegistry::builtin());
         $required = ['site-add' => ['host' => 'a.example.com'], 'upgrade' => ['root' => '/srv/site'], 'server-switch' => ['stack' => 'nginx-fpm'], 'server-failover' => ['fallback' => 'nginx-fpm'],
-            'cluster-network' => ['address' => '10.88.0.1/24', 'wg_private' => 'x'], 'node-lb' => ['backends' => '10.88.0.2:8087'],
+            'cluster-network' => ['address' => '10.88.0.1/24', 'wg_private' => 'x'], 'node-lb' => ['backends' => '10.88.0.2:8087'], 'node-storage' => ['network_cidr' => '10.88.0.0/24'],
             'node-db-mariadb' => ['address' => '10.88.0.3', 'network_cidr' => '10.88.0.0/24', 'db_password' => 'p4ssw0rd!', 'db_replication_password' => 'p4ssw0rd!']];
         foreach ($repo->all(true) as $name => $recipe) {
             $plan = $planner->plan($name, Fixtures::facts(), $required[$name] ?? [], [], ['manifest' => ['exponential' => ['package' => 'se7enxweb/exponential', 'version' => 'dev-main'], 'artifacts' => []]]);

@@ -46,6 +46,7 @@ final class ClusterTest extends TestCase
         if ($topology === 'replication') {
             $inv->putNode(['name' => 'db2', 'host' => '192.0.2.5', 'roles' => ['db']]);
         }
+        $inv->putNode(['name' => 'st1', 'host' => '192.0.2.9', 'roles' => ['storage']]);
         $inv->assignAddresses();
         return $inv;
     }
@@ -56,7 +57,7 @@ final class ClusterTest extends TestCase
         $inv->save();
         self::assertSame(0600, fileperms($inv->file) & 0777);
         $back = Inventory::load($inv->file);
-        self::assertSame(['10.88.0.1', '10.88.0.2', '10.88.0.3', '10.88.0.4'], array_map(fn ($n) => $back->address($n), $back->nodes()));
+        self::assertSame(['10.88.0.1', '10.88.0.2', '10.88.0.3', '10.88.0.4', '10.88.0.5'], array_map(fn ($n) => $back->address($n), $back->nodes()));
         $s = Secrets::open($this->dir);
         $s->generate($back);
         $s->save();
@@ -72,8 +73,8 @@ final class ClusterTest extends TestCase
         $inv->data['database']['topology'] = 'galera';
         $e = implode("\n", $inv->validate(true));
         self::assertStringNotContainsString('galera', implode("\n", $inv->validate()), 'a planned topology can be saved');
-        self::assertStringContainsString('nodes[4].name', $e);
-        self::assertStringContainsString('nodes[4].host', $e);
+        self::assertStringContainsString('nodes[5].name', $e);
+        self::assertStringContainsString('nodes[5].host', $e);
         self::assertStringContainsString("'dns' is not a role", $e);
         self::assertStringContainsString('galera is planned, not applied yet', $e);
         $inv2 = $this->cluster();
@@ -103,18 +104,18 @@ final class ClusterTest extends TestCase
         $secrets->generate($inv);
         $c = new Controller($inv, new Ssh($inv, new SymfonyProcessRunner()), $secrets, new RecipeRepository([[RecipeRepository::shippedDir(), 'shipped']]), 'http://127.0.0.1:8099');
         $plan = $c->plan();
-        self::assertSame(['network', 'network', 'network', 'network', 'network', 'db', 'db', 'cache', 'web', 'web', 'lb'], array_column($plan, 'phase'));
-        $lb = $plan[10];
+        self::assertSame(['network', 'network', 'network', 'network', 'network', 'network', 'db', 'db', 'cache', 'storage', 'web', 'web', 'lb'], array_column($plan, 'phase'));
+        $lb = $plan[12];
         self::assertSame('node-lb', $lb['recipe']);
         self::assertSame(['backends' => '10.88.0.2:8087,10.88.0.3:8087'], $lb['set']);
-        $db2 = $plan[6];
+        $db2 = $plan[7];
         self::assertSame('node-db-mariadb', $db2['recipe']);
         self::assertSame('replica', $db2['set']['db_role']);
         self::assertContains('db_password', $db2['secrets']);
         self::assertArrayNotHasKey('db_password', $db2['set'], 'secrets never go on the command line');
         $net = $plan[0]['set'];
         self::assertSame('10.88.0.1/24', $net['address']);
-        self::assertSame(4, substr_count($net['peers'], '[Peer]'));
+        self::assertSame(5, substr_count($net['peers'], '[Peer]'));
         self::assertStringNotContainsString($secrets->get('wg_private_web1'), $net['peers'], 'only public keys in the peers');
         $cmd = $c->remote($db2);
         self::assertStringContainsString("--set 'db_role=replica'", $cmd);
