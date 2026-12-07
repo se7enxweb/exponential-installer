@@ -158,7 +158,13 @@ final class StackServe extends BaseAction
     {
         $id = self::id((string) (realpath($with['path']) ?: $with['path']));
         $l = self::layout($with['stack'], (string) $context->facts->get('package_manager'), $id);
-        if (is_file($l['vhost']) && $this->answers($context, rtrim($with['url'], '/') . '/')) {
+        // a few tries: a node that has just joined a cluster can answer one request with an error while the shared
+        // caches are being made, and that is no reason to serve the site anew
+        for ($i = 0; is_file($l['vhost']) && $i < 5; $i++) {
+            if (!$this->answers($context, rtrim($with['url'], '/') . '/')) {
+                Heartbeat::sleep(1.0);
+                continue;
+            }
             return Check::done($l['service'] . ' serves the site', ['engine' => $with['stack'], 'services' => $this->services($with, $context)]);
         }
         return Check::needed();
