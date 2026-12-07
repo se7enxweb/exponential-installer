@@ -269,6 +269,9 @@ final class Controller
                     $left = $r['ok'] ? self::pending($r) : ['(the plan failed: ' . $r['error'] . ')'];
                     $journal->log($left === [] ? 'verified' : 'unverified', ['phase' => $phase, 'what' => $key, 'left' => $left]);
                     if ($left !== []) {
+                        ($this->say)("  $key: not verified, still to do: " . implode(', ', $left));
+                    }
+                    if ($left !== []) {
                         $failed[$key] = ['ok' => false, 'run' => $results[$key]['run'] ?? '', 'error' => 'not verified: ' . implode(', ', $left), 'steps' => []];
                     }
                 }
