@@ -80,13 +80,15 @@ check "the earlier phases stay: the database and the export" "on db1 'mysql -N -
 check "the rollback dropped the tables web1's install made" "! on db1 'mysql -N -e \"SHOW TABLES FROM exponential\"' | grep -qx ezcontentobject"
 on web2 'rm -rf /var/www/exponential'
 
-# 2. the same apply, now it goes through
+# 2. the same apply, now it goes through (kept as it is if it does not, so the logs below show why)
 set +e
-$X cluster apply --installer-sh="$WWW/installer.sh" 2>&1 | tee "$WORK/apply.log"
+$X cluster apply --no-rollback --installer-sh="$WWW/installer.sh" 2>&1 | tee "$WORK/apply.log"
 rc=$?
 set -e
 check "the apply ends with PASS" "grep -q '^PASS: the cluster is applied and verified' '$WORK/apply.log'"
 if ! grep -q '^PASS: the cluster is applied and verified' "$WORK/apply.log"; then
+    echo '--- web2 after the second apply (diagnostics)'
+    on web2 'curl -s -m 20 -o /dev/null -w "GET / -> %{http_code}\n" http://10.88.0.3:8087/; tail -n 30 /var/www/exponential/var/log/error.log /var/www/exponential/var/log/php-fpm.log /var/www/exponential/var/log/apache-error.log 2>&1; findmnt /mnt/exp-share; ls -la /mnt/exp-share/dfs | head -5' 2>&1 | cut -c1-300 || true
     echo '--- web1 after the second apply (diagnostics)'
     on web1 'ls -la /var/www/exponential | head -20; tail -n 40 /var/www/exponential/var/log/error.log /var/www/exponential/var/log/*.log 2>&1 | tail -n 80; ls -t /root/.local/state/exp-install/runs/*.jsonl | head -1 | xargs tail -n 15' || true
     on db1 'mysql -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=\"exponential\""' || true
