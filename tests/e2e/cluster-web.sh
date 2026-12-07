@@ -119,7 +119,25 @@ TOKEN=$(tr '>' '\n' < "$WORK/form.html" | sed -n 's/.*name="ezxform_token"[^>]*v
 curl -sS -m 20 -c "$J" -b "$J" -o /dev/null -D "$WORK/login.h" --data-urlencode Login=admin --data-urlencode "Password=$PW" \
     --data LoginButton=Login --data RedirectURI= --data-urlencode "ezxform_token=$TOKEN" "http://$LB/admin/user/login"
 tr -d '\r' < "$WORK/login.h" | grep -i '^HTTP\|^location\|^set-cookie' | sed 's/=[^;]*/=.../' || true
-echo "  cookies kept: $(grep -v '^#' "$J" | awk 'NF {print $6}' | tr '\n' ' ')"
+# the installation asks the administrator for a second step: an authenticator made on web1 answers it, the form
+# going through the load balancer as well (the pending sign-in lives in the shared session)
+if tr -d '\r' < "$WORK/login.h" | grep -i '^location:' | grep -q user2fa; then
+    CODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=totp php bin/php/ezexec.php /root/probe.php --allow-root-user" | sed -n 's/^code //p' | tail -1)
+    if [ "$CODE" != none ] && [ -n "$CODE" ]; then
+        curl -sS -m 20 -c "$J" -b "$J" -o /dev/null "http://$LB/admin/user/logout"
+        curl -sS -m 20 -c "$J" -b "$J" -o "$WORK/form.html" "http://$LB/admin/user/login"
+        TOKEN=$(tr '>' '\n' < "$WORK/form.html" | sed -n 's/.*name="ezxform_token"[^>]*value="\([^"]*\)".*/\1/p; s/.*value="\([^"]*\)"[^>]*name="ezxform_token".*/\1/p' | head -1)
+        curl -sS -m 20 -c "$J" -b "$J" -o /dev/null -D "$WORK/login.h" --data-urlencode Login=admin --data-urlencode "Password=$PW" \
+            --data LoginButton=Login --data RedirectURI= --data-urlencode "ezxform_token=$TOKEN" "http://$LB/admin/user/login"
+        curl -sS -m 20 -c "$J" -b "$J" -o "$WORK/verify.html" "http://$LB/admin/user2fa/verify"
+        TOKEN=$(tr '>' '\n' < "$WORK/verify.html" | sed -n 's/.*name="ezxform_token"[^>]*value="\([^"]*\)".*/\1/p; s/.*value="\([^"]*\)"[^>]*name="ezxform_token".*/\1/p' | head -1)
+        CODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=totp php bin/php/ezexec.php /root/probe.php --allow-root-user" | sed -n 's/^code //p' | tail -1)
+        curl -sS -m 20 -c "$J" -b "$J" -o /dev/null -D "$WORK/verify.h" --data-urlencode "Code=$CODE" --data VerifyButton=1 \
+            --data-urlencode "ezxform_token=$TOKEN" "http://$LB/admin/user2fa/verify"
+        tr -d '\r' < "$WORK/verify.h" | grep -i '^HTTP\|^location' || true
+    fi
+fi
+echo "  cookies kept: $(sed 's/^#HttpOnly_//' "$J" | grep -v '^#' | awk 'NF {print $6}' | tr '\n' ' ')"
 check "the login through the load balancer is accepted" "tr -d '\r' < '$WORK/login.h' | grep -i '^location:' | grep -vq user/login"
 : > "$WORK/admin-backends"
 logged=0
