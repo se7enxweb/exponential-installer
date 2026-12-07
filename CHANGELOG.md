@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.7
+
 Added: An update notice. At most once every 24 hours exp-install asks its channel's signed manifest for the newest
 launcher and, when it is newer than the running one, prints one line on stderr after the command's output:
 `exp-install X is available (this is Y): run exp-install self-update`. It never updates and never asks; the manifest
