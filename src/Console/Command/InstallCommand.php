@@ -108,6 +108,8 @@ HELP)
             }
             $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
             $given = $this->withVersion($in, $recipe, $given);
+            // planning asks the server for the Exponential versions and probes ports: a second or more, never silent
+            $ui->notice('info', 'planning: looking up the Exponential versions');
             if ($mode === 'custom' && !isset($given['version'])) {
                 $versions = $this->kernel->exponentialVersions($channel);
                 $given['version'] = (string) $ui->ask('version', ['type' => 'choice', 'choices' => array_column($versions['versions'], 'version'), 'prompt' => 'Exponential version'], $versions['default']);

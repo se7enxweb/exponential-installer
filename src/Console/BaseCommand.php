@@ -42,8 +42,36 @@ abstract class BaseCommand extends Command
 
     protected function ui(InputInterface $in, OutputInterface $out): Ui
     {
-        $kind = UiFactory::choose($in, $out, $this->kernel->facts(), $this->kernel->env);
+        $facts = $this->kernel->facts();
+        self::signalStarted($this->kernel->env);
+        $kind = UiFactory::choose($in, $out, $facts, $this->kernel->env);
         return UiFactory::make($kind, $in, $out, $this->kernel->facts(), $this->kernel->env);
+    }
+
+    /**
+     * installer.sh covers the launcher's first seconds (loading, host detection) with a spinner and exports
+     * EXP_INSTALL_STARTED_FILE. Creating that file tells it the interface takes over now; it prints its ok line and
+     * answers with <file>.ack, which is awaited (at most a second) so no spinner frame lands on the interface.
+     *
+     * @param array<string,string> $env
+     */
+    public static function signalStarted(array $env, float $wait = 1.0): bool
+    {
+        static $done = false;
+        $file = (string) ($env['EXP_INSTALL_STARTED_FILE'] ?? '');
+        if ($done || $file === '' || !is_dir(dirname($file))) {
+            return false;
+        }
+        $done = true;
+        if (@file_put_contents($file, '') === false) {
+            return false;
+        }
+        $until = microtime(true) + $wait;
+        while (!is_file($file . '.ack') && microtime(true) < $until) {
+            usleep(20000);
+            clearstatcache(true, $file . '.ack');
+        }
+        return is_file($file . '.ack');
     }
 
     /** @return array<string,string> */

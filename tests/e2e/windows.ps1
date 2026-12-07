@@ -21,6 +21,10 @@ Step 'plan'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --plan --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -Variable plan
 Must ($LASTEXITCODE -eq 0) 'the plan runs'
 Must ([bool]($plan -match [regex]::Escape(($Path -replace '\\','/')))) 'the plan installs into the given path'
+$planText = $plan | Out-String
+Must ($planText -match 'ok PHP .* in \d+s') 'the PHP download says how it went'
+Must ($planText -match 'ok checking the signed manifest in \d+s') 'the manifest check says ok'
+Must ($planText -match 'ok starting exp-install \(checking this host\) in \d+s') 'the launcher start is announced and says ok'
 
 Step 'install'
 & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 --yes --quickstart --plain "--path=$Path" "--port=$Port" 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\install.log"

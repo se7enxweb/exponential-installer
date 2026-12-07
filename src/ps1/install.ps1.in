@@ -41,10 +41,119 @@ function Test-Admin {
     return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Get-Download([string]$Url, [string]$OutFile) {
-    $wc = New-Object Net.WebClient
-    $wc.Headers.Add('User-Agent', "exp-install.ps1/$ExpPs1Version (windows; x86_64; $ExpChannel)")
-    try { $wc.DownloadFile($Url, $OutFile) } catch { Fail "download failed: $Url ($($_.Exception.Message))" }
+# progress in the style of installer.sh: on a console a live line (bar, bytes, rate, ETA for downloads; a spinner with
+# the elapsed time otherwise) that ends in "ok <step> in Ns"; redirected (CI, a log) or with --plain or NO_COLOR one
+# line before, "still working: <step> (Ns)" every 10 s and one line after
+$script:ExpLive = $false
+try { $script:ExpLive = -not [Console]::IsErrorRedirected -and -not $env:NO_COLOR } catch { }
+$script:ExpFrame = 0
+function Format-Bytes([double]$N) {
+    if ($N -ge 1GB) { return ('{0:0.0} GB' -f ($N / 1GB)) }
+    if ($N -ge 1MB) { return ('{0:0.0} MB' -f ($N / 1MB)) }
+    if ($N -ge 1KB) { return ('{0:0} KB' -f ($N / 1KB)) }
+    return ('{0:0} B' -f $N)
+}
+# a live line replaces the one before completely (padded to the console width, so nothing old is left at its end)
+function Write-Live([string]$Text, [switch]$Done) {
+    $w = 80
+    try { $w = [Math]::Max(20, [Console]::BufferWidth - 1) } catch { }
+    if ($Text.Length -gt $w) { $Text = $Text.Substring(0, $w) }
+    [Console]::Error.Write("`r" + $Text.PadRight($w) + $(if ($Done) { "`n" } else { "`r" }))
+}
+# Show-Activity LABEL SECONDS [DONE TOTAL]: one tick of a running step; $state carries the next "still working" time
+function Show-Activity([string]$Label, [double]$Seconds, [long]$Done = -1, [long]$Total = 0, [hashtable]$State) {
+    if ($script:ExpLive) {
+        $script:ExpFrame = ($script:ExpFrame + 1) % 4
+        $spin = '|/-+'[$script:ExpFrame]
+        if ($Done -lt 0) { Write-Live ('{0} {1}  {2}s' -f $spin, $Label, [int]$Seconds); return }
+        $rate = $Done / [Math]::Max(0.001, $Seconds)
+        if ($Total -gt 0) {
+            $pct = [Math]::Min(100, [int](100 * $Done / $Total))
+            $bar = ('#' * [int]($pct * 30 / 100)).PadRight(30, '.')
+            $eta = if ($rate -gt 0) { '{0}s' -f [int](($Total - $Done) / $rate) } else { '?' }
+            Write-Live ('{0} {1} [{2}] {3,3}%  {4} / {5}  {6}/s  ETA {7}' -f $spin, $Label, $bar, $pct, (Format-Bytes $Done), (Format-Bytes $Total), (Format-Bytes $rate), $eta)
+        } else {
+            Write-Live ('{0} {1}  {2}  {3}/s' -f $spin, $Label, (Format-Bytes $Done), (Format-Bytes $rate))
+        }
+    } elseif ($Seconds -ge $State.next) {
+        Say ('still working: {0} ({1}s)' -f $Label, [int]$Seconds)
+        $State.next += 10
+    }
+}
+function Show-Done([string]$Text) {
+    if ($script:ExpLive) { Write-Live "ok $Text" -Done } else { Say "ok $Text" }
+}
+
+function Get-Download([string]$Url, [string]$OutFile, [string]$Label = '') {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $state = @{ next = 10 }
+    try {
+        $req = [Net.WebRequest]::Create($Url)
+        $req.UserAgent = "exp-install.ps1/$ExpPs1Version (windows; x86_64; $ExpChannel)"
+        $resp = $req.GetResponse()
+        $total = [long]$resp.ContentLength
+        if ($Label -and -not $script:ExpLive) { Say ("downloading $Label" + $(if ($total -gt 0) { " ($(Format-Bytes $total))" } else { '' })) }
+        $in = $resp.GetResponseStream()
+        $out = [IO.File]::Create($OutFile)
+        try {
+            $buf = New-Object byte[] 65536
+            $done = 0L
+            $last = 0L
+            while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                $out.Write($buf, 0, $n)
+                $done += $n
+                if ($Label -and $sw.ElapsedMilliseconds - $last -ge 200) {
+                    $last = $sw.ElapsedMilliseconds
+                    Show-Activity $Label $sw.Elapsed.TotalSeconds $done $total $state
+                }
+            }
+        } finally { $out.Close(); $in.Close(); $resp.Close() }
+    } catch { Fail "download failed: $Url ($($_.Exception.Message))" }
+    if ($Label) {
+        $t = [Math]::Max(1, [int][Math]::Ceiling($sw.Elapsed.TotalSeconds))
+        Show-Done ('{0}: {1} in {2}s ({3}/s)' -f $Label, (Format-Bytes $done), $t, (Format-Bytes ($done / $t)))
+    }
+}
+
+# Wait-Child PROCESS LABEL [STARTED]: a spinner (or "still working") while a child process runs. With STARTED the
+# activity ends as soon as that file exists (the launcher creates it when its own interface takes over) and is
+# answered with STARTED.ack; the process itself is still waited for, silently.
+function Wait-Child([Diagnostics.Process]$P, [string]$Label, [string]$Started = '') {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $state = @{ next = 10 }
+    $open = $true
+    while (-not $P.WaitForExit(200)) {
+        if (-not $open) { continue }
+        if ($Started -and (Test-Path -LiteralPath $Started)) {
+            Show-Done ('{0} in {1}s' -f $Label, [int]$sw.Elapsed.TotalSeconds)
+            [IO.File]::WriteAllText("$Started.ack", '')
+            $open = $false
+            continue
+        }
+        Show-Activity $Label $sw.Elapsed.TotalSeconds -State $state
+    }
+    $P.WaitForExit()
+    if ($open) {
+        if ($Started) { if ($script:ExpLive) { Write-Live '' } }
+        else { Show-Done ('{0} in {1}s' -f $Label, [int]$sw.Elapsed.TotalSeconds) }
+    }
+    return $P.ExitCode
+}
+
+# one argument string with the quoting rules of the Windows C runtime (paths with spaces, quotes, trailing \)
+function Join-Arguments([string[]]$List) {
+    ($List | ForEach-Object {
+        if ($_ -ne '' -and $_ -notmatch '[\s"]') { $_ } else { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }
+    }) -join ' '
+}
+function Start-Child([string]$Exe, [string[]]$List, [switch]$Capture) {
+    $si = New-Object Diagnostics.ProcessStartInfo
+    $si.FileName = $Exe
+    $si.Arguments = Join-Arguments $List
+    $si.UseShellExecute = $false
+    $si.RedirectStandardOutput = [bool]$Capture
+    $p = [Diagnostics.Process]::Start($si)
+    return $p
 }
 
 function Test-Sha256([string]$File, [string]$Expected, [string]$What) {
@@ -115,11 +224,34 @@ function Get-Php([string]$Root) {
         Fail 'PHP for Windows needs the Microsoft Visual C++ 2015-2022 Redistributable (x64): https://aka.ms/vs/17/release/vc_redist.x64.exe, then run this again.' 4
     }
     $zip = Join-Path $script:ExpTmp 'php.zip'
-    Say "downloading PHP $ExpPhpVersion for Windows (NTS x64)"
-    Get-Download $ExpPhpUrl $zip
+    Get-Download $ExpPhpUrl $zip "PHP $ExpPhpVersion for Windows (NTS x64)"
     Test-Sha256 $zip $ExpPhpSha256 "PHP $ExpPhpVersion ($ExpPhpUrl)"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+    # unpacked entry by entry: a bar by files instead of Expand-Archive's silent minute
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $state = @{ next = 10 }
+        $root = [IO.Path]::GetFullPath($dir).TrimEnd('\') + '\'
+        $i = 0
+        $count = $archive.Entries.Count
+        foreach ($entry in $archive.Entries) {
+            $i++
+            $target = [IO.Path]::GetFullPath((Join-Path $dir $entry.FullName))
+            if (-not $target.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { Fail "the PHP archive holds a path outside its folder: $($entry.FullName)" 3 }
+            if ($entry.FullName.EndsWith('/')) { New-Item -ItemType Directory -Force -Path $target | Out-Null; continue }
+            New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+            if ($i % 20 -eq 0) {
+                if ($script:ExpLive) {
+                    $pct = [int](100 * $i / [Math]::Max(1, $count))
+                    Write-Live ('{0} unpacking PHP [{1}] {2,3}%  {3} / {4} files' -f '|/-+'[[int][Math]::Floor($i / 20) % 4], ('#' * [int]($pct * 30 / 100)).PadRight(30, '.'), $pct, $i, $count)
+                } else { Show-Activity 'unpacking PHP' $sw.Elapsed.TotalSeconds -State $state }
+            }
+        }
+        Show-Done ('unpacking PHP: {0} files in {1}s' -f $count, [Math]::Max(1, [int][Math]::Ceiling($sw.Elapsed.TotalSeconds)))
+    } finally { $archive.Dispose() }
     Write-PhpIni $dir
     Set-Content -LiteralPath "$dir\.sha256" -Value $ExpPhpSha256 -Encoding ascii
     return $exe
@@ -154,6 +286,7 @@ function Invoke-ExpInstall([string[]]$Arguments) {
         Fail 'Exponential on Windows needs 64-bit Windows on x64 (PHP for Windows has no ARM64 build).' 2
     }
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    if ($Arguments -contains '--plain' -or $Arguments -contains '--json') { $script:ExpLive = $false }
     $admin = Test-Admin
     $expHome = if ($env:EXP_INSTALL_HOME) { $env:EXP_INSTALL_HOME } elseif ($admin) { Join-Path $env:ProgramData 'Exponential\installer' } else { Join-Path $env:LOCALAPPDATA 'Exponential\installer' }
     New-Item -ItemType Directory -Force -Path "$expHome\bin" | Out-Null
@@ -167,14 +300,17 @@ function Invoke-ExpInstall([string[]]$Arguments) {
         Get-Download "$ExpBase/api/v1/manifest?channel=$ExpChannel" "$script:ExpTmp\manifest.json"
         Get-Download "$ExpBase/api/v1/manifest.minisig?channel=$ExpChannel" "$script:ExpTmp\manifest.json.minisig"
         [IO.File]::WriteAllText("$script:ExpTmp\verify.php", $VerifyPhp, (New-Object Text.UTF8Encoding($false)))
-        $line = & $php -n -d "extension_dir=$(Split-Path $php)\ext" -d extension=sodium "$script:ExpTmp\verify.php" "$script:ExpTmp\manifest.json" "$script:ExpTmp\manifest.json.minisig" $ExpPubkey $ExpChannel
-        if ($LASTEXITCODE -ne 0) { Fail "the manifest signature is not valid (exit $LASTEXITCODE). Nothing was installed." 3 }
+        $p = Start-Child $php @('-n', '-d', "extension_dir=$(Split-Path $php)\ext", '-d', 'extension=sodium', "$script:ExpTmp\verify.php", "$script:ExpTmp\manifest.json", "$script:ExpTmp\manifest.json.minisig", $ExpPubkey, $ExpChannel) -Capture
+        $read = $p.StandardOutput.ReadToEndAsync()
+        $rc = Wait-Child $p 'checking the signed manifest'
+        $line = $read.Result.Trim()
+        if ($rc -ne 0) { Fail "the manifest signature is not valid (exit $rc). Nothing was installed." 3 }
         $url, $sum, $version = ($line -split ' ')
         Say "manifest verified: exp-install $version ($ExpChannel)"
 
         $phar = Join-Path $expHome "exp-install-$version.phar"
         if (-not ((Test-Path -LiteralPath $phar) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $phar).Hash.ToLowerInvariant() -eq $sum))) {
-            Get-Download $url "$script:ExpTmp\exp-install.phar"
+            Get-Download $url "$script:ExpTmp\exp-install.phar" "exp-install $version"
             Test-Sha256 "$script:ExpTmp\exp-install.phar" $sum "exp-install $version ($url)"
             Move-Item -LiteralPath "$script:ExpTmp\exp-install.phar" -Destination $phar -Force
         }
@@ -194,9 +330,16 @@ function Invoke-ExpInstall([string[]]$Arguments) {
         $command = 'install'
         $rest = @()
         foreach ($a in $Arguments) { if ($a -eq '--uninstall') { $command = 'uninstall' } else { $rest += $a } }
-        # not captured: the launcher keeps the console (its full-screen interface needs it)
-        & $php $phar $command @rest
-        $script:ExpRc = $LASTEXITCODE
+        # not captured: the launcher keeps the console (its full-screen interface needs it). Its first seconds
+        # (loading, looking at this host) print nothing of their own: a spinner covers them until it says it starts
+        $started = ''
+        if ($command -eq 'install') {
+            $started = Join-Path $script:ExpTmp 'launcher.started'
+            $env:EXP_INSTALL_STARTED_FILE = $started
+        }
+        $p = Start-Child $php (@($phar, $command) + $rest)
+        $script:ExpRc = Wait-Child $p 'starting exp-install (checking this host)' $started
+        Remove-Item Env:\EXP_INSTALL_STARTED_FILE -ErrorAction SilentlyContinue
     } finally {
         Remove-Item -LiteralPath $script:ExpTmp -Recurse -Force -ErrorAction SilentlyContinue
     }

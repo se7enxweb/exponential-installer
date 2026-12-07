@@ -66,5 +66,45 @@ else
     fail "$SH: cleanup with rm and find refused (exit $rc)"; tail -3 "$WORK/guardall.log"
 fi
 
+# 6. nothing silent after the download: the manifest check and the launcher's start announce themselves (plain)
+if grep -q 'exp-install: ok checking the signed manifest in [0-9]*s' "$WORK/good.log" && grep -q 'exp-install: ok starting exp-install (checking this host) in [0-9]*s' "$WORK/good.log"; then
+    pass "$SH: plain: the steps after the download say ok"
+else
+    fail "$SH: plain ok lines"; head -12 "$WORK/good.log"
+fi
+
+# 7. plain, a slow step: one "still working" line every 10 s (a PHP that takes 11 s to check the manifest)
+REALPHP=$(command -v php)
+cat >"$WORK/slowphp" <<SLOW
+#!/bin/sh
+case "\${1:-}" in */verify.php) sleep 11 ;; esac
+exec "$REALPHP" "\$@"
+SLOW
+chmod 755 "$WORK/slowphp"
+EXP_INSTALL_PHP_BINARY="$WORK/slowphp" run_installer slow; rc=$?
+if [ "$rc" = 0 ] && [ "$(grep -c 'exp-install: still working: checking the signed manifest (1[0-9]s)' "$WORK/slow.log")" = 1 ]; then
+    pass "$SH: plain: a slow step says it is still working"
+else
+    fail "$SH: plain still-working line (exit $rc)"; head -8 "$WORK/slow.log"
+fi
+
+# 8. on a terminal: every closing line clears the rest of the line (no "ETA 0s" left behind), the launcher's start
+#    has a spinner, and no spinner frame follows the launcher's own output
+if script -qec true /dev/null >/dev/null 2>&1; then
+    EXP_INSTALL_HOME="$WORK/home-tty" HOME="$WORK/h" TERM=xterm script -qec "$SH $WWW/installer.sh --plan --prompts" /dev/null >"$WORK/tty.log" 2>&1 </dev/null
+    esc=$(printf '\033')
+    cr=$(printf '\r')
+    if grep -q "${cr}${esc}\[K${esc}\[32mok${esc}\[0m exp-install" "$WORK/tty.log" \
+        && grep -q "${cr}${esc}\[K${esc}\[32mok${esc}\[0m starting exp-install (checking this host) in" "$WORK/tty.log" \
+        && ! grep -q "${cr}${esc}\[32mok" "$WORK/tty.log" \
+        && ! sed -n '/Exponential Installer/,$p' "$WORK/tty.log" | grep -q 'checking this host)  [0-9]'; then
+        pass "$SH: terminal: ok lines clear to the end, spinner hands over to the launcher"
+    else
+        fail "$SH: terminal progress lines"; tr '\r' '\n' <"$WORK/tty.log" | head -20 | cat -v
+    fi
+else
+    pass "$SH: terminal check skipped (no script(1))"
+fi
+
 echo "$fails failure(s)"
 [ "$fails" = 0 ]

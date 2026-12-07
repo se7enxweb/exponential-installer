@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Fixed: The line that ends a download on a terminal clears the rest of the line, so no old progress text
+("2.6 MB/s  ETA 0s") stays behind the "ok" line (installer.sh, install.ps1).
+Updated: Nothing waits silently after the launcher download. The signed manifest check, unpacking a static PHP and
+the launcher's first seconds (PHP loads it, then it looks at this host: listening ports, databases, the terminal)
+show a spinner with the elapsed time on a terminal and end in "ok <step> in Ns"; without a terminal (piped, --plain,
+NO_COLOR) one "still working: <step> (Ns)" line every 10 s. The launcher tells installer.sh when its own interface
+takes over (EXP_INSTALL_STARTED_FILE), so no spinner frame lands on it; an older launcher gets no spinner. The
+launcher says "planning: looking up the Exponential versions" before it asks the server for them.
+Updated: install.ps1 (and installer.bat, which runs it) shows downloads with a bar, bytes, rate and ETA, unpacks PHP
+for Windows with a bar by files instead of a silent Expand-Archive, and covers the manifest check and the launcher's
+start the same way.
+
 ## 0.0.0.7
 
 Added: An update notice. At most once every 24 hours exp-install asks its channel's signed manifest for the newest
