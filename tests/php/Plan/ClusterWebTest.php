@@ -78,6 +78,13 @@ final class ClusterWebTest extends TestCase
         $inv->set('exponential.install', 'no');
         self::assertSame([], $inv->validate(true), 'PHP-only web nodes need neither');
         $inv->set('exponential.install', '');
+        $inv->set('exponential.storage_host', '192.0.2.50');
+        $inv->set('exponential.export', '/volume1/exponential');
+        self::assertStringNotContainsString('role storage', implode("\n", $inv->validate(true)), 'a NAS of your own stands in for the storage node');
+        self::assertSame('192.0.2.50', $inv->vars((array) $inv->node('web1'), 'web')['storage_host']);
+        $inv->set('exponential.storage_host', '');
+        $inv->set('exponential.install', 'no');
+        $inv->set('exponential.install', '');
         $inv->set('exponential.stack', 'caddy-frankenphp');
         self::assertStringContainsString('exponential.stack', implode("\n", $inv->validate()));
         $this->expectException(\InvalidArgumentException::class);
@@ -102,11 +109,7 @@ final class ClusterWebTest extends TestCase
         $st = array_values(array_filter($plan, fn ($i) => in_array($i['phase'], ['cache', 'storage'], true)));
         self::assertSame([['st1'], ['st1']], array_map(fn ($w) => array_column($w, 'node'), $c->waves($st)), 'two roles of one node run one after the other');
         $storage = array_values(array_filter($plan, fn ($i) => $i['phase'] === 'storage'))[0];
-        self::assertSame(['network_cidr' => '10.88.0.0/24', 'storage_export' => '/srv/exp-share/ci', 'storage_server' => 'kernel'], $storage['set']);
-        $g = NfsExport::ganesha(['path' => '/srv/exp-share/ci', 'network' => '10.88.0.0/24']);
-        self::assertStringContainsString("Pseudo = \"/srv/exp-share/ci\";", $g);
-        self::assertStringContainsString("Squash = All_Squash;", $g);
-        self::assertStringContainsString("Clients = 10.88.0.0/24;\n        Access_Type = RW;", $g);
+        self::assertSame(['network_cidr' => '10.88.0.0/24', 'storage_export' => '/srv/exp-share/ci'], $storage['set']);
     }
 
     public function testTheVhostsAnswerStoredFilesThroughTheClusterGateway(): void

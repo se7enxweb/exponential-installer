@@ -1,6 +1,7 @@
 #!/bin/sh
 # Exponential across several web nodes, end to end: five containers (systemd, sshd) as lb1 (HAProxy), web1 and web2
-# (Apache + PHP-FPM), db1 (MariaDB) and st1 (NFS storage and the Valkey cache), driven from this machine over SSH.
+# (Apache + PHP-FPM), db1 (MariaDB) and st1 (the Valkey cache), driven from this machine over SSH. The shared storage is
+# the runner's kernel NFS server, used as a NAS the cluster does not manage (exponential.storage_host).
 #
 # 1. A forced failure first: web2 holds a file where the installation goes, so its join fails after web1 installed.
 #    PASS when the apply stops, web1's run is rolled back (its site no longer answers, its vhost and mount are gone)
@@ -21,11 +22,17 @@ WORK=$(mktemp -d)
 export XDG_CONFIG_HOME="$WORK/config" EXP_INSTALL_BASE="$BASE" EXP_INSTALL_TELEMETRY=0
 X="php $ROOT/bin/exp-install"
 NODES="lb1 web1 web2 db1 st1"
+EXPORT_LINE="/srv/exp-ci-share 172.31.0.0/24(rw,sync,no_subtree_check,all_squash,anonuid=65534,anongid=65534,fsid=1)"
 LB=172.31.0.11
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 on() { "$ENGINE" exec "exp-$1" sh -c "$2"; }
 
+sudo mkdir -p /srv/exp-ci-share /etc/exports.d
+sudo chown 65534:65534 /srv/exp-ci-share
+sudo chmod 0770 /srv/exp-ci-share
+echo "$EXPORT_LINE" | sudo tee /etc/exports.d/exp-ci.exports >/dev/null
+sudo exportfs -ra
 "$ENGINE" build -q -t exp-cluster-node -f "$ROOT/tests/e2e/cluster/Containerfile" "$ROOT/tests/e2e/cluster" >/dev/null
 "$ENGINE" network create --subnet 172.31.0.0/24 --gateway 172.31.0.1 exp-cluster >/dev/null
 cleanup() { for n in $NODES; do "$ENGINE" rm -f "exp-$n" >/dev/null 2>&1 || true; done; "$ENGINE" network rm exp-cluster >/dev/null 2>&1 || true; }
@@ -46,12 +53,11 @@ $X cluster node add lb1 --host=172.31.0.11 --roles=lb --host-key="$(fp lb1)"
 $X cluster node add web1 --host=172.31.0.12 --roles=web --host-key="$(fp web1)"
 $X cluster node add web2 --host=172.31.0.13 --roles=web --host-key="$(fp web2)"
 $X cluster node add db1 --host=172.31.0.14 --roles=db --host-key="$(fp db1)"
-$X cluster node add st1 --host=172.31.0.15 --roles=storage,cache --host-key="$(fp st1)"
-# the storage node's own file system: an ext4 image mounted at /srv/exp-share (a container's overlayfs cannot be
-# exported, and a folder bound in from the runner gives NFS-Ganesha unstable file handles)
-on st1 'truncate -s 2G /var/lib/exp-ci-share.img && mkfs.ext4 -q -F /var/lib/exp-ci-share.img && mkdir -p /srv/exp-share && mount -o loop /var/lib/exp-ci-share.img /srv/exp-share'
+$X cluster node add st1 --host=172.31.0.15 --roles=cache --host-key="$(fp st1)"
 # the kernel's NFS server cannot serve NFSv4 from inside a container: the CI storage node runs NFS-Ganesha
-$X cluster set exponential.storage_server=ganesha
+# the shared storage: the runner's own kernel NFS server, as a NAS the cluster does not manage (a kernel NFS server
+# cannot serve NFSv4 from inside a container); the export is the one nfs.export writes for a storage node
+$X cluster set exponential.storage_host=172.31.0.1 exponential.export=/srv/exp-ci-share
 $X cluster trust --all
 $X cluster key
 for n in $NODES; do EXP_SSH_ONE_TIME_PASSWORD=exp-ci-once $X cluster authorize "$n"; done
@@ -65,14 +71,12 @@ $X cluster apply --installer-sh="$WWW/installer.sh" > "$WORK/apply-fail.log" 2>&
 rc1=$?
 set -e
 cat "$WORK/apply-fail.log"
-echo '--- NFS-Ganesha on st1 (diagnostics)'
-on st1 "systemctl --no-pager status nfs-ganesha 2>&1 | tail -15; ls -la /srv/exp-share 2>&1; tail -20 /var/log/ganesha/ganesha.log 2>&1" || true
 check "the apply with a failing web node fails" "[ $rc1 -ne 0 ] && ! grep -q '^PASS' '$WORK/apply-fail.log'"
 check "web2's join is what failed" "grep -q 'web2: apply node-web FAILED' '$WORK/apply-fail.log'"
 check "web1's run is rolled back from the controller" "grep -q 'roll back web1' '$WORK/apply-fail.log' && grep -q 'rolled-back' '$DIR/journal.jsonl'"
 check "web1 no longer serves the site" "! curl -fsS -m 5 -o /dev/null http://172.31.0.12:8087/site/"
 check "web1's port and mount are gone" "! on web1 'ss -ltn | grep -q \":8087 \"' && ! on web1 'findmnt -n /mnt/exp-share'"
-check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && on st1 'systemctl is-active --quiet nfs-ganesha' && on st1 'cat /etc/ganesha/ganesha.conf' | grep -qF /srv/exp-share/cw"
+check "the earlier phases stay: the database and the export" "on db1 'mysql -N -e \"SHOW DATABASES\"' | grep -qx exponential && sudo exportfs -s | grep -q /srv/exp-ci-share"
 check "the rollback dropped the tables web1's install made" "! on db1 'mysql -N -e \"SHOW TABLES FROM exponential\"' | grep -qx ezcontentobject"
 on web2 'rm -rf /var/www/exponential'
 
@@ -103,7 +107,7 @@ NODE=$(on web1 "cd /var/www/exponential && EXP_PROBE=publish EXP_PROBE_TITLE='$T
 check "a folder is published on web1 (node $NODE)" "[ -n '$NODE' ]"
 check "web2 has the folder published on web1 (the shared database)" "on web2 \"cd /var/www/exponential && EXP_PROBE=node EXP_PROBE_NODE=$NODE php bin/php/ezexec.php /root/probe.php --allow-root-user\" | grep -qF '$TITLE'"
 check "web2 reads the file web1 stored in the cluster (DFS on the NFS share)" "on web2 'cd /var/www/exponential && EXP_PROBE=read php bin/php/ezexec.php /root/probe.php --allow-root-user' | grep -qF '$TITLE'"
-check "the DFS files are on the storage node" "on st1 'find /srv/exp-share/cw/dfs -type f | head -1' | grep -q ."
+check "the DFS files are on the shared storage" "sudo find /srv/exp-ci-share/dfs -type f | head -1 | grep -q ."
 
 # the administrator through the load balancer, the requests alternating between the nodes
 PW=$(on web1 'sed -n "s/^Password: //p" /var/www/exponential/var/log/initial-admin-password')
@@ -129,7 +133,6 @@ done
 check "the session holds on both web nodes, which show the folder published on web1 (4 of 4 pages)" "[ $logged -eq 4 ] && [ \$(sort -u '$WORK/admin-backends' | wc -l) -eq 2 ]"
 check "the sessions are in Valkey on the cache node" "on st1 'valkey-cli -h 10.88.0.5 --scan --pattern \"exp_cw_sess_*\"' | grep -q ."
 check "Valkey listens on the private address" "on st1 'ss -ltn' | grep -q '10.88.0.5:6379'"
-check "the share is exported to the private network only" "on st1 'grep -q \"Clients = 10.88.0.0/24;\" /etc/ganesha/ganesha.conf'"
 check "cronjobs run on web1 only" "! on web2 'systemctl list-timers --all' | grep -q exp-"
 
 set +e
@@ -146,7 +149,6 @@ if [ "$fails" -ne 0 ]; then
         on "$n" 'findmnt /mnt/exp-share; ls -la /mnt/exp-share /mnt/exp-share/dfs 2>&1 | head -12; grep -h MountPointPath /var/www/exponential/settings/override/file.ini.append.php; systemctl show -p User,PrivateTmp,ProtectSystem "$(ls /etc/systemd/system | grep -- -fpm.service | head -1)"' 2>&1 || true
         on "$n" 'cd /var/www/exponential/var/log && for f in error.log debug.log warning.log php-fpm.log apache-error.log; do [ -f "$f" ] && { echo "== $f"; tail -n 25 "$f"; }; done' 2>&1 | cut -c1-400 || true
     done
-    on st1 'tail -n 30 /var/log/ganesha/ganesha.log' 2>&1 | cut -c1-300 || true
 fi
 [ "$fails" -eq 0 ] && [ "$rc" -eq 0 ] || { tail -40 "$WORK/apply2.log" 2>/dev/null; echo "FAIL: $fails check(s), apply exit $rc"; exit 1; }
 echo 'PASS: cluster web: rollback of a failed phase across nodes, 2 web nodes behind HAProxy, publish on one seen on the other, DFS on NFS, sessions in Valkey'

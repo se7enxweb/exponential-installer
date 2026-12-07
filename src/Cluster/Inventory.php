@@ -243,9 +243,9 @@ final class Inventory
             'db_role' => $dbIndex === false ? '' : ($dbIndex === 0 ? 'primary' : 'replica'),
             'db_server_id' => $dbIndex === false ? '0' : (string) ($dbIndex + 1),
             'cache_host' => ($c = $this->withRole('cache')) !== [] ? $this->address($c[0]) : '',
-            'storage_host' => ($s = $this->withRole('storage')) !== [] ? $this->address($s[0]) : '',
+            // the storage node's private address, or an NFS server the cluster does not manage (exponential.storage_host)
+            'storage_host' => (string) ($exp['storage_host'] ?? (($s = $this->withRole('storage')) !== [] ? $this->address($s[0]) : '')),
             'storage_export' => (string) ($exp['export'] ?? '/srv/exp-share/' . $this->name()),
-            'storage_server' => (string) ($exp['storage_server'] ?? 'kernel'),
             'exponential_version' => (string) ($exp['version'] ?? ''),
             'exponential_path' => $path,
             'path' => $path,
@@ -271,7 +271,7 @@ final class Inventory
 
     /** Settings `exp-install cluster set <key>=<value>` may change (validate() checks the values). */
     public const SETTABLE = ['exponential.install', 'exponential.version', 'exponential.path', 'exponential.port', 'exponential.url',
-        'exponential.stack', 'exponential.share', 'exponential.share_type', 'exponential.share_options', 'exponential.export', 'exponential.storage_server', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
+        'exponential.stack', 'exponential.share', 'exponential.share_type', 'exponential.share_options', 'exponential.export', 'exponential.storage_host', 'exponential.sessions', 'database.name', 'database.user', 'database.engine', 'database.topology'];
 
     /** Sets one of SETTABLE ('' removes it, back to the default). */
     public function set(string $key, string $value): void
@@ -387,9 +387,6 @@ final class Inventory
         if (isset($exp['stack']) && !in_array($exp['stack'], ['apache-fpm', 'nginx-fpm'], true)) {
             $e[] = 'exponential.stack: apache-fpm or nginx-fpm (the stacks a cluster web node serves with the cluster gateway)';
         }
-        if (isset($exp['storage_server']) && !in_array($exp['storage_server'], ['kernel', 'ganesha'], true)) {
-            $e[] = 'exponential.storage_server: kernel or ganesha';
-        }
         if (isset($exp['share_type']) && !in_array($exp['share_type'], ['nfs4', 'nfs'], true)) {
             $e[] = 'exponential.share_type: nfs4 or nfs';
         }
@@ -414,8 +411,11 @@ final class Inventory
         if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 0 && $count('db') === 0) {
             $e[] = 'the web nodes install Exponential into the cluster database: add a node with the role db (or exp-install cluster set exponential.install=no)';
         }
-        if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 1 && $count('storage') === 0) {
-            $e[] = 'two or more web nodes share their files: add a node with the role storage (NFS for the DFS cluster)';
+        if (isset($exp['storage_host']) && !preg_match('/^[A-Za-z0-9.:-]+$/', (string) $exp['storage_host'])) {
+            $e[] = 'exponential.storage_host: a host name or address';
+        }
+        if ($forApply && self::flag($exp['install'] ?? true) && $count('web') > 1 && $count('storage') === 0 && empty($exp['storage_host'])) {
+            $e[] = 'two or more web nodes share their files: add a node with the role storage (NFS for the DFS cluster), or name an NFS server you have with exponential.storage_host and exponential.export';
         }
         if ($forApply && ($exp['sessions'] ?? '') === 'valkey' && $count('cache') === 0) {
             $e[] = 'exponential.sessions valkey needs a node with the role cache';

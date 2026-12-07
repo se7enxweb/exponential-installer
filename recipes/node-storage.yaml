@@ -1,25 +1,18 @@
 schema: 1
 name: node-storage
 title: Storage node
-summary: The cluster's shared storage - an NFS export to the private network only, every client mapped to one owner; the web nodes mount it and the kernel's DFS cluster keeps its files there. The kernel's NFS server by default, NFS-Ganesha (user space, NFSv4) where that cannot run.
+summary: The cluster's shared storage - an NFS export to the private network only, every client mapped to one owner; the web nodes mount it and the kernel's DFS cluster keeps its files there.
 tags: [cluster, node, nfs, dfs]
 requires: { os: [linux], root: true }
 parameters:
   network_cidr: { type: string, required: true, help: "The private network the web nodes come from" }
   storage_export: { type: string, default: "/srv/exp-share/exponential", help: "The exported folder" }
-  storage_server: { type: choice, choices: [kernel, ganesha], default: kernel, help: "kernel: the kernel's NFS server; ganesha: NFS-Ganesha in user space" }
 steps:
   - id: packages
     title: NFS server
     action: pkg.ensure
-    when: "{{ storage_server == 'kernel' }}"
     with: { apt: [nfs-kernel-server], dnf: [nfs-utils], apk: [nfs-utils] }
-  - id: packages-ganesha
-    title: NFS-Ganesha
-    action: pkg.ensure
-    when: "{{ storage_server == 'ganesha' }}"
-    with: { apt: [nfs-ganesha, nfs-ganesha-vfs], dnf: [nfs-ganesha, nfs-ganesha-vfs], apk: [nfs-ganesha] }
   - id: export
     title: Export to the private network only
     action: nfs.export
-    with: { path: "{{ storage_export }}", network: "{{ network_cidr }}", server: "{{ storage_server }}" }
+    with: { path: "{{ storage_export }}", network: "{{ network_cidr }}" }

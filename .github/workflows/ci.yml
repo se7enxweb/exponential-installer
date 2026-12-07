@@ -382,8 +382,7 @@ jobs:
       - name: Fixtures and server (every node forwards its loopback 8099 to the gateway)
         run: |
           sudo modprobe wireguard
-          sudo modprobe nfsd
-          sudo modprobe nfs
+          sudo apt-get update -qq && sudo apt-get install -y -qq nfs-kernel-server >/dev/null
           EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
           EXP_E2E_WWW=$PWD/build/www php -S 0.0.0.0:8099 tests/e2e/router.php > build/server.log 2>&1 &
           sleep 1

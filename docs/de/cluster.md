@@ -117,7 +117,7 @@ Einstellungen (`exp-install cluster set <schlüssel>=<wert>` oder der Block `exp
 | `exponential.stack` | `apache-fpm` | oder `nginx-fpm` |
 | `exponential.share` | `/mnt/exp-share` | wo die Web-Knoten den Speicher einhängen |
 | `exponential.share_type`, `exponential.share_options` | `nfs4`, `rw,hard,_netdev,noatime` | wie der Share eingehängt wird (`nfs` mit `vers=3`, wo der Server kein NFSv4 liefert, wie in CI) |
-| `exponential.storage_server` | `kernel` | der NFS-Server des Speicher-Knotens: der des Kernels, oder `ganesha` (NFS-Ganesha im User-Space, NFSv4), wo der des Kernels nicht läuft, etwa in einem Container (CI); Ganesha bildet jeden Client auf root am Share ab, wie seine Dateihandles es brauchen, die Grenze ist das private Netz |
+| `exponential.storage_host` | der Speicher-Knoten | ein vorhandener NFS-Server (ein NAS) statt eines Speicher-Knotens: die Web-Knoten hängen `exponential.export` von ihm ein; nur an die Web-Knoten exportieren, auf einen Eigentümer abgebildet wie bei `node-storage` |
 | `exponential.export` | `/srv/exp-share/<cluster>` | der exportierte Ordner des Speicher-Knotens |
 | `exponential.sessions` | `valkey` mit cache-Knoten, sonst `local` | `local` (PHPs Dateien) nur mit einem Web-Knoten |
 
@@ -151,8 +151,9 @@ Adresse in die Cluster-Datei. Auf der Maschine ändert sich nichts.
 
 ## In CI belegt
 
-Exponential auf mehreren Web-Knoten (Job `cluster-web`): fünf Container, lb1, web1, web2, db1 und st1 (Speicher und
-Cache; der Speicher-Knoten nutzt NFS-Ganesha, weil der NFS-Server des Kernels aus einem Container kein NFSv4 liefert). Zuerst ein erzwungener Fehler: der Ordner auf web2 ist belegt, sein Beitritt scheitert, nachdem web1
+Exponential auf mehreren Web-Knoten (Job `cluster-web`): fünf Container, lb1, web1, web2, db1 und st1 (Cache); der
+gemeinsame Speicher ist der Kernel-NFS-Server des Runners als `exponential.storage_host`, weil ein Kernel-NFS-Server
+aus einem Container kein NFSv4 liefert. Zuerst ein erzwungener Fehler: der Ordner auf web2 ist belegt, sein Beitritt scheitert, nachdem web1
 installiert hat; apply hält an, der Lauf auf web1 wird vom Controller zurückgerollt (Site, Port und Mount sind weg),
 frühere Phasen bleiben (Datenbank, Export). Danach läuft dasselbe apply durch und ist geprüft: jeder Web-Knoten
 antwortet selbst, Anfragen über HAProxy bedienen beide, ein auf web1 veröffentlichter Ordner erscheint auf web2, eine

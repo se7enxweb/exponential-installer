@@ -20,11 +20,11 @@ database, switches on the kernel's DFS cluster (exp:cluster:enable) on the stora
 installation as a join bundle onto the share; every further web node runs after it and unpacks that bundle into the
 same path. Each web node serves the site with Apache or nginx and its own PHP-FPM pool, sends stored images and the
 public cache to the kernel's cluster gateway (index_cluster.php), and keeps the sessions in Valkey on the cache node.
-New recipe node-storage (an NFS export to the private network only, every client squashed to one owner, a fixed fsid; the kernel's NFS server, or NFS-Ganesha with exponential.storage_server=ganesha where the kernel's cannot run); node-cache
+New recipe node-storage (an NFS export to the private network only, every client squashed to one owner); node-cache
 runs the cluster's Valkey on the private address; node-web installs or joins. New actions systemd.unit, fs.mount (a
 systemd mount unit, never /etc/fstab), nfs.export (a file in /etc/exports.d) and exponential.bundle. exp-install
 cluster set <key>=<value> changes the exponential.* settings (version, url, path, port, stack, share, export, sessions,
-install). plan refuses two or more web nodes without a storage or a cache node. HAProxy passes X-Forwarded-For and
+install, storage_host for an NFS server of your own instead of a storage node). plan refuses two or more web nodes without a storage or a cache node. HAProxy passes X-Forwarded-For and
 names the web node that answered in X-Exp-Backend. CI (job cluster-web): five containers; a forced failed web phase is
 rolled back across nodes, then each web node serves, HAProxy uses both, a folder published on one is shown by the
 other, a file stored through the kernel's cluster file handler on one is read on the other, the administrator signs
