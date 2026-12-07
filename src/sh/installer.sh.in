@@ -61,6 +61,7 @@ remove_tree() {
 # then rmdir. It never follows a path outside $EXP_TMP, never prints a refusal, and when something stays, one line
 # names the folder to remove by hand.
 cleanup() {
+    [ -z "${EXP_ACT_PID:-}" ] || kill "$EXP_ACT_PID" 2>/dev/null
     _t=${EXP_TMP:-}
     case "$_t" in
         */exp-install.*|*/tmp.*|*exp-install*) ;;
@@ -196,10 +197,10 @@ fetch_progress() {
             _fill=$((_pct * 30 / 100))
             _bar=$(awk -v f="$_fill" 'BEGIN { for (i = 0; i < 30; i++) printf (i < f ? "#" : ".") }')
             if [ "$_speed" -gt 0 ]; then _eta=$(( (_size - _got) / _speed ))s; else _eta='?'; fi
-            printf '\r\033[35m%s\033[0m %s \033[36m[%s]\033[0m %3d%%  %s / %s  %s/s  ETA %s   ' "$_spin" "$3" "$_bar" "$_pct" \
+            printf '\r\033[K\033[35m%s\033[0m %s \033[36m[%s]\033[0m %3d%%  %s / %s  %s/s  ETA %s' "$_spin" "$3" "$_bar" "$_pct" \
                 "$(human_bytes "$_got")" "$(human_bytes "$_size")" "$(human_bytes "$_speed")" "$_eta" >&2
         else
-            printf '\r\033[35m%s\033[0m %s  %s  %s/s   ' "$_spin" "$3" "$(human_bytes "$_got")" "$(human_bytes "$_speed")" >&2
+            printf '\r\033[K\033[35m%s\033[0m %s  %s  %s/s' "$_spin" "$3" "$(human_bytes "$_got")" "$(human_bytes "$_speed")" >&2
         fi
         sleep 0.2 2>/dev/null || sleep 1
     done
@@ -208,11 +209,73 @@ fetch_progress() {
     _got=$(wc -c <"$2" | tr -d ' ')
     _t=$(( $(date +%s) - _t0 )); [ "$_t" -gt 0 ] || _t=1
     if [ "$_rc" = 0 ]; then
-        printf '\r\033[32mok\033[0m %s: %s in %ss (%s/s)                              \n' "$3" "$(human_bytes "$_got")" "$_t" "$(human_bytes $((_got / _t)))" >&2
+        printf '\r\033[K\033[32mok\033[0m %s: %s in %ss (%s/s)\n' "$3" "$(human_bytes "$_got")" "$_t" "$(human_bytes $((_got / _t)))" >&2
     else
-        printf '\r\033[31mfailed\033[0m %s                                                  \n' "$3" >&2
+        printf '\r\033[K\033[31mfailed\033[0m %s\n' "$3" >&2
     fi
     return "$_rc"
+}
+
+# activity_start LABEL [FILE]: work of unknown length announces itself. On a terminal (live) a spinner with the
+# elapsed time; without one (plain) a line "still working: LABEL (Ns)" every 10 s. activity_stop ends it with
+# "ok LABEL in Ns". With FILE the background loop ends by itself as soon as FILE exists (the launcher creates it
+# when its own interface takes over), prints the ok line and answers with FILE.ack.
+activity_start() {
+    EXP_ACT_LABEL=$1
+    EXP_ACT_T0=$(date +%s)
+    (
+        # never the parent's cleanup: the temporary folder belongs to the main script
+        trap - EXIT
+        trap 'exit 0' TERM
+        _i=0
+        _next=10
+        while :; do
+            _t=$(( $(date +%s) - EXP_ACT_T0 ))
+            if [ -n "${2:-}" ] && [ -f "$2" ]; then
+                activity_done "$_t"
+                : >"$2.ack"
+                exit 0
+            fi
+            if [ "$EXP_PROGRESS" = live ]; then
+                _i=$(( (_i + 1) % 4 ))
+                printf '\r\033[K\033[35m%s\033[0m %s  %ss' "$(printf '%s' '|/-+' | cut -c$((_i + 1)))" "$EXP_ACT_LABEL" "$_t" >&2
+                sleep 0.2 2>/dev/null || sleep 1
+            else
+                if [ "$_t" -ge "$_next" ]; then
+                    say "still working: $EXP_ACT_LABEL (${_t}s)"
+                    _next=$((_next + 10))
+                fi
+                sleep 1
+            fi
+        done
+    ) &
+    EXP_ACT_PID=$!
+}
+
+# activity_done SECONDS: the closing line of an activity
+activity_done() {
+    if [ "$EXP_PROGRESS" = live ]; then
+        printf '\r\033[K\033[32mok\033[0m %s in %ss\n' "$EXP_ACT_LABEL" "$1" >&2
+    else
+        say "ok $EXP_ACT_LABEL in $1s"
+    fi
+}
+
+# activity_stop [quiet]: ends the background loop; the ok line unless quiet (or the loop already printed it)
+activity_stop() {
+    [ -n "${EXP_ACT_PID:-}" ] || return 0
+    if kill -0 "$EXP_ACT_PID" 2>/dev/null; then
+        kill "$EXP_ACT_PID" 2>/dev/null
+        wait "$EXP_ACT_PID" 2>/dev/null
+        if [ "${1:-}" = quiet ]; then
+            [ "$EXP_PROGRESS" != live ] || printf '\r\033[K' >&2
+        else
+            activity_done $(( $(date +%s) - EXP_ACT_T0 ))
+        fi
+    else
+        wait "$EXP_ACT_PID" 2>/dev/null
+    fi
+    EXP_ACT_PID=''
 }
 
 # post_json URL JSON (best effort, never fails the run)
@@ -333,7 +396,9 @@ install_static_php() {
     fetch_progress "$_url" "$EXP_TMP/php.tar.gz" "static PHP $EXP_STATIC_PHP_VERSION" || err "download failed: $_url"
     verify_sha256 "$EXP_TMP/php.tar.gz" "$_sum" php "$_url"
     mkdir -p "$_dir" || err "cannot create $_dir"
-    tar -xzf "$EXP_TMP/php.tar.gz" -C "$_dir" php || err "cannot unpack the static PHP"
+    activity_start "unpacking the static PHP"
+    tar -xzf "$EXP_TMP/php.tar.gz" -C "$_dir" php || { activity_stop quiet; err "cannot unpack the static PHP"; }
+    activity_stop
     chmod 755 "$_dir/php"
     php_qualifies "$_dir/php" || err "the static PHP build does not run here" 2
     EXP_PHP="$_dir/php"
@@ -343,11 +408,13 @@ install_static_php() {
 verify_manifest() {
     _url="$EXP_BASE/api/v1/manifest?channel=$EXP_CHANNEL"
     _sig_url="$EXP_BASE/api/v1/manifest.minisig?channel=$EXP_CHANNEL"
-    fetch "$_url" "$EXP_TMP/manifest.json" || err "cannot fetch the manifest ($_url)"
-    fetch "$_sig_url" "$EXP_TMP/manifest.json.minisig" || err "cannot fetch the manifest signature"
+    activity_start "checking the signed manifest"
+    fetch "$_url" "$EXP_TMP/manifest.json" || { activity_stop quiet; err "cannot fetch the manifest ($_url)"; }
+    fetch "$_sig_url" "$EXP_TMP/manifest.json.minisig" || { activity_stop quiet; err "cannot fetch the manifest signature"; }
     if have minisign; then
         printf 'untrusted comment: exp-install release key\n%s\n' "$EXP_PUBKEY" >"$EXP_TMP/minisign.pub"
         if ! minisign -Vqm "$EXP_TMP/manifest.json" -p "$EXP_TMP/minisign.pub" -x "$EXP_TMP/manifest.json.minisig" >/dev/null 2>&1; then
+            activity_stop quiet
             report_failure signature manifest "$_url" "" "$(sha256_of "$EXP_TMP/manifest.json")"
             err "the manifest signature is not valid (minisign). Nothing was installed." 3
         fi
@@ -356,9 +423,11 @@ verify_manifest() {
         _mode=verify
     fi
     if ! _line=$("$EXP_PHP" "$EXP_TMP/verify.php" "$EXP_TMP/manifest.json" "$EXP_TMP/manifest.json.minisig" "$EXP_PUBKEY" "$EXP_CHANNEL" "$_mode"); then
+        activity_stop quiet
         report_failure signature manifest "$_url" "" "$(sha256_of "$EXP_TMP/manifest.json")"
         err "the manifest did not verify. Nothing was installed." 3
     fi
+    activity_stop
     EXP_LAUNCHER_URL=$(printf '%s' "$_line" | cut -d' ' -f1)
     EXP_LAUNCHER_SUM=$(printf '%s' "$_line" | cut -d' ' -f2)
     EXP_LAUNCHER_VERSION=$(printf '%s' "$_line" | cut -d' ' -f3)
@@ -442,6 +511,15 @@ main() {
     for _a in "$@"; do
         case "$_a" in --keep-launcher) _keep=yes ;; --dry-run) _dry=yes ;; esac
     done
+    # the launcher's first seconds (PHP loads it, then it looks at this host: listening ports, databases, the
+    # terminal) print nothing of their own: a spinner covers them until the launcher says its interface takes over.
+    # Only a launcher that knows EXP_INSTALL_STARTED_FILE says so; an older one gets no spinner over its screen.
+    EXP_ACT_PID=''
+    if [ "$_cmd" = install ] && grep -q EXP_INSTALL_STARTED_FILE "$EXP_HOME/bin/exp-install.phar" 2>/dev/null; then
+        EXP_INSTALL_STARTED_FILE="$EXP_TMP/launcher.started"
+        export EXP_INSTALL_STARTED_FILE
+        activity_start "starting exp-install (checking this host)" "$EXP_INSTALL_STARTED_FILE"
+    fi
     if [ "$EXP_TTY" = yes ]; then
         # curl | sh: stdin is the script; the interface reads the terminal
         "$EXP_HOME/bin/exp-install" "$_cmd" "$@" </dev/tty
@@ -449,6 +527,7 @@ main() {
         "$EXP_HOME/bin/exp-install" "$_cmd" "$@"
     fi
     _rc=$?
+    activity_stop quiet
     if [ "$_cmd" = uninstall ] && [ "$_rc" = 0 ] && [ "$_dry" = no ] && [ "$_keep" = no ]; then
         # the site is gone: the installer's own launcher, static PHP and download cache go too (the journals stay as
         # the record of what was done); --keep-launcher keeps them
