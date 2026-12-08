@@ -8,7 +8,7 @@
 │   │        │  │        │                                                                                             │
 │   └────────┘  └────────┘                                                                                             │
 │                                                                                                                      │
-│ ▌ Exponential Installer 0.0.0.9                                                                                      │
+│ ▌ Exponential Installer 1.2.3                                                                                        │
 │   One command from an empty machine to a running Exponential site: it finds or brings PHP, checks every download     │
 │   against a signed manifest, gets Exponential (dev-main by default), runs the setup wizard with the site package     │
 │   you choose, serves the site (Velocity, Apache, nginx, Caddy, OpenLiteSpeed, IIS or PHP's own server), sets up      │

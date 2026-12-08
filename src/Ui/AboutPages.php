@@ -63,7 +63,7 @@ final class AboutPages
      * @param list<array{name:string,summary:string,description:string,thumbnail:string}> $packages site packages of the index
      * @return list<array{title:string,lines:list<string>}>
      */
-    public static function about(array $packages, string $exponentialVersion = ''): array
+    public static function about(array $packages, string $exponentialVersion = '', string $installerVersion = Version::VERSION): array
     {
         $links = [];
         foreach (self::LINKS as $label => $url) {
@@ -77,7 +77,7 @@ final class AboutPages
             $site[] = 'The package index did not answer (offline?): exp-install packages lists them when it does.';
         }
         return [
-            ['title' => 'Exponential Installer ' . Version::VERSION, 'lines' => self::para([
+            ['title' => 'Exponential Installer ' . $installerVersion, 'lines' => self::para([
                 'One command from an empty machine to a running Exponential site: it finds or brings PHP, checks every',
                 'download against a signed manifest, gets Exponential' . ($exponentialVersion !== '' ? " ($exponentialVersion by default)" : '') . ', runs the setup wizard with',
                 'the site package you choose, serves the site (Velocity, Apache, nginx, Caddy, OpenLiteSpeed, IIS or',

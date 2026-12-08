@@ -71,7 +71,7 @@ final class TuiSnapshotTest extends TestCase
             $s->pageTitle = ucfirst($screen);
             $s->pageSections = $screen === 'about'
                 ? \Exponential\Installer\Ui\AboutPages::about([['name' => 'sevenx_multisite_react', 'summary' => '7x MultiSite Default Installation (React media design)', 'description' => '', 'thumbnail' => ''],
-                    ['name' => 'plain_site', 'summary' => 'Plain site', 'description' => '', 'thumbnail' => '']], 'dev-main')
+                    ['name' => 'plain_site', 'summary' => 'Plain site', 'description' => '', 'thumbnail' => '']], 'dev-main', '1.2.3')
                 : \Exponential\Installer\Ui\AboutPages::credits(['installer' => ['packages' => [['name' => 'symfony/console', 'license' => 'MIT', 'description' => 'Eases the creation of beautiful and testable command line interfaces']], 'contributors' => ['7x']],
                     'kernel' => ['packages' => [['name' => 'se7enxweb/expui', 'license' => 'GPL-2.0-or-later', 'description' => 'The admin UI']], 'contributors' => ['Ada Example', 'Bo Example']]]);
             $s->pageScroll = $screen === 'credits' ? 3 : 0;
