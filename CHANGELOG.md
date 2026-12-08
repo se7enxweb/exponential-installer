@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.11
+
 Fixed: installer.sh 0.0.0.10 could stop right after "ok starting exp-install" on some shells (bash as sh): a spinner
 subshell killed at once ran the script's cleanup and took the temporary folder away, so the launcher download
 failed and nothing more was shown. The spinner is now its own process, which never runs the script's cleanup.
