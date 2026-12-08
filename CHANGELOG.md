@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.8
+
 Fixed: The line that ends a download on a terminal clears the rest of the line, so no old progress text
 ("2.6 MB/s  ETA 0s") stays behind the "ok" line (installer.sh, install.ps1).
 Updated: Nothing waits silently after the launcher download. The signed manifest check, unpacking a static PHP and
