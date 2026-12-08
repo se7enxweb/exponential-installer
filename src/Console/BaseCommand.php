@@ -230,6 +230,14 @@ abstract class BaseCommand extends Command
                 $out->writeln($line);
             }
         }
+        if (!$dry) {
+            // the record of the run, in the shell's scrollback and in files (never a password): copy it from here
+            $text = \Exponential\Installer\Run\Summary::text($result, $plan, $this->kernel->facts(), $summary, $journal->file);
+            $files = \Exponential\Installer\Run\Summary::save($text, $result, is_string($plan->parameters['path'] ?? null) ? $plan->parameters['path'] : null);
+            $out->writeln('');
+            $out->write($text, false, OutputInterface::OUTPUT_RAW);
+            $out->writeln($files !== [] ? 'Summary saved: ' . implode(' and ', $files) : 'Summary not saved (no writable folder).');
+        }
         return self::exitOf($result);
         }
 }

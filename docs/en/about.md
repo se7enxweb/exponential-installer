@@ -17,3 +17,17 @@ shape without colour.
 
 The credits data is `src/Ui/credits.json`, written by `bin/credits --kernel=<checkout of the kernel>` before a
 release.
+
+## Keys and the run record
+
+On every screen of the full-screen installer: Esc (or Alt+Left) goes back one level; on menus, lists and pages
+Backspace and Left do too (in text input they edit the text); q closes a page and, on the main menu, asks before it
+quits; Ctrl+C quits cleanly. Going back from a question of the custom install shows the question before it with the
+answer you gave; going back from the first question returns to the menu. The footer of each screen lists its keys.
+
+After every run the full screen is left and a plain-text record is printed to the shell, where it stays to be
+selected and copied: what was installed where, the URLs, the login name, the file with the password (the password
+itself is shown once, on the first install, and never in the record), each step with its result and time, an error
+with the journal, and the next steps. The record is kept in the install's var/log and in the installer's history
+folder: `exp-install history` lists the runs, `exp-install history --last` (or a number, or a run id) prints one
+again, `--json` for scripts.

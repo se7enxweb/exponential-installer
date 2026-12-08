@@ -17,3 +17,18 @@ das Box-Zeichen behält seine Form auch ohne Farbe.
 
 Die Daten der Credits stehen in `src/Ui/credits.json`, geschrieben von `bin/credits --kernel=<Checkout des Kernels>`
 vor einem Release.
+
+## Tasten und das Protokoll eines Laufs
+
+Auf jedem Bildschirm des Vollbild-Installers: Esc (oder Alt+Links) geht eine Ebene zurück; in Menüs, Listen und
+Seiten auch Rücktaste und Links (in Texteingaben bearbeiten sie den Text); q schließt eine Seite und fragt im
+Hauptmenü vor dem Beenden; Strg+C beendet sauber. Zurück aus einer Frage der benutzerdefinierten Installation zeigt
+die Frage davor mit der gegebenen Antwort; zurück aus der ersten Frage führt ins Menü. Die Fußzeile jedes Bildschirms
+nennt seine Tasten.
+
+Nach jedem Lauf verlässt der Installer das Vollbild und gibt ein Protokoll als Text in der Shell aus, wo es zum
+Markieren und Kopieren stehen bleibt: was wohin installiert wurde, die URLs, der Anmeldename, die Datei mit dem
+Passwort (das Passwort selbst erscheint einmal, bei der ersten Installation, und nie im Protokoll), jeder Schritt mit
+Ergebnis und Dauer, ein Fehler mit dem Journal und die nächsten Schritte. Das Protokoll liegt in var/log der
+Installation und im Verlaufsordner des Installers: `exp-install history` listet die Läufe, `exp-install history
+--last` (oder eine Nummer oder Lauf-ID) gibt eines erneut aus, `--json` für Skripte.

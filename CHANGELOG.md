@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+Fixed: installer.sh 0.0.0.10 could stop right after "ok starting exp-install" on some shells (bash as sh): a spinner
+subshell killed at once ran the script's cleanup and took the temporary folder away, so the launcher download
+failed and nothing more was shown. The spinner is now its own process, which never runs the script's cleanup.
+Fixed: A signal sent by one of the installer's own children (a server stopping its process group, a pkill) was
+taken for Ctrl-C and ended steps such as serve or cron with "user.abort". Only Ctrl-C at the terminal, a signal from
+outside the installer's processes, or the full screen's own Ctrl-C key stop a run now.
+Fixed: The administrator password was printed again on every rerun. It is shown on the first install only; a rerun
+names the 0600 file that holds it. It is never in the journal, the report or the run record.
+Fixed: Temporary folders were left in /tmp on hosts that guard rm and rmdir (7x nodes): the cleanup uses 7x-rm there.
+Updated: A rerun says at which step it continues and how many steps before it are done (and the journal records it).
+Added: Back everywhere in the full screen and the questions: Esc and Alt+Left go back one level; on menus, lists
+and pagers Backspace and Left too (in text input they edit); q closes a page and asks before quitting from the main
+menu; Ctrl+C quits cleanly. Going back from a question of the custom install returns to the one before it with the
+earlier answer; from the first question, to the menu. Every screen shows its keys in the footer (an ASCII fallback
+without UTF-8).
+Added: After every run (OK, failed or stopped) the full screen is left and a plain-text record is printed to the
+shell: installer version, date, host, Exponential version, site package, database, path, URLs, login name, the file
+with the password (never the password), every step with its result and time, the error with the journal, and the next
+steps. It is saved in the install's var/log and in the installer's history folder; exp-install history lists the
+runs and prints any of them again (--last, a number or a run id, --json).
+Updated: The About and Credits pages show the mark of the exponential.earth header: two squares, the orange one in
+front and to the lower right of the light one, with dark outlines, in the proportions of its SVG (outlines only
+without colour).
 ## 0.0.0.10
 
 Added: About and Credits. exp-install about and exp-install credits, and About and Credits in the full-screen menu,
