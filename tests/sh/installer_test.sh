@@ -67,7 +67,8 @@ else
 fi
 
 # 6. nothing silent after the download: the manifest check and the launcher's start announce themselves (plain)
-if grep -q 'exp-install: ok checking the signed manifest in [0-9]*s' "$WORK/good.log" && grep -q 'exp-install: ok starting exp-install (checking this host) in [0-9]*s' "$WORK/good.log"; then
+if grep -q 'exp-install: ok checking the signed manifest in [0-9]*s' "$WORK/good.log" && grep -q 'exp-install: ok starting exp-install (checking this host) in [0-9]*s' "$WORK/good.log" \
+    && [ "$(grep -n -e '^exp-install: ok starting exp-install' -e '^Exponential Installer' "$WORK/good.log" | head -1 | cut -d: -f2-)" != 'Exponential Installer' ]; then
     pass "$SH: plain: the steps after the download say ok"
 else
     fail "$SH: plain ok lines"; head -12 "$WORK/good.log"

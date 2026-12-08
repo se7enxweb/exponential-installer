@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Fixed: Without a terminal, installer.sh answers the launcher's hand-over within a fifth of a second (it checked once
+a second, so the launcher could stop waiting first and the "ok starting exp-install" line came after its first lines).
+
 ## 0.0.0.8
 
 Fixed: The line that ends a download on a terminal clears the rest of the line, so no old progress text

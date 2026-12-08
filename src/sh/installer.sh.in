@@ -245,7 +245,8 @@ activity_start() {
                     say "still working: $EXP_ACT_LABEL (${_t}s)"
                     _next=$((_next + 10))
                 fi
-                sleep 1
+                # as often as the spinner: the launcher waits at most a second for the answer to its hand-over
+                sleep 0.2 2>/dev/null || sleep 1
             fi
         done
     ) &
