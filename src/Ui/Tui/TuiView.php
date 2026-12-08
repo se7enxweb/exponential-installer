@@ -49,6 +49,7 @@ final class TuiView
             'mode' => $this->layout($height, $this->mode()),
             'recipe' => $this->layout($height, $this->recipeMenu()),
             'done' => $this->layout($height, $this->done()),
+            'page' => $this->layout($height, $this->page($width, $height)),
             // a question before the work starts ("Run these 9 steps?") must be on the screen, never only in state
             default => $this->s->question !== null ? $this->layout($height, $this->confirmPane()) : $this->layout($height, $this->work($width)),
         };
@@ -124,6 +125,7 @@ final class TuiView
         ));
         $keys = match ($this->s->screen) {
             'mode', 'recipe' => '↑↓ choose  ⏎ select  ? help  q quit',
+            'page' => '↑↓ scroll  space/b page  g top  q or ⏎ close',
             'done' => '⏎ close  ? help',
             default => 'tab focus  l log  z zoom  ↑↓ scroll  ? help  q quit',
         };
@@ -154,6 +156,37 @@ final class TuiView
         $lines[] = Line::fromSpan(Span::styled('Exponential Installer', $this->st('ink', true)))->alignment(HorizontalAlignment::Center);
         $lines[] = Line::fromSpan(Span::styled('install, log in, go live', $this->st('muted')))->alignment(HorizontalAlignment::Center);
         return ParagraphWidget::fromLines(...$lines);
+    }
+
+    /** About / Credits: the box mark, then each section's heading and its lines, wrapped, scrolled as a pager. */
+    private function page(int $width, int $height): Widget
+    {
+        $wrap = max(20, $width - 8);
+        $lines = [];
+        if ($this->s->pageArt) {
+            $lines[] = Line::fromString('');
+            foreach (\Exponential\Installer\Ui\AboutPages::boxes($this->s->utf8, $this->s->colors > 0) as $row) {
+                $spans = [Span::fromString('  ')];
+                foreach ($row as [$text, $role]) {
+                    $spans[] = Span::styled($text, $role === 'ink' ? Style::default() : $this->st($role, true));
+                }
+                $lines[] = Line::fromSpans(...$spans);
+            }
+        }
+        foreach ($this->s->pageSections as $sec) {
+            $lines[] = Line::fromString('');
+            $lines[] = Line::fromSpan(Span::styled(($this->s->utf8 ? '▌ ' : '# ') . $sec['title'], $this->st('accent', true)));
+            foreach ($sec['lines'] as $text) {
+                foreach (\Exponential\Installer\Ui\AboutPages::wrap($text, $wrap) as $part) {
+                    $lines[] = Line::fromSpan(Span::styled('  ' . $part, $this->st('ink')));
+                }
+            }
+        }
+        $visible = max(1, $height - 4);
+        $offset = min($this->s->pageScroll, max(0, count($lines) - $visible));
+        $shown = array_slice($lines, $offset, $visible);
+        $pos = count($lines) > $visible ? sprintf(' %d-%d of %d', $offset + 1, $offset + count($shown), count($lines)) : '';
+        return $this->pane($this->s->pageTitle . $pos, ParagraphWidget::fromLines(...$shown), true);
     }
 
     private function mode(): Widget

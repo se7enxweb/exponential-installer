@@ -1,0 +1,870 @@
+{
+    "installer": {
+        "packages": [
+            {
+                "name": "laravel/prompts",
+                "license": "MIT",
+                "description": "Add beautiful and user-friendly forms to your command-line applications."
+            },
+            {
+                "name": "php-tui/cassowary",
+                "license": "MIT",
+                "description": "PHP TUI"
+            },
+            {
+                "name": "php-tui/php-tui",
+                "license": "MIT",
+                "description": "Comprehensive TUI library heavily influenced by Ratatui"
+            },
+            {
+                "name": "php-tui/term",
+                "license": "MIT",
+                "description": "comprehensive low level terminal control"
+            },
+            {
+                "name": "psr/container",
+                "license": "MIT",
+                "description": "Common Container Interface (PHP FIG PSR-11)"
+            },
+            {
+                "name": "symfony/console",
+                "license": "MIT",
+                "description": "Eases the creation of beautiful and testable command line interfaces"
+            },
+            {
+                "name": "symfony/deprecation-contracts",
+                "license": "MIT",
+                "description": "A generic function and convention to trigger deprecation notices"
+            },
+            {
+                "name": "symfony/polyfill-ctype",
+                "license": "MIT",
+                "description": "Symfony polyfill for ctype functions"
+            },
+            {
+                "name": "symfony/polyfill-intl-grapheme",
+                "license": "MIT",
+                "description": "Symfony polyfill for intl's grapheme_* functions"
+            },
+            {
+                "name": "symfony/polyfill-intl-normalizer",
+                "license": "MIT",
+                "description": "Symfony polyfill for intl's Normalizer class and related functions"
+            },
+            {
+                "name": "symfony/polyfill-mbstring",
+                "license": "MIT",
+                "description": "Symfony polyfill for the Mbstring extension"
+            },
+            {
+                "name": "symfony/process",
+                "license": "MIT",
+                "description": "Executes commands in sub-processes"
+            },
+            {
+                "name": "symfony/service-contracts",
+                "license": "MIT",
+                "description": "Generic abstractions related to writing services"
+            },
+            {
+                "name": "symfony/string",
+                "license": "MIT",
+                "description": "Provides an object-oriented API to strings and deals with bytes, UTF-8 code points and ..."
+            },
+            {
+                "name": "symfony/yaml",
+                "license": "MIT",
+                "description": "Loads and dumps YAML files"
+            }
+        ],
+        "contributors": [
+            "7x"
+        ]
+    },
+    "kernel": {
+        "packages": [
+            {
+                "name": "doctrine/deprecations",
+                "license": "MIT",
+                "description": "A small layer on top of trigger_error(E_USER_DEPRECATED) or PSR-3 logging with options ..."
+            },
+            {
+                "name": "google/recaptcha",
+                "license": "BSD-3-Clause",
+                "description": "Client library for reCAPTCHA, a free service that protects websites from spam and abuse."
+            },
+            {
+                "name": "mcp/sdk",
+                "license": "Apache-2.0",
+                "description": "Model Context Protocol SDK for Client and Server applications in PHP"
+            },
+            {
+                "name": "nyholm/psr7",
+                "license": "MIT",
+                "description": "A fast PHP7 implementation of PSR-7"
+            },
+            {
+                "name": "opis/json-schema",
+                "license": "Apache-2.0",
+                "description": "Json Schema Validator for PHP"
+            },
+            {
+                "name": "opis/string",
+                "license": "Apache-2.0",
+                "description": "Multibyte strings as objects"
+            },
+            {
+                "name": "opis/uri",
+                "license": "Apache-2.0",
+                "description": "Build, parse and validate URIs and URI-templates"
+            },
+            {
+                "name": "php-http/discovery",
+                "license": "MIT",
+                "description": "Finds and installs PSR-7, PSR-17, PSR-18 and HTTPlug implementations"
+            },
+            {
+                "name": "phpdocumentor/reflection-common",
+                "license": "MIT",
+                "description": "Common reflection classes used by phpdocumentor to reflect the code structure"
+            },
+            {
+                "name": "phpdocumentor/reflection-docblock",
+                "license": "MIT",
+                "description": "With this component, a library can provide support for annotations via DocBlocks or oth..."
+            },
+            {
+                "name": "phpdocumentor/type-resolver",
+                "license": "MIT",
+                "description": "A PSR-5 based resolver of Class names, Types and Structural Element Names"
+            },
+            {
+                "name": "phpstan/phpdoc-parser",
+                "license": "MIT",
+                "description": "PHPDoc parser with support for nullable, intersection and generic types"
+            },
+            {
+                "name": "psr/clock",
+                "license": "MIT",
+                "description": "Common interface for reading the clock."
+            },
+            {
+                "name": "psr/container",
+                "license": "MIT",
+                "description": "Common Container Interface (PHP FIG PSR-11)"
+            },
+            {
+                "name": "psr/event-dispatcher",
+                "license": "MIT",
+                "description": "Standard interfaces for event handling."
+            },
+            {
+                "name": "psr/http-client",
+                "license": "MIT",
+                "description": "Common interface for HTTP clients"
+            },
+            {
+                "name": "psr/http-factory",
+                "license": "MIT",
+                "description": "PSR-17: Common interfaces for PSR-7 HTTP message factories"
+            },
+            {
+                "name": "psr/http-message",
+                "license": "MIT",
+                "description": "Common interface for HTTP messages"
+            },
+            {
+                "name": "psr/http-server-handler",
+                "license": "MIT",
+                "description": "Common interface for HTTP server-side request handler"
+            },
+            {
+                "name": "psr/http-server-middleware",
+                "license": "MIT",
+                "description": "Common interface for HTTP server-side middleware"
+            },
+            {
+                "name": "psr/log",
+                "license": "MIT",
+                "description": "Common interface for logging libraries"
+            },
+            {
+                "name": "se7enxweb/bccie",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension that exports the information collected by forms to CSV and SYLK (..."
+            },
+            {
+                "name": "se7enxweb/bcgooglesitemaps",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension which provides cronjob scripts to generate complex website sitema..."
+            },
+            {
+                "name": "se7enxweb/bcwebsitestatistics",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Legacy extension BC Website Statistics allows a website to collect page vie..."
+            },
+            {
+                "name": "se7enxweb/birthday",
+                "license": "GPL-2.0-or-later",
+                "description": "This datatype stores the date in the format of YYYY-MM-DD in the data_text field"
+            },
+            {
+                "name": "se7enxweb/cjw_newsletter",
+                "license": "GPL-2.0-or-later",
+                "description": "CJW Newsletter, the newsletter system of Exponential: lists, editions and articles as c..."
+            },
+            {
+                "name": "se7enxweb/cjw_themes_jumper",
+                "license": "GPL-2.0-or-later",
+                "description": "CJW Themes Jumper: the design starter for Exponential, served by the starter siteaccess..."
+            },
+            {
+                "name": "se7enxweb/cjw_tmv",
+                "license": "GPL-2.0-or-later",
+                "description": "CJW TMV event feed: the events of the Tourismusverband Mecklenburg-Vorpommern event dat..."
+            },
+            {
+                "name": "se7enxweb/enhancedezbinaryfile",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Legacy extension which provides a simple solution for extending the default..."
+            },
+            {
+                "name": "se7enxweb/enhancedselection2",
+                "license": "GPL-2.0-only",
+                "description": "The Enhanced Selection type was initially based on the standard Exponential Selection (..."
+            },
+            {
+                "name": "se7enxweb/exp_adminui",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Admin UI: the Admin UI look and layout (ported from Netgen Admin UI) for th..."
+            },
+            {
+                "name": "se7enxweb/exp_app_store",
+                "license": "GPL-2.0-or-later",
+                "description": "The App Store of Exponential: find apps on Packagist.org and other sources, see what th..."
+            },
+            {
+                "name": "se7enxweb/exp_code",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Code: the code and template workbench of the Exponential administration, at..."
+            },
+            {
+                "name": "se7enxweb/exp_enhanced_link",
+                "license": "GPL-2.0-or-later",
+                "description": "Enhanced Link eZ4 datatype for Exponential 6.x, ported from the Netgen Ibexa field type."
+            },
+            {
+                "name": "se7enxweb/exp_oe_tiptap",
+                "license": "GPL-2.0-or-later",
+                "description": "A Tiptap based online editor for ezxmltext fields in Exponential 6, switchable on the f..."
+            },
+            {
+                "name": "se7enxweb/exp_request_shield",
+                "license": "GPL-2.0-or-later",
+                "description": "request-shield for Exponential: a mini web application firewall that decides every requ..."
+            },
+            {
+                "name": "se7enxweb/expai",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Intelligence: a provider-neutral AI writing assistant for the Exponential 6..."
+            },
+            {
+                "name": "se7enxweb/expchangeclass",
+                "license": "GPL-2.0-or-later",
+                "description": "expChangeClass - change an existing content object's content class, mapping each attrib..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-archive",
+                "license": "Apache-2.0",
+                "description": "The component allows you to create, modify, and extract archive files of various format..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-authentication",
+                "license": "Apache-2.0",
+                "description": "The purpose of the Authentication component is to provide support for different means o..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-base",
+                "license": "Apache-2.0",
+                "description": "The Base package provides the basic infrastructure that all packages rely on. Therefore..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-cache",
+                "license": "Apache-2.0",
+                "description": "A solution for caching, supporting multiple backends allowing you to specify the best p..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-configuration",
+                "license": "Apache-2.0",
+                "description": "A component that allows you to use configuration files in different formats. The format..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-console-tools",
+                "license": "Apache-2.0",
+                "description": "A set of classes to do different actions with the console (also called shell). It can r..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-database",
+                "license": "Apache-2.0",
+                "description": "A lightweight database layer on top of PHP's PDO that allows you to utilize a database ..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-debug",
+                "license": "Apache-2.0",
+                "description": "This component provides a set of classes that help you to debug an application. It prov..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-event-log",
+                "license": "Apache-2.0",
+                "description": "Allows you to log events or audit trails into files or other storage spaces in differen..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-feed",
+                "license": "Apache-2.0",
+                "description": "This component handles parsing and creating RSS1, RSS2 and ATOM feeds, with support for..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-image-analysis",
+                "license": "Apache-2.0",
+                "description": "This class allows you to analyse image files in different ways. At least the MIME type ..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-image-conversion",
+                "license": "Apache-2.0",
+                "description": "A set of classes to apply different filters on images, such as colour changes, resizing..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-mail",
+                "license": "Apache-2.0",
+                "description": "The component allows you construct and/or parse Mail messages conforming to the mail st..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-mvc-tools",
+                "license": "Apache-2.0",
+                "description": "The MvcTools component provides functionality for request parsing, routing, dispatching..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-persistent-object",
+                "license": "Apache-2.0",
+                "description": "This component allows you to store an arbitrary data structures to a fixed database tab..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-signal-slot",
+                "license": "Apache-2.0",
+                "description": "The SignalSlot component implements a mechanism for inter and intra object communicatio..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-system-information",
+                "license": "Apache-2.0",
+                "description": "Provides access to common system variables, such as CPU type and speed, and the availab..."
+            },
+            {
+                "name": "se7enxweb/expcomponents-webdav",
+                "license": "Apache-2.0",
+                "description": "This component allows you to set up and run your own WebDAV (RFC 2518) server, to enabl..."
+            },
+            {
+                "name": "se7enxweb/explayouts",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Layouts - visual page builder for Exponential Legacy / Exponential 6"
+            },
+            {
+                "name": "se7enxweb/explayouts-api",
+                "license": "GPL-2.0-or-later",
+                "description": "Public PHP API adapters bridging Exponential content to Exponential Layouts for Exponen..."
+            },
+            {
+                "name": "se7enxweb/explayouts-content-browser",
+                "license": "GPL-2.0-or-later",
+                "description": "Content browser backend for selecting content items in Exponential Layouts on Exponenti..."
+            },
+            {
+                "name": "se7enxweb/explayouts-content-browser-core",
+                "license": "GPL-2.0-or-later",
+                "description": "Content browser core backend services for Exponential Layouts on Exponential Legacy / E..."
+            },
+            {
+                "name": "se7enxweb/explayouts-content-browser-ui",
+                "license": "GPL-2.0-or-later",
+                "description": "Server-rendered content browser UI for Exponential Layouts on Exponential Legacy / Expo..."
+            },
+            {
+                "name": "se7enxweb/explayouts-core",
+                "license": "GPL-2.0-or-later",
+                "description": "Core domain layer of Exponential Layouts for Exponential CMS."
+            },
+            {
+                "name": "se7enxweb/explayouts-relation-list-query",
+                "license": "GPL-2.0-or-later",
+                "description": "Relation list collection query handlers for Exponential Layouts on Exponential Legacy /..."
+            },
+            {
+                "name": "se7enxweb/explayouts-site-api",
+                "license": "GPL-2.0-or-later",
+                "description": "Site API bridge between Exponential Layouts and expsite_api on Exponential Legacy / Exp..."
+            },
+            {
+                "name": "se7enxweb/explayouts-standard",
+                "license": "GPL-2.0-or-later",
+                "description": "Standard block handler set of Exponential Layouts for Exponential CMS."
+            },
+            {
+                "name": "se7enxweb/explayouts-tags-query",
+                "license": "GPL-2.0-or-later",
+                "description": "Tags collection query handler for Exponential Layouts on Exponential Legacy / Exponenti..."
+            },
+            {
+                "name": "se7enxweb/explayouts-ui",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Layouts UI - Admin user interface for Exponential Layouts"
+            },
+            {
+                "name": "se7enxweb/explayouts-ui-api",
+                "license": "GPL-2.0-or-later",
+                "description": "JSON HTTP API and SPA shell for the Exponential Layouts admin UI, served under /explayo..."
+            },
+            {
+                "name": "se7enxweb/exponential-editor-assets",
+                "license": "MIT, CC-BY-4.0",
+                "description": "The browser libraries of Exponential Code (Monaco Editor, codicons, xterm.js, Yjs, Code..."
+            },
+            {
+                "name": "se7enxweb/exponential-legacy-installer",
+                "license": "GPL-2.0",
+                "description": "Installer for Exponential (legacy) extensions and the legacy kernel itself."
+            },
+            {
+                "name": "se7enxweb/exponential-php-floor",
+                "license": "GPL-2.0-or-later",
+                "description": "Lets Exponential 6.0.15 and later install on every PHP version it supports (7.4 to 8.5)..."
+            },
+            {
+                "name": "se7enxweb/exponential-velocity",
+                "license": "MIT",
+                "description": "Pure-PHP Web Server. No NGinX or PHP-FPM needed. Handle 10x more traffic instead!"
+            },
+            {
+                "name": "se7enxweb/exppaystack",
+                "license": "GPL-2.0-or-later",
+                "description": "Paystack payment gateway for the Exponential shop: inline Paystack checkout (cards, M-P..."
+            },
+            {
+                "name": "se7enxweb/expquery-translator",
+                "license": "GPL-2.0-or-later",
+                "description": "Galach search query parser and node filter for Exponential CMS. Ported from netgen/quer..."
+            },
+            {
+                "name": "se7enxweb/expqueue",
+                "license": "GPL-2.0-or-later",
+                "description": "The Exponential job queue: a generic, database-backed job queue with priority classes, ..."
+            },
+            {
+                "name": "se7enxweb/expsite-api",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Site API. Replaces Netgen's Ibexa Site API with simple PHP services over th..."
+            },
+            {
+                "name": "se7enxweb/expsite-app",
+                "license": "GPL-2.0-or-later",
+                "description": "Application-level design override and per-project customization holder for Exponential ..."
+            },
+            {
+                "name": "se7enxweb/expsite-core",
+                "license": "GPL-2.0-or-later",
+                "description": "Site helper classes (breadcrumb path, redirect, mail) for Exponential CMS. Ported from ..."
+            },
+            {
+                "name": "se7enxweb/expsite-data-media",
+                "license": "GPL-2.0-or-later",
+                "description": "Media demo content data pack (SQLite delta SQL and binary storage payload) for Exponent..."
+            },
+            {
+                "name": "se7enxweb/expsite-installer",
+                "license": "GPL-2.0-or-later",
+                "description": "One-command site installer for Exponential CMS: activates the Layouts and site extensio..."
+            },
+            {
+                "name": "se7enxweb/expui",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential UI: the jQuery 4 API (Exp.*) that delivers the admin's and the site designs..."
+            },
+            {
+                "name": "se7enxweb/expwt",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential website sidebar: edit, create and arrange content on the site's own pages, ..."
+            },
+            {
+                "name": "se7enxweb/ezauthorize",
+                "license": "GPL-2.0+",
+                "description": "eZ Publish Legacy extension eZ Authorize is a complete eZ Publish webshop payment gatew..."
+            },
+            {
+                "name": "se7enxweb/ezautosave",
+                "license": "GPL-2.0-or-later",
+                "description": "Content editing autosave extension for Exponential Legacy"
+            },
+            {
+                "name": "se7enxweb/ezdemo",
+                "license": "GPL-2.0-or-later",
+                "description": "eZ Publish Legacy Demo Website extension"
+            },
+            {
+                "name": "se7enxweb/ezflow",
+                "license": "GPL-2.0-or-later",
+                "description": "eZ Publish Legacy Flow extension"
+            },
+            {
+                "name": "se7enxweb/ezgmaplocation",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Google Mapping Location solution within an extension"
+            },
+            {
+                "name": "se7enxweb/ezie",
+                "license": "GPL-2.0-or-later",
+                "description": "An image editor for simple and usual image modifications integrated in the editing inte..."
+            },
+            {
+                "name": "se7enxweb/ezmbpaex",
+                "license": "GPL-2.0",
+                "description": "eZ Publish Legacy Extension that provides functionality for password expiration and val..."
+            },
+            {
+                "name": "se7enxweb/ezmultiupload",
+                "license": "GPL-2.0-or-later",
+                "description": "Multi-upload extension for Exponential Legacy"
+            },
+            {
+                "name": "se7enxweb/ezodf",
+                "license": "GPL-2.0-or-later",
+                "description": "Documents in and out of Exponential: imports Word, OpenDocument, RTF, PDF, Markdown, HT..."
+            },
+            {
+                "name": "se7enxweb/ezoracle",
+                "license": "GPL-2.0-or-later",
+                "description": "Oracle database driver for Exponential CMS (PHP 8, oci8)"
+            },
+            {
+                "name": "se7enxweb/ezownerchange",
+                "license": "GPL-2.0-or-later",
+                "description": "ezownerchange changes the owner of content objects in Exponential: one object or a whol..."
+            },
+            {
+                "name": "se7enxweb/ezpaypal",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension which provides for real time payment processing for ecommerce web..."
+            },
+            {
+                "name": "se7enxweb/ezprestapi",
+                "license": "GPL-2.0-or-later",
+                "description": "The Exponential REST content API, versions 1 and 2 in one extension: list, read, create..."
+            },
+            {
+                "name": "se7enxweb/ezstarrating",
+                "license": "GPL-2.0-or-later",
+                "description": "eZ Star Rating is an extension that allows the addition of a rating system to Exponenti..."
+            },
+            {
+                "name": "se7enxweb/eztags",
+                "license": "GPL-2.0-or-later",
+                "description": "eZ Tags LS: taxonomy management for Exponential. A tag tree with synonyms and translati..."
+            },
+            {
+                "name": "se7enxweb/ezupdate",
+                "license": "GPL-2.0-or-later",
+                "description": "Composer updates and installs, packagist.org browsing and the Composer and Exponential ..."
+            },
+            {
+                "name": "se7enxweb/ezurlmultisite",
+                "license": "GPL-2.0-or-later",
+                "description": "Multisite-aware ezurl template operator for Exponential: links to content of another si..."
+            },
+            {
+                "name": "se7enxweb/ezwebin",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Legacy website interface extension"
+            },
+            {
+                "name": "se7enxweb/git_manager",
+                "license": "GPL-2.0-or-later",
+                "description": "Git Manager for Exponential: check out branches and commits, compare with the upstream ..."
+            },
+            {
+                "name": "se7enxweb/hcaptcha",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Legacy extension which provides a simple captcha solution for user registra..."
+            },
+            {
+                "name": "se7enxweb/ngclasslist",
+                "license": "GPL-2.0-or-later",
+                "description": "Netgen Class List Datatype is an Exponential extension that provides a datatype to sele..."
+            },
+            {
+                "name": "se7enxweb/owsimpleoperator",
+                "license": "GPL-3.0-or-later",
+                "description": "Exponential extension which provides function based custom template operator support to..."
+            },
+            {
+                "name": "se7enxweb/powercontent",
+                "license": "GPL-2.0-or-later",
+                "description": "Power Content Provides for Publishing any type of content dynamically without needing t..."
+            },
+            {
+                "name": "se7enxweb/recaptcha",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Legacy extension which provides a simple recaptcha solution for user regist..."
+            },
+            {
+                "name": "se7enxweb/sevenx-themes-media",
+                "license": "GPL-2.0-or-later",
+                "description": "7x Themes : Media - the 'media' site design for Exponential Legacy / Exponential 6, con..."
+            },
+            {
+                "name": "se7enxweb/sevenx-themes-react",
+                "license": "MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later",
+                "description": "7x Themes : React - the design react_media for Exponential 6: the media design rendered..."
+            },
+            {
+                "name": "se7enxweb/sevenx_authentication_2fa",
+                "license": "GPL-2.0-or-later",
+                "description": "Two-factor authentication (TOTP / email OTP) and OAuth social-login handler skeletons f..."
+            },
+            {
+                "name": "se7enxweb/sevenx_dse",
+                "license": "GPL-2.0-or-later",
+                "description": "7x Database Source Editor for Exponential: AdminNeo embedded in the administration as a..."
+            },
+            {
+                "name": "se7enxweb/sevenx_payment_stripe",
+                "license": "GPL-2.0-or-later",
+                "description": "Stripe Payment Element gateway for eZ Publish 4 / Exponential CMS. Integrates the Strip..."
+            },
+            {
+                "name": "se7enxweb/sevenx_smarty",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension which provides for a brand new way to use smarty based template e..."
+            },
+            {
+                "name": "se7enxweb/sevenx_themes_simple",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension which provides for a brand new default design for any ezwebin, ez..."
+            },
+            {
+                "name": "se7enxweb/sqliimport",
+                "license": "GPL-2.0-only",
+                "description": "7x SQLI Import for Exponential: imports content from more than 60 sources (files, feeds..."
+            },
+            {
+                "name": "se7enxweb/swark",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential extension which provides template operators to generate complex template lo..."
+            },
+            {
+                "name": "se7enxweb/syndication",
+                "license": "GPL-2.0-or-later",
+                "description": "Content syndication between Exponential installations over SOAP: export parts of the co..."
+            },
+            {
+                "name": "se7enxweb/tron",
+                "license": "GPL-2.0-or-later",
+                "description": "Exponential Tron, the open MCP server layer of Exponential, built on the official MCP P..."
+            },
+            {
+                "name": "se7enxweb/xrowextract",
+                "license": "GPL-2.0-or-later",
+                "description": "Export and import content of an Exponential site: one class or a whole site as CSV, XML..."
+            },
+            {
+                "name": "se7enxweb/xrowmetadata",
+                "license": "GPL-2.0-or-later",
+                "description": "Add SEO Meta Data to content objects also provides sitemap capabilities to Exponential"
+            },
+            {
+                "name": "smarty/smarty",
+                "license": "LGPL-3.0",
+                "description": "Smarty - the compiling PHP template engine"
+            },
+            {
+                "name": "stripe/stripe-php",
+                "license": "MIT",
+                "description": "Stripe PHP Library"
+            },
+            {
+                "name": "symfony/deprecation-contracts",
+                "license": "MIT",
+                "description": "A generic function and convention to trigger deprecation notices"
+            },
+            {
+                "name": "symfony/notifier",
+                "license": "MIT",
+                "description": "Sends notifications via one or more channels (email, SMS, ...)"
+            },
+            {
+                "name": "symfony/polyfill-ctype",
+                "license": "MIT",
+                "description": "Symfony polyfill for ctype functions"
+            },
+            {
+                "name": "symfony/polyfill-mbstring",
+                "license": "MIT",
+                "description": "Symfony polyfill for the Mbstring extension"
+            },
+            {
+                "name": "symfony/polyfill-php73",
+                "license": "MIT",
+                "description": "Symfony polyfill backporting some PHP 7.3+ features to lower PHP versions"
+            },
+            {
+                "name": "symfony/polyfill-php80",
+                "license": "MIT",
+                "description": "Symfony polyfill backporting some PHP 8.0+ features to lower PHP versions"
+            },
+            {
+                "name": "symfony/polyfill-php81",
+                "license": "MIT",
+                "description": "Symfony polyfill backporting some PHP 8.1+ features to lower PHP versions"
+            },
+            {
+                "name": "symfony/uid",
+                "license": "MIT",
+                "description": "Provides an object-oriented API to generate and represent UIDs"
+            },
+            {
+                "name": "symfony/yaml",
+                "license": "MIT",
+                "description": "Loads and dumps YAML files"
+            },
+            {
+                "name": "twig/twig",
+                "license": "BSD-3-Clause",
+                "description": "Twig, the flexible, fast, and secure template language for PHP"
+            },
+            {
+                "name": "webmozart/assert",
+                "license": "MIT",
+                "description": "Assertions to validate method input/output with nice error messages."
+            }
+        ],
+        "contributors": [
+            "7x",
+            "Jan Borsodi",
+            "André Rømcke",
+            "Bård Farstad",
+            "Kristof Coomans",
+            "Balazs Halasy",
+            "Kåre Køhler Høvik",
+            "ekke",
+            "Wenyue Yu",
+            "Dmitriy Lakhtyuk",
+            "Bertrand Dunogier",
+            "Ole Marius Smestad",
+            "Valentin Doroschuk",
+            "Sergiy Pushchin",
+            "Patrick Allaert",
+            "Gunnstein Lye",
+            "Vadym Savchuk",
+            "Kirill Subbotin",
+            "Ruslan Lisnyk",
+            "Damien Pobel",
+            "Derick Rethans",
+            "Thomas Hellstrøm",
+            "Ole Morten Halvorsen",
+            "felix",
+            "Christian Pfeffer Gjengedal",
+            "André R",
+            "Frederik Holljen",
+            "Jan Kudlicka",
+            "Jérôme Vieilledent",
+            "Jérôme Gamez",
+            "Björn Dieding",
+            "Jérôme Renard",
+            "Vladimir Polyanin",
+            "Łukasz Serwatka",
+            "Vidar Langseid",
+            "Sergey Alexeev",
+            "Jerome Despatis",
+            "xc",
+            "Bjørn Reiten",
+            "Joao Inacio",
+            "Gaetano Giunta",
+            "Jérôme Vieilledent",
+            "Lukasz Serwatka",
+            "Yannick ROGER",
+            "Alexandru Stanoi",
+            "Lenara Anafieva",
+            "lolautruche",
+            "Raymond Bosman",
+            "crevillo",
+            "Dmitry Pliska",
+            "Gurudutt Verma",
+            "Anton Petrushenkov",
+            "André R",
+            "Jo Henrik Endrerud",
+            "Paul Borgermans",
+            "Guillaume LECERF",
+            "Peter Keung",
+            "Brookins Consulting",
+            "Nicolas Pastorino",
+            "Dirk Schmedding",
+            "Edi Modrić",
+            "Svetlana Shatokhina",
+            "Alexander Block",
+            "Pedro Resende",
+            "Xiongjie Chen",
+            "Hans Melis",
+            "Petar Španja",
+            "Benjamin Choquet",
+            "gggeek",
+            "Jerome Renard",
+            "pkamps",
+            "Philipp Kamps",
+            "Petar Spanja",
+            "Sandro Zic",
+            "svda",
+            "Carlos Revillo",
+            "Edi Modric",
+            "Nicolas",
+            "J. J. Cavalleri",
+            "Rune Langseid",
+            "Jurij Burkanov",
+            "Jarosław Heba",
+            "Peter Kudlicka",
+            "Sebastian Blank",
+            "Terje Gunrell-Kaste",
+            "jpoulain",
+            "Arnaud Lafon",
+            "Charles-Edouard Coste",
+            "Kristian Hole",
+            "Serhey Dolgushev",
+            "Thiago Campos Viana",
+            "André R.",
+            "Miloš Petković",
+            "Nicolas Panau",
+            "jjCavalleri",
+            "Adam Wójs",
+            "Francesco Trucchia",
+            "Jeremy Poulain",
+            "Karol",
+            "Olav Frengstad",
+            "Tyler Harms",
+            "Bertrand Maugain",
+            "Christopher Williams",
+            "Cyril AKNINE",
+            "Mateusz Bieniek",
+            "Mr. Hudson",
+            "pbras",
+            "tomaszmadeyski",
+            "Eric Sagnes",
+            "Felix Woldt",
+            "Jacek Foremski",
+            "Sandra Parente",
+            "Sylvain Guittard",
+            "Trond Eivind Glomsrød",
+            "Volker Meyke",
+            "thiagocamposviana",
+            "Alexandre SEBBANE",
+            "Chen Xiongjie",
+            "Geoff Bentley",
+            "Henrik W. M."
+        ]
+    }
+}

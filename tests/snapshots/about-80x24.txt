@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ About 1-20 of 63 ────────────────────────────────────────────────────────────╮
+│                                                                              │
+│         ┌────────┐                                                           │
+│         │        │                                                           │
+│         └────────┘                                                           │
+│   ┌────────┐  ┌────────┐                                                     │
+│   │        │  │        │                                                     │
+│   └────────┘  └────────┘                                                     │
+│                                                                              │
+│ ▌ Exponential Installer 0.0.0.9                                              │
+│   One command from an empty machine to a running Exponential site: it        │
+│   finds or brings PHP, checks every download against a signed manifest,      │
+│   gets Exponential (dev-main by default), runs the setup wizard with the     │
+│   site package you choose, serves the site (Velocity, Apache, nginx,         │
+│   Caddy, OpenLiteSpeed, IIS or PHP's own server), sets up the cronjobs,      │
+│   and proves it: the front page answers and the administrator can log in     │
+│   before it says PASS. Every change is journaled, so uninstall removes       │
+│   exactly what it added.                                                     │
+│                                                                              │
+│ ▌ What Exponential is                                                        │
+│   Exponential is an open source content management system and framework in   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ scroll  space/b page  g top  q or ⏎ close

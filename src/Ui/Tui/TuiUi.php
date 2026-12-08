@@ -113,6 +113,10 @@ final class TuiUi implements Ui
 
     private function quit(): void
     {
+        if ($this->state->screen === 'page') {
+            $this->state->pageClose = true;
+            return;
+        }
         if (in_array($this->state->screen, ['apply'], true)) {
             $this->state->addLog('q pressed: the running step finishes first; press ctrl-c to stop at once');
             return;
@@ -190,6 +194,36 @@ final class TuiUi implements Ui
             usleep(15000);
         }
         return $chosen;
+    }
+
+    public function page(string $title, array $sections, bool $art = true): void
+    {
+        $this->enter();
+        $back = $this->state->screen;
+        $this->state->screen = 'page';
+        $this->state->pageTitle = $title;
+        $this->state->pageSections = $sections;
+        $this->state->pageArt = $art;
+        $this->state->pageScroll = 0;
+        $this->state->pageClose = false;
+        $this->draw(true);
+        while (!$this->state->pageClose) {
+            $key = $this->input();
+            $page = 10;
+            match ($key) {
+                'Up', 'k' => $this->state->pageScroll = max(0, $this->state->pageScroll - 1),
+                'Down', 'j' => $this->state->pageScroll++,
+                'PageUp', 'b' => $this->state->pageScroll = max(0, $this->state->pageScroll - $page),
+                'PageDown', ' ' => $this->state->pageScroll += $page,
+                'Home', 'g' => $this->state->pageScroll = 0,
+                'Enter', 'Esc' => $this->state->pageClose = true,
+                default => null,
+            };
+            $this->draw($key !== null);
+            usleep(15000);
+        }
+        $this->state->screen = $back === 'page' ? 'mode' : $back;
+        $this->state->help = false;
     }
 
     public function chooseRecipe(array $recipes, string $default): string

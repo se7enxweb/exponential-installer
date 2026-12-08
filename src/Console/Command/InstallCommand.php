@@ -127,6 +127,12 @@ HELP)
         if ($mode === '') {
             // a TTY without flags gets the countdown menu; everything else is quickstart
             $mode = $ui->interactive() && !$this->unattended($in) ? $ui->chooseMode(5) : 'quickstart';
+            // About and Credits are pages of the menu: shown, then back to the menu (without its countdown)
+            while ($mode === 'about' || $mode === 'credits') {
+                [$title, $sections] = $this->infoPage($mode, $channel);
+                $ui->page($title, $sections);
+                $mode = $ui->chooseMode(0);
+            }
         }
         $runner = new RecipeRunner($this->kernel, $ui);
         try {

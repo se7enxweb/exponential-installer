@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Added: About and Credits. exp-install about and exp-install credits, and About and Credits in the full-screen menu,
+show two pages under the box mark (the stacked boxes of the old logo, drawn in text; colour, 16 colours or none):
+what Exponential is and where it comes from, what the installer does, version, license, links and the site packages
+of the wizard's index; and the credits: 7x and the Exponential Foundation, CJW Network, eZ Systems and the original
+authors, the community, the contributors of the kernel and the installer from git (names only), and every library
+of both with its license (src/Ui/credits.json, written by bin/credits). A pager on a terminal, --plain text in 80
+columns, --json data. Docs: docs/en/about.md, docs/de/about.md.
 ## 0.0.0.9
 
 Added: Every site package of the setup wizard can be installed. The list is read from the package index the wizard

@@ -127,6 +127,27 @@ class PlainUi implements Ui
     {
     }
 
+    public function page(string $title, array $sections, bool $art = true): void
+    {
+        if ($art) {
+            foreach (\Exponential\Installer\Ui\AboutPages::boxes(false, $this->color) as $row) {
+                $this->out->writeln('  ' . implode('', array_map(fn (array $run): string => $run[1] === 'ink' ? $run[0] : $this->paint($run[1], $run[0]), $row)));
+            }
+            $this->out->writeln('');
+        }
+        $this->out->writeln($this->paint('accent', $title));
+        foreach ($sections as $sec) {
+            $this->out->writeln('');
+            $this->out->writeln($this->paint('accent', '== ' . $sec['title']));
+            foreach ($sec['lines'] as $line) {
+                // 80 columns: longer lines continue indented
+                foreach (\Exponential\Installer\Ui\AboutPages::wrap($line, 76) as $part) {
+                    $this->out->writeln('  ' . $part);
+                }
+            }
+        }
+    }
+
     public function interactive(): bool
     {
         return false;

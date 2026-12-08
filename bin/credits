@@ -1,0 +1,64 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Writes src/Ui/credits.json, the data of `exp-install credits`: the projects the installer and the Exponential kernel
+// stand on (name, license, description from composer.lock), and the contributors of both from git (names only, never
+// an e-mail address).
+//   bin/credits [--kernel=<a checkout of se7enxweb/exponential with its composer.lock>]
+
+$root = dirname(__DIR__);
+$opts = getopt('', ['kernel::']);
+$kernel = (string) ($opts['kernel'] ?? '');
+
+/** @return list<array{name:string,license:string,description:string}> */
+function packages(string $lock, bool $dev = false): array
+{
+    $data = json_decode((string) @file_get_contents($lock), true);
+    if (!is_array($data)) {
+        return [];
+    }
+    $out = [];
+    foreach (array_merge($data['packages'] ?? [], $dev ? ($data['packages-dev'] ?? []) : []) as $p) {
+        $desc = trim(preg_replace('/\s+/', ' ', (string) ($p['description'] ?? '')) ?? '');
+        $out[] = ['name' => (string) $p['name'], 'license' => implode(', ', (array) ($p['license'] ?? ['see the project'])),
+                  'description' => mb_strimwidth($desc, 0, 90, '...')];
+    }
+    usort($out, fn ($a, $b) => strcmp($a['name'], $b['name']));
+    return $out;
+}
+
+/** @return list<string> names by number of commits, merges and bots left out */
+function contributors(string $dir, int $max): array
+{
+    if (!is_dir("$dir/.git")) {
+        return [];
+    }
+    $raw = (string) shell_exec('git -C ' . escapeshellarg($dir) . ' shortlog -sn --no-merges HEAD 2>/dev/null');
+    $names = [];
+    foreach (explode("\n", trim($raw)) as $line) {
+        if (!preg_match('/^\s*\d+\s+(.+)$/', $line, $m)) {
+            continue;
+        }
+        $name = trim($m[1]);
+        if ($name === '' || str_contains($name, '@') || str_contains($name, '\\') || preg_match('/\[bot\]|dependabot|github-actions|^root$|^unknown$/i', $name)) {
+            continue;
+        }
+        $names[strtolower($name)] ??= $name;
+        if (count($names) >= $max) {
+            break;
+        }
+    }
+    return array_values($names);
+}
+
+$credits = [
+    'installer' => ['packages' => packages("$root/composer.lock"), 'contributors' => contributors($root, 40)],
+    'kernel' => ['packages' => $kernel !== '' ? packages("$kernel/composer.lock") : [],
+                 'contributors' => $kernel !== '' ? contributors($kernel, 120) : []],
+];
+$file = "$root/src/Ui/credits.json";
+file_put_contents($file, json_encode($credits, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+printf("PASS: %s (%d installer packages, %d kernel packages, %d + %d contributors)\n", $file, count($credits['installer']['packages']),
+    count($credits['kernel']['packages']), count($credits['installer']['contributors']), count($credits['kernel']['contributors']));

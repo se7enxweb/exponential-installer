@@ -33,6 +33,8 @@ final class PromptsUi extends PlainUi
                 'custom' => 'Custom install: answer a few questions',
                 'recipe' => 'Pick a recipe: multisite, cluster, Velocity, headless ...',
                 'plan' => 'Plan only: show what would happen, change nothing',
+                'about' => 'About: what Exponential and this installer are',
+                'credits' => 'Credits: the people and projects behind it',
             ],
             default: 'quickstart',
         );

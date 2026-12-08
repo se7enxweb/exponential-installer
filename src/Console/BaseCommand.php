@@ -74,6 +74,20 @@ abstract class BaseCommand extends Command
         return is_file($file . '.ack');
     }
 
+    /**
+     * The About or Credits page: [title, sections]. About lists the site packages of the default version's index.
+     *
+     * @return array{0:string,1:list<array{title:string,lines:list<string>}>}
+     */
+    protected function infoPage(string $which, string $channel): array
+    {
+        if ($which === 'credits') {
+            return ['Credits', \Exponential\Installer\Ui\AboutPages::credits(\Exponential\Installer\Ui\AboutPages::creditsData())];
+        }
+        $version = (string) $this->kernel->exponentialVersions($channel)['default'];
+        return ['About', \Exponential\Installer\Ui\AboutPages::about($this->kernel->sitePackages($version, $channel), $version)];
+    }
+
     /** @return array<string,string> */
     protected function given(InputInterface $in): array
     {

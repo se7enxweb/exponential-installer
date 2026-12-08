@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Credits 4-23 of 62 ──────────────────────────────────────────────────────────╮
+│         └────────┘                                                           │
+│   ┌────────┐  ┌────────┐                                                     │
+│   │        │  │        │                                                     │
+│   └────────┘  └────────┘                                                     │
+│                                                                              │
+│ ▌ Thank you                                                                  │
+│   Exponential is 25+ years of work by a great many people. These pages       │
+│   name as many of them as we can: the people who wrote it, the companies     │
+│   that carried it, and the free software it is built on. If a name is        │
+│   missing, it is a mistake, not a choice: tell us on GitHub and we add it.   │
+│                                                                              │
+│ ▌ The Exponential Foundation and 7x                                          │
+│   7x (se7enx.com) maintains Exponential today: the 6.0 kernel, PHP 8.5       │
+│   support, the database drivers, Velocity, Exponential Layouts, the          │
+│   package server, the documentation and this installer. The Exponential      │
+│   Foundation looks after the project's openness: GPL code, public            │
+│   releases, open packages.                                                   │
+│                                                                              │
+│ ▌ CJW Network                                                                │
+│   CJW Network gave the community cjw_newsletter, the CJW multisite package   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ scroll  space/b page  g top  q or ⏎ close

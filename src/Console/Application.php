@@ -45,6 +45,8 @@ final class Application extends SymfonyApplication
             new Command\SelfVersionCommand(),
             new Command\VersionsCommand($kernel),
             new Command\PackagesCommand($kernel),
+            new Command\AboutCommand($kernel),
+            new Command\CreditsCommand($kernel),
             new Command\ReportCommand($kernel),
             new Command\UninstallCommand($kernel),
             ...array_map(fn (string $verb) => new Command\ServiceCommand($kernel, $verb), Command\ServiceCommand::VERBS),

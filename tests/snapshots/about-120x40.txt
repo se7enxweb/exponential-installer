@@ -1,0 +1,40 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ About 1-36 of 47 ────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                      │
+│         ┌────────┐                                                                                                   │
+│         │        │                                                                                                   │
+│         └────────┘                                                                                                   │
+│   ┌────────┐  ┌────────┐                                                                                             │
+│   │        │  │        │                                                                                             │
+│   └────────┘  └────────┘                                                                                             │
+│                                                                                                                      │
+│ ▌ Exponential Installer 0.0.0.9                                                                                      │
+│   One command from an empty machine to a running Exponential site: it finds or brings PHP, checks every download     │
+│   against a signed manifest, gets Exponential (dev-main by default), runs the setup wizard with the site package     │
+│   you choose, serves the site (Velocity, Apache, nginx, Caddy, OpenLiteSpeed, IIS or PHP's own server), sets up      │
+│   the cronjobs, and proves it: the front page answers and the administrator can log in before it says PASS. Every    │
+│   change is journaled, so uninstall removes exactly what it added.                                                   │
+│                                                                                                                      │
+│ ▌ What Exponential is                                                                                                │
+│   Exponential is an open source content management system and framework in PHP: content classes you define           │
+│   yourself, a tree of locations, versions and translations of every object, roles and policies, workflows, a         │
+│   template language (and Smarty), multisite by host name, clustering, REST and SOAP, and an administration           │
+│   interface for editors. It runs on PHP 8.1 to 8.5 with SQLite, MySQL, MariaDB, PostgreSQL and more.                 │
+│                                                                                                                      │
+│ ▌ Where it comes from                                                                                                │
+│   1999   eZ Systems in Skien, Norway, released eZ Publish, one of the first open source PHP content management       │
+│          systems.                                                                                                    │
+│   2002   eZ Publish 3 brought the kernel that Exponential still stands on: content classes, the template engine,     │
+│          siteaccesses, extensions and packages.                                                                      │
+│   2008   eZ Publish 4 moved the kernel to PHP 5 and grew the extension ecosystem (ezwebin, ezflow).                  │
+│   2012   eZ Publish 5 put a Symfony stack in front of it and kept the kernel as its legacy core.                     │
+│   Later  eZ Systems went on with a new platform; the community and 7x kept the kernel alive.                         │
+│   Today  Exponential (the 6.0 line) is that kernel, carried forward by 7x and the community: PHP 8.5, new database   │
+│          engines, Velocity, Exponential Layouts, and this installer.                                                 │
+│                                                                                                                      │
+│ ▌ License                                                                                                            │
+│   Exponential and this installer are free software under the GNU General Public License, version 2 or (at your       │
+│   option) any later version. Every library listed under Credits keeps its own license.                               │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ scroll  space/b page  g top  q or ⏎ close

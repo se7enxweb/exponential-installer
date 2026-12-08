@@ -126,6 +126,7 @@ exp-install cluster join             make an installation a DFS cluster node
 exp-install channel [stable|beta|main]
 exp-install versions                 the Exponential versions --version=<v> accepts (6.0.0 ... 6.0.14, dev-main)
 exp-install packages [--for=<v>]     the site packages of the setup wizard --package=<name> accepts
+exp-install about | credits          what Exponential and the installer are; the people and projects behind them
 exp-install report|status            the results of an install again; the live state of its services
 exp-install start|stop|restart|reload [service]   the services of an install, printing each native command
 exp-install uninstall                remove exactly what the installer added (--dry-run, --keep-data, --keep-db)

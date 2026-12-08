@@ -1,0 +1,40 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ Credits 4-39 of 50 ──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│         └────────┘                                                                                                   │
+│   ┌────────┐  ┌────────┐                                                                                             │
+│   │        │  │        │                                                                                             │
+│   └────────┘  └────────┘                                                                                             │
+│                                                                                                                      │
+│ ▌ Thank you                                                                                                          │
+│   Exponential is 25+ years of work by a great many people. These pages name as many of them as we can: the people    │
+│   who wrote it, the companies that carried it, and the free software it is built on. If a name is missing, it is a   │
+│   mistake, not a choice: tell us on GitHub and we add it.                                                            │
+│                                                                                                                      │
+│ ▌ The Exponential Foundation and 7x                                                                                  │
+│   7x (se7enx.com) maintains Exponential today: the 6.0 kernel, PHP 8.5 support, the database drivers, Velocity,      │
+│   Exponential Layouts, the package server, the documentation and this installer. The Exponential Foundation looks    │
+│   after the project's openness: GPL code, public releases, open packages.                                            │
+│                                                                                                                      │
+│ ▌ CJW Network                                                                                                        │
+│   CJW Network gave the community cjw_newsletter, the CJW multisite package (cjw_multisite in the site package        │
+│   list) and years of extensions, fixes and know-how around multisite installations.                                  │
+│                                                                                                                      │
+│ ▌ eZ Systems and the original authors                                                                                │
+│   eZ Systems created eZ Publish in 1999 and developed its kernel for well over a decade. The kernel, the template    │
+│   language, the content model and the setup wizard Exponential still uses were theirs. Their engineers appear        │
+│   among the contributors below, from the history of the kernel's repository.                                         │
+│                                                                                                                      │
+│ ▌ The community                                                                                                      │
+│   Extension authors, translators, people who answered questions on the forums for twenty years, and everyone who     │
+│   reported a bug: the share site (share.exponential.earth) and the awesome list keep their work findable.            │
+│                                                                                                                      │
+│ ▌ Contributors to the kernel (git history, by commits)                                                               │
+│   Ada Example, Bo Example.                                                                                           │
+│                                                                                                                      │
+│ ▌ Contributors to the installer                                                                                      │
+│   7x.                                                                                                                │
+│                                                                                                                      │
+│ ▌ Built on                                                                                                           │
+│   PHP (PHP License 3.01)        the language of the kernel and this installer                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ scroll  space/b page  g top  q or ⏎ close

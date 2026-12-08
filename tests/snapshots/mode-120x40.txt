@@ -6,10 +6,10 @@
 │    Custom install    answer a few questions                                                                          │
 │    Pick a recipe     multisite, cluster, Velocity, headless ...                                                      │
 │    Plan only         show the steps, change nothing                                                                  │
+│    About             what Exponential and this installer are                                                         │
+│    Credits           the people and projects behind it                                                               │
 │                                                                                                                      │
 │    Quickstart (recommended) starts in 4s - press any key to choose instead  ━━━━━━━━━━━━━━━━━━━━━━━━──────           │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

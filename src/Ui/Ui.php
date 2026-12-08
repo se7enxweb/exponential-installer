@@ -51,5 +51,13 @@ interface Ui
 
     public function finish(): void;
 
+    /**
+     * A page of text (About, Credits): the box mark, then sections of a heading and its lines. The full screen shows a
+     * pager (arrows, page keys, q or enter closes it); plain output prints it.
+     *
+     * @param list<array{title:string,lines:list<string>}> $sections
+     */
+    public function page(string $title, array $sections, bool $art = true): void;
+
     public function interactive(): bool;
 }

@@ -65,7 +65,17 @@ final class TuiState
         'custom' => ['Custom install', 'answer a few questions'],
         'recipe' => ['Pick a recipe', 'multisite, cluster, Velocity, headless ...'],
         'plan' => ['Plan only', 'show the steps, change nothing'],
+        'about' => ['About', 'what Exponential and this installer are'],
+        'credits' => ['Credits', 'the people and projects behind it'],
     ];
+
+    /** The page screen (About, Credits): its title, sections, the box mark and the scroll offset in lines. */
+    public string $pageTitle = '';
+    /** @var list<array{title:string,lines:list<string>}> */
+    public array $pageSections = [];
+    public bool $pageArt = true;
+    public int $pageScroll = 0;
+    public bool $pageClose = false;
 
     public function addLog(string $line): void
     {

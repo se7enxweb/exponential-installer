@@ -20,7 +20,7 @@ final class TuiSnapshotTest extends TestCase
     public static function screens(): array
     {
         $cases = [];
-        foreach (['splash', 'mode', 'recipe', 'apply', 'download', 'done', 'help', 'ascii-apply'] as $screen) {
+        foreach (['splash', 'mode', 'recipe', 'apply', 'download', 'done', 'help', 'ascii-apply', 'about', 'credits'] as $screen) {
             foreach ([[80, 24], [120, 40]] as [$w, $h]) {
                 $cases["$screen-{$w}x$h"] = [$screen, $w, $h];
             }
@@ -65,6 +65,16 @@ final class TuiSnapshotTest extends TestCase
         }
         if ($screen === 'help') {
             $s->help = true;
+        }
+        if ($screen === 'about' || $screen === 'credits') {
+            $s->screen = 'page';
+            $s->pageTitle = ucfirst($screen);
+            $s->pageSections = $screen === 'about'
+                ? \Exponential\Installer\Ui\AboutPages::about([['name' => 'sevenx_multisite_react', 'summary' => '7x MultiSite Default Installation (React media design)', 'description' => '', 'thumbnail' => ''],
+                    ['name' => 'plain_site', 'summary' => 'Plain site', 'description' => '', 'thumbnail' => '']], 'dev-main')
+                : \Exponential\Installer\Ui\AboutPages::credits(['installer' => ['packages' => [['name' => 'symfony/console', 'license' => 'MIT', 'description' => 'Eases the creation of beautiful and testable command line interfaces']], 'contributors' => ['7x']],
+                    'kernel' => ['packages' => [['name' => 'se7enxweb/expui', 'license' => 'GPL-2.0-or-later', 'description' => 'The admin UI']], 'contributors' => ['Ada Example', 'Bo Example']]]);
+            $s->pageScroll = $screen === 'credits' ? 3 : 0;
         }
         if ($screen === 'mode') {
             $s->countdown = 3.2;
