@@ -2,14 +2,14 @@
 
 ## Unreleased
 
+## 0.0.0.9
+
 Added: Every site package of the setup wizard can be installed. The list is read from the package index the wizard
 uses for the chosen Exponential version (packages of type site, with summary and thumbnail), not from the installer:
 for 6.0.15 the 7x packages including sevenx_multisite_react, cjw_multisite, ezwebin_site, ezflow_site, ezdemo_site
 (and their _clean variants) and plain_site. New: exp-install packages [--for=<v>], install --package=<name> (checked
 against the index, refused with the list), "Site package" in the menu (the quickstart with a chosen package), and the
 custom install's package question lists the index (it offered three fixed names before).
-## 0.0.0.9
-
 Fixed: installer.sh shows a spinner with the elapsed time from its first line on, not only for the manifest check and
 the launcher's start: checking this system, looking for PHP and checking the launcher (its sha256, the wrapper and
 the key) had none, and on a loaded host each took seconds in silence. A step that took a second or more ends in
