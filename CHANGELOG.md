@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.9
+
 Fixed: installer.sh shows a spinner with the elapsed time from its first line on, not only for the manifest check and
 the launcher's start: checking this system, looking for PHP and checking the launcher (its sha256, the wrapper and
 the key) had none, and on a loaded host each took seconds in silence. A step that took a second or more ends in
