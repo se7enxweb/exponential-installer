@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.10
+
 Added: About and Credits. exp-install about and exp-install credits, and About and Credits in the full-screen menu,
 show two pages under the box mark (the stacked boxes of the old logo, drawn in text; colour, 16 colours or none):
 what Exponential is and where it comes from, what the installer does, version, license, links and the site packages
