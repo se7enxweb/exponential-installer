@@ -29,7 +29,13 @@ final class RecipeRunner
         if (!isset($given['version'])) {
             $vars['manifest']['exponential']['version'] = $this->kernel->exponentialVersions($channel)['default'];
         }
-        return $this->kernel->planner()->plan($recipe, $this->kernel->facts(), $given, $this->kernel->env, $vars);
+        $plan = $this->kernel->planner()->plan($recipe, $this->kernel->facts(), $given, $this->kernel->env, $vars);
+        // a site package given on the command line (or answered) must be one the setup wizard of that version offers
+        if (isset($given['package']) && is_string($plan->parameters['package'] ?? null)) {
+            \Exponential\Installer\Manifest\SitePackages::check($plan->parameters['package'],
+                $this->kernel->sitePackages((string) ($plan->parameters['version'] ?? ''), $channel));
+        }
+        return $plan;
     }
 
     public function run(Plan $plan, string $channel, bool $dryRun, ?Journal $journal = null): RunResult

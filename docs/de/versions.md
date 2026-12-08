@@ -57,3 +57,15 @@ Composer auf; die CI misst 13 bis 40 Sekunden je Version auf einem CI-Runner.
 Aktualisierungen macht nicht der Installer selbst: `exp-install upgrade` ruft `xne plan` und `xne upgrade` (und
 `xne rollback`) auf; xne aktualisiert jede 6.0.x-Installation und auch ältere eZ Publish 3.10, 4.x und 5.x auf
 Exponential 6.0.15.
+
+## Site-Pakete
+
+Jedes Site-Paket des Setup-Assistenten lässt sich installieren: `exp-install packages --for=<Version>` listet sie mit
+ihrer Zusammenfassung (`-v`: die Adresse des Vorschaubilds), gelesen aus dem Paketindex, den der Assistent selbst
+nutzt (`<Paketserver>/6.0/<Version>/index.xml`, Pakete vom Typ `site`; eine Version ohne eigenen Ordner nimmt den
+neuesten). Für 6.0.15 sind das die 7x-Pakete (sevenx_multisite, sevenx_multisite_clean, sevenx_multisite_react,
+sevenx_site, sevenx_site_clean), cjw_multisite und die kernel-eigenen ezwebin_site, ezflow_site, ezdemo_site (jeweils
+auch `_clean`, ohne Demo-Inhalte) und plain_site. Gewählt wird mit `--package=<Name>`, mit **Site package** im Menü
+oder in der Paketfrage der benutzerdefinierten Installation. Ein Name, den der Index nicht kennt, wird mit der Liste
+abgelehnt; offline (`EXP_INSTALL_OFFLINE=1` oder kein Index antwortet) geht der Name unverändert an den Assistenten.
+EXP_INSTALL_PACKAGE_SERVER zeigt auf einen Spiegel des Paketservers.

@@ -122,6 +122,48 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: bundle, path: build/exponential-bundle.tar.gz, retention-days: 3 }
 
+  site-packages-list:
+    name: Site packages of the setup wizard (from its package index)
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - id: list
+        run: |
+          list=$(php bin/exp-install packages --for=dev-main --json --no-update-check | jq -c '[.. | objects | select(has("thumbnail")) | .name]')
+          echo "$list"
+          [ "$(echo "$list" | jq length)" -gt 0 ]
+          echo "packages=$list" >> "$GITHUB_OUTPUT"
+
+  site-packages:
+    name: Site package ${{ matrix.package }} (${{ matrix.path }})
+    needs: [bundle, site-packages-list]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.site-packages-list.outputs.packages) }}
+        path: [quickstart, custom]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: sodium, coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: Install ${{ matrix.package }}, front page 200, admin login
+        run: MAX_SECONDS=600 sh tests/e2e/container.sh docker.io/library/debian:12 http://127.0.0.1:8099 --package=${{ matrix.package }} ${{ matrix.path == 'custom' && '--custom' || '' }}
+
   e2e:
     name: Quickstart in ${{ matrix.image }}
     needs: [bundle]

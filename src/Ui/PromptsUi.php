@@ -29,6 +29,7 @@ final class PromptsUi extends PlainUi
             label: 'How do you want to install Exponential?',
             options: [
                 'quickstart' => 'Quickstart (recommended): SQLite, demo site, served at once',
+                'package' => 'Pick a site package: quickstart with another package of the setup wizard',
                 'custom' => 'Custom install: answer a few questions',
                 'recipe' => 'Pick a recipe: multisite, cluster, Velocity, headless ...',
                 'plan' => 'Plan only: show what would happen, change nothing',
@@ -50,7 +51,7 @@ final class PromptsUi extends PlainUi
     {
         $label = $definition['prompt'] ?? ucfirst(str_replace('_', ' ', $name));
         return match ($definition['type']) {
-            'choice' => select(label: $label, options: array_combine($definition['choices'], $definition['choices']), default: (string) $default),
+            'choice' => select(label: $label, options: $definition['labels'] ?? array_combine($definition['choices'], $definition['choices']), default: (string) $default, scroll: 14),
             'bool' => confirm(label: $label, default: (bool) $default),
             'secret' => password(label: $label, hint: 'Leave empty to generate one') ?: $default,
             default => text(label: $label, default: (string) $default, hint: $definition['help'] ?? ''),

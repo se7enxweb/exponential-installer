@@ -147,6 +147,24 @@ final class Kernel
         return ExponentialVersions::build([]);
     }
 
+    /** @var array<string,list<array{name:string,summary:string,description:string,thumbnail:string}>> */
+    private array $sitePackages = [];
+
+    /**
+     * The site packages the setup wizard offers for an Exponential version, from the package index the wizard uses
+     * (EXP_INSTALL_PACKAGE_SERVER for a mirror). Empty offline or when no index answers.
+     *
+     * @return list<array{name:string,summary:string,description:string,thumbnail:string}>
+     */
+    public function sitePackages(string $version, string $channel = 'stable'): array
+    {
+        if (($this->env['EXP_INSTALL_OFFLINE'] ?? '') === '1') {
+            return [];
+        }
+        $server = (string) (($this->env['EXP_INSTALL_PACKAGE_SERVER'] ?? '') ?: \Exponential\Installer\Step\Action\ExponentialInstall::PACKAGE_SERVER);
+        return $this->sitePackages[$version] ??= \Exponential\Installer\Manifest\SitePackages::fetch($this->http($channel), $version, $server);
+    }
+
     public function recipes(): RecipeRepository
     {
         return $this->recipes ??= RecipeRepository::default($this->configHome());

@@ -20,8 +20,12 @@ Without any answers you get a working site in about two minutes on a normal VPS:
 - a strong administrator password, shown once and saved owner-only,
 - the site URL and the admin login URL ready to click, both checked before the installer says PASS.
 
-On a terminal you get five seconds to choose something else: **Quickstart / Custom install / Pick a recipe / Plan
-only**. Without a terminal, or with `--yes`, quickstart runs.
+On a terminal you get five seconds to choose something else: **Quickstart / Site package / Custom install / Pick a
+recipe / Plan only**. Without a terminal, or with `--yes`, quickstart runs. **Site package** is the quickstart with
+any site package of the setup wizard, picked from the list with each package's summary; the custom install asks for
+the package the same way. The list is read from the package index the wizard uses for that Exponential version
+(`exp-install packages`, thumbnails with `-v`), so a new package is offered as soon as the index has it. Without a
+terminal: `--package=<name>` (or `--set package=<name>`), checked against the same index.
 
 ```sh
 curl -fsSL https://install.exponential.earth/installer.sh | sh -s -- --custom
@@ -121,6 +125,7 @@ exp-install node add web|db|cache    prepare this machine as a cluster node
 exp-install cluster join             make an installation a DFS cluster node
 exp-install channel [stable|beta|main]
 exp-install versions                 the Exponential versions --version=<v> accepts (6.0.0 ... 6.0.14, dev-main)
+exp-install packages [--for=<v>]     the site packages of the setup wizard --package=<name> accepts
 exp-install report|status            the results of an install again; the live state of its services
 exp-install start|stop|restart|reload [service]   the services of an install, printing each native command
 exp-install uninstall                remove exactly what the installer added (--dry-run, --keep-data, --keep-db)

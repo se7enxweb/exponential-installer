@@ -6,10 +6,10 @@ tags: [single]
 include: [quickstart]
 parameters:
   package:
-    type: choice
-    choices: [sevenx_multisite, sevenx_site, plain_site]
+    type: string
     default: sevenx_multisite
     prompt: "Site package"
+    help: "A site package of the setup wizard: the custom install lists the ones in the version's package index (exp-install packages)."
   path: { type: path, default: "./exponential", prompt: "Install into", env: EXP_INSTALL_PATH }
   database: { type: choice, choices: [sqlite, mysql, pgsql], default: sqlite, prompt: "Database", env: EXP_INSTALL_DB }
   domain: { type: string, default: "", prompt: "Public domain (empty: this machine only)", env: EXP_INSTALL_DOMAIN }

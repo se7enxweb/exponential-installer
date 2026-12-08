@@ -54,3 +54,15 @@ Composer; the CI matrix measures 13 to 40 seconds per version on a CI runner.
 
 Upgrades are not the installer's own: `exp-install upgrade` runs `xne plan` and `xne upgrade` (and `xne rollback`),
 which upgrade every 6.0.x install, and also older eZ Publish 3.10, 4.x and 5.x installs, to Exponential 6.0.15.
+
+## Site packages
+
+Every site package of the setup wizard can be installed: `exp-install packages --for=<version>` lists them with
+their summary (`-v`: the thumbnail address), read from the package index the wizard itself uses
+(`<package server>/6.0/<version>/index.xml`, packages of type `site`; a version without its own folder uses the
+newest). For 6.0.15 these are the 7x packages (sevenx_multisite, sevenx_multisite_clean, sevenx_multisite_react,
+sevenx_site, sevenx_site_clean), cjw_multisite, and the kernel's own ezwebin_site, ezflow_site, ezdemo_site (each also
+`_clean`, without demo content) and plain_site. Choose one with `--package=<name>`, with **Site package** in the
+menu, or in the custom install's package question. A name the index does not list is refused with the list;
+offline (`EXP_INSTALL_OFFLINE=1`, or no index answers) the name goes to the wizard as given.
+EXP_INSTALL_PACKAGE_SERVER points at a mirror of the package server.

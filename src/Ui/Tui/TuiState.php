@@ -61,6 +61,7 @@ final class TuiState
 
     public const MODES = [
         'quickstart' => ['Quickstart', 'recommended: SQLite, demo site, live in ~2 min'],
+        'package' => ['Site package', 'quickstart with another setup wizard package'],
         'custom' => ['Custom install', 'answer a few questions'],
         'recipe' => ['Pick a recipe', 'multisite, cluster, Velocity, headless ...'],
         'plan' => ['Plan only', 'show the steps, change nothing'],

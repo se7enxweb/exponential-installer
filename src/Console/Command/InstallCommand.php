@@ -18,7 +18,7 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 final class InstallCommand extends BaseCommand
 {
-    public const MODES = ['quickstart', 'custom', 'recipe', 'plan'];
+    public const MODES = ['quickstart', 'package', 'custom', 'recipe', 'plan'];
 
     protected function configure(): void
     {
@@ -60,7 +60,8 @@ HELP)
             ->addOption('db', null, InputOption::VALUE_REQUIRED, 'sqlite, mysql or pgsql')
             ->addOption('domain', null, InputOption::VALUE_REQUIRED, 'Public domain: vhost and Let\'s Encrypt where possible')
             ->addOption('port', null, InputOption::VALUE_REQUIRED, 'Port of the site (quickstart: 8087)')
-            ->addOption('title', null, InputOption::VALUE_REQUIRED, 'Site title');
+            ->addOption('title', null, InputOption::VALUE_REQUIRED, 'Site title')
+            ->addOption('package', null, InputOption::VALUE_REQUIRED, 'Site package of the setup wizard (exp-install packages lists them)');
         $this->commonOptions();
     }
 
@@ -85,13 +86,37 @@ HELP)
         return ['', null];
     }
 
+    /**
+     * The package question of a custom install: a choice among the site packages of the version's index, each with its
+     * summary (and its thumbnail's address in the help); the recipe's own definition when no index answers.
+     *
+     * @param array<string,mixed> $def
+     * @param list<array{name:string,summary:string,description:string,thumbnail:string}> $packages
+     * @return array<string,mixed>
+     */
+    public static function packageChoice(array $def, array $packages): array
+    {
+        if ($packages === []) {
+            return $def;
+        }
+        $def['type'] = 'choice';
+        $def['choices'] = array_column($packages, 'name');
+        $def['labels'] = array_combine($def['choices'], array_map(
+            static fn (array $p): string => $p['name'] . ($p['summary'] !== '' ? ' - ' . $p['summary'] : ''), $packages));
+        $def['thumbnails'] = array_combine($def['choices'], array_column($packages, 'thumbnail'));
+        if (!in_array($def['default'] ?? '', $def['choices'], true)) {
+            $def['default'] = $def['choices'][0];
+        }
+        return $def;
+    }
+
     protected function execute(InputInterface $in, OutputInterface $out): int
     {
         $channel = $this->kernel->channel($in->getOption('channel'));
         [$mode, $recipe] = self::modeFrom($in, $this->kernel->env);
         $ui = $this->ui($in, $out);
         $given = $this->given($in);
-        foreach (['path' => 'path', 'db' => 'database', 'domain' => 'domain', 'port' => 'port', 'title' => 'title'] as $opt => $param) {
+        foreach (['path' => 'path', 'db' => 'database', 'domain' => 'domain', 'port' => 'port', 'title' => 'title', 'package' => 'package'] as $opt => $param) {
             if ($in->getOption($opt) !== null) {
                 $given[$param] = (string) $in->getOption($opt);
             }
@@ -110,6 +135,16 @@ HELP)
             }
             $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
             $given = $this->withVersion($in, $recipe, $given);
+            if ($mode === 'package') {
+                // quickstart with a site package chosen from the version's package index (summary, thumbnail)
+                if (!isset($given['package'])) {
+                    $version = (string) ($given['version'] ?? $this->kernel->exponentialVersions($channel)['default']);
+                    $def = self::packageChoice(['type' => 'string', 'default' => 'sevenx_multisite', 'prompt' => 'Site package'],
+                        $this->kernel->sitePackages($version, $channel));
+                    $given['package'] = (string) $ui->ask('package', $def, $def['default']);
+                }
+                $mode = 'quickstart';
+            }
             // planning asks the server for the Exponential versions and probes ports: a second or more (half a
             // minute on a slow line), never silent. The HTTP and port waits beat; each beat is the UI's heartbeat
             // (the full screen redraws its spinner, plain output says "still running" every 5 s)
@@ -126,6 +161,9 @@ HELP)
             $plan = $runner->plan($recipe, $given, $channel);
             if ($mode === 'custom') {
                 foreach ($this->kernel->recipes()->get($recipe)->parameters() as $name => $def) {
+                    if ($name === 'package') {
+                        $def = self::packageChoice($def, $this->kernel->sitePackages((string) ($plan->parameters['version'] ?? ''), $channel));
+                    }
                     if (!array_key_exists($name, $given) && isset($def['prompt'])) {
                         $given[$name] = (string) $ui->ask($name, $def, $plan->parameters[$name] ?? '');
                     }
