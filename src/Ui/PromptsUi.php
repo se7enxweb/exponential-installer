@@ -42,22 +42,41 @@ final class PromptsUi extends PlainUi
 
     public function chooseRecipe(array $recipes, string $default): string
     {
-        $options = [];
+        $labels = [];
         foreach ($recipes as $name => $r) {
-            $options[$name] = $r->title() . ' - ' . $r->summary();
+            $labels[$name] = $r->title() . ' - ' . $r->summary();
         }
-        return (string) select(label: 'Recipe', options: $options, default: $default, scroll: 10);
+        // a question like the others: Esc, Backspace or Left go back to the menu
+        return (string) $this->ask('recipe', ['type' => 'choice', 'choices' => array_keys($labels), 'labels' => $labels, 'prompt' => 'Recipe'], $default);
     }
 
+    /**
+     * One question. Esc and Alt+Left go back to the previous question (GoBack); on a list Backspace and Left do too,
+     * in text input they edit. The answer given before is the default when the question comes again.
+     */
     public function ask(string $name, array $definition, mixed $default): mixed
     {
         $label = $definition['prompt'] ?? ucfirst(str_replace('_', ' ', $name));
-        return match ($definition['type']) {
-            'choice' => select(label: $label, options: $definition['labels'] ?? array_combine($definition['choices'], $definition['choices']), default: (string) $default, scroll: 14),
-            'bool' => confirm(label: $label, default: (bool) $default),
-            'secret' => password(label: $label, hint: 'Leave empty to generate one') ?: $default,
-            default => text(label: $label, default: (string) $default, hint: $definition['help'] ?? ''),
+        $back = Keys::hint('question', true);
+        $prompt = match ($definition['type']) {
+            'choice' => new \Laravel\Prompts\SelectPrompt(label: $label, options: $definition['labels'] ?? array_combine($definition['choices'], $definition['choices']), default: (string) $default, scroll: 14, hint: $back),
+            'bool' => new \Laravel\Prompts\ConfirmPrompt(label: $label, default: (bool) $default, hint: $back),
+            'secret' => new \Laravel\Prompts\PasswordPrompt(label: $label, hint: 'Leave empty to generate one · ' . $back),
+            default => new \Laravel\Prompts\TextPrompt(label: $label, default: (string) $default, hint: trim(($definition['help'] ?? '') . ' · ' . $back, ' ·')),
         };
+        $text = $definition['type'] !== 'choice';
+        $wentBack = false;
+        $prompt->on('key', function (string $key) use ($prompt, $text, &$wentBack): void {
+            if (Keys::isBack($key, $text)) {
+                $wentBack = true;
+                $prompt->state = 'submit';
+            }
+        });
+        $value = $prompt->prompt();
+        if ($wentBack) {
+            throw new GoBack($name);
+        }
+        return $definition['type'] === 'secret' ? ($value ?: $default) : $value;
     }
 
     public function showPlan(Plan $plan): void

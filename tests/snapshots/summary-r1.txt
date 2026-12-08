@@ -1,0 +1,25 @@
+=== Exponential Installer X - quickstart - OK ===
+Date          2026-12-08 10:00:00 UTC
+Host          debian 12 x86_64, PHP 8.5.13
+Run           r1
+Exponential   dev-main
+Site package  sevenx_multisite
+Database      sqlite
+Path          /tmp/exponential
+Site          http://localhost:8087/site/
+Admin login   http://localhost:8087/admin/user/login
+User          admin
+Saved to      /tmp/exponential/var/log/initial-admin-password (0600)
+
+Steps:
+   1. SKIP    php                0.1 s  PHP 8.5 has everything
+   2. OK      code              12.3 s
+   3. OK      install           40.2 s  installed; password ********
+   4. OK      serve              3.0 s
+   5. OK      cron               1.0 s
+
+Next steps:
+  Open http://localhost:8087/site/ and log in at http://localhost:8087/admin/user/login as admin.
+  The password is in /tmp/exponential/var/log/initial-admin-password (0600); change it after the first login, then delete the file.
+  exp-install report shows the results again; exp-install status the services.
+  exp-install history lists every run; exp-install history --last prints this record again.

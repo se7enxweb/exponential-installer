@@ -130,8 +130,11 @@ class PlainUi implements Ui
     public function page(string $title, array $sections, bool $art = true): void
     {
         if ($art) {
+            // the mark: orange (xterm 202) and light gray fills with dark outlines on a colour terminal, outlines without
+            $fills = ['front' => '48;5;202;30', 'back' => '47;30'];
             foreach (\Exponential\Installer\Ui\AboutPages::boxes(false, $this->color) as $row) {
-                $this->out->writeln('  ' . implode('', array_map(fn (array $run): string => $run[1] === 'ink' ? $run[0] : $this->paint($run[1], $run[0]), $row)));
+                $this->out->writeln('  ' . implode('', array_map(fn (array $run): string => $this->color && isset($fills[$run[1]])
+                    ? "\033[" . $fills[$run[1]] . 'm' . $run[0] . "\033[0m" : $run[0], $row)));
             }
             $this->out->writeln('');
         }

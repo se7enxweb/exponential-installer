@@ -123,15 +123,7 @@ final class TuiView
             Span::styled('Exponential Installer', $this->st('ink', true)),
             Span::styled('  ' . $this->s->recipe . $elapsed, $this->st('muted')),
         ));
-        $keys = match ($this->s->screen) {
-            'mode', 'recipe' => '↑↓ choose  ⏎ select  ? help  q quit',
-            'page' => '↑↓ scroll  space/b page  g top  q or ⏎ close',
-            'done' => '⏎ close  ? help',
-            default => 'tab focus  l log  z zoom  ↑↓ scroll  ? help  q quit',
-        };
-        if (!$this->s->utf8) {
-            $keys = strtr($keys, ['↑↓' => 'up/down', '⏎' => 'enter']);
-        }
+        $keys = \Exponential\Installer\Ui\Keys::hint($this->s->question !== null && $this->s->screen !== 'done' ? 'confirm' : $this->s->screen, $this->s->utf8);
         $footer = ParagraphWidget::fromLines(Line::fromSpan(Span::styled(' ' . $keys, $this->st('muted'))));
         return GridWidget::default()
             ->direction(Direction::Vertical)
@@ -168,7 +160,7 @@ final class TuiView
             foreach (\Exponential\Installer\Ui\AboutPages::boxes($this->s->utf8, $this->s->colors > 0) as $row) {
                 $spans = [Span::fromString('  ')];
                 foreach ($row as [$text, $role]) {
-                    $spans[] = Span::styled($text, $role === 'ink' ? Style::default() : $this->st($role, true));
+                    $spans[] = Span::styled($text, $this->markStyle($role));
                 }
                 $lines[] = Line::fromSpans(...$spans);
             }
@@ -189,6 +181,22 @@ final class TuiView
         return $this->pane($this->s->pageTitle . $pos, ParagraphWidget::fromLines(...$shown), true);
     }
 
+    /**
+     * The mark's fills: the orange of the logo (#f05a28; xterm 202 has no php-tui name, so 16 colours use red) and
+     * light gray, both with dark outlines, which read on light and dark terminals alike. Without colour: outlines.
+     */
+    private function markStyle(string $role): Style
+    {
+        if ($this->s->colors === 0 || $role === 'ink') {
+            return $role === 'ink' ? Style::default() : $this->st('ink', true);
+        }
+        $truecolor = $this->s->colors >= 16777216;
+        $fill = $role === 'front'
+            ? ($truecolor ? RgbColor::fromHex('#f05a28') : AnsiColor::Red)
+            : ($truecolor ? RgbColor::fromHex('#dee2e6') : AnsiColor::Gray);
+        return Style::default()->bg($fill)->fg($truecolor ? RgbColor::fromHex('#212529') : AnsiColor::Black);
+    }
+
     private function mode(): Widget
     {
         $lines = [Line::fromString('')];
@@ -203,6 +211,9 @@ final class TuiView
             $i++;
         }
         $lines[] = Line::fromString('');
+        if ($this->s->quitAsk) {
+            $lines[] = Line::fromSpans(Span::styled('   Quit the installer? ', $this->st('ink', true)), Span::styled('y / n', $this->st('accent', true)));
+        }
         if ($this->s->countdownActive) {
             $left = max(0, (int) ceil($this->s->countdown));
             $bar = str_repeat($this->s->utf8 ? '━' : '=', $left * 6) . str_repeat($this->s->utf8 ? '─' : '-', (5 - $left) * 6);

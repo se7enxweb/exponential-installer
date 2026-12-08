@@ -22,39 +22,67 @@ final class AboutPages
     ];
 
     /**
-     * The box mark: three stacked boxes, one colour role per box. Filled blocks on a colour terminal (they read on
-     * light and dark backgrounds alike), outlines without colour or UTF-8, so the shape never depends on colour.
-     *
-     * @return list<list<array{0:string,1:string}>> rows of [text, role] runs
+     * The mark of the exponential.earth header (its SVG, left of the wordmark): a larger light square at the top left
+     * and an orange square in front of it, offset down and to the right, both outlined dark. Rasterised from the SVG
+     * geometry (back 0.3-36.1 x 0.4-37.3, front 13.9-46.5 x 13.5-46 units) at 2.3 units a column and 4.6 a row, since
+     * a terminal cell is about twice as tall as it is wide. The front square is drawn over the back one.
      */
-    public static function boxes(bool $utf8, bool $color): array
+    public const BACK = [0, 0, 15, 7];     // col, row, last col, last row
+    public const FRONT = [6, 3, 20, 9];
+
+    /**
+     * Rows of [text, role] runs; role "back" (light fill), "front" (orange fill) or "ink" (empty). The outline
+     * characters are the same with or without colour, so the overlap stays visible in a terminal without colour.
+     *
+     * @return list<list<array{0:string,1:string}>>
+     */
+    public static function boxes(bool $utf8, bool $color = true): array
     {
-        if ($utf8 && $color) {
-            $top = ['██████████', 'accent'];
-            $l = ['██████████', 'ok'];
-            $r = ['██████████', 'warn'];
-            $gap = ['  ', 'ink'];
-            $pad = ['      ', 'ink'];
-            return [
-                [$pad, $top], [$pad, $top], [$pad, $top],
-                [['', 'ink']],
-                [$l, $gap, $r], [$l, $gap, $r], [$l, $gap, $r],
-            ];
-        }
-        [$h, $v, $tl, $tr, $bl, $br] = $utf8 ? ['─', '│', '┌', '┐', '└', '┘'] : ['-', '|', '+', '+', '+', '+'];
-        $box = [$tl . str_repeat($h, 8) . $tr, $v . str_repeat(' ', 8) . $v, $bl . str_repeat($h, 8) . $br];
+        $g = $utf8 ? ['tl' => '┌', 'tr' => '┐', 'bl' => '└', 'br' => '┘', 'h' => '─', 'v' => '│']
+                   : ['tl' => '+', 'tr' => '+', 'bl' => '+', 'br' => '+', 'h' => '-', 'v' => '|'];
+        $cell = static function (array $box, int $c, int $r) use ($g): ?string {
+            [$c0, $r0, $c1, $r1] = $box;
+            if ($c < $c0 || $c > $c1 || $r < $r0 || $r > $r1) {
+                return null;
+            }
+            $top = $r === $r0;
+            $bottom = $r === $r1;
+            $left = $c === $c0;
+            $right = $c === $c1;
+            return match (true) {
+                $top && $left => $g['tl'], $top && $right => $g['tr'], $bottom && $left => $g['bl'], $bottom && $right => $g['br'],
+                $top || $bottom => $g['h'], $left || $right => $g['v'], default => ' ',
+            };
+        };
         $rows = [];
-        foreach ($box as $line) {
-            $rows[] = [['      ', 'ink'], [$line, 'accent']];
-        }
-        foreach ($box as $line) {
-            $rows[] = [[$line, 'ok'], ['  ', 'ink'], [$line, 'warn']];
+        for ($r = 0; $r <= max(self::BACK[3], self::FRONT[3]); $r++) {
+            $runs = [];
+            for ($c = 0; $c <= max(self::BACK[2], self::FRONT[2]); $c++) {
+                $ch = $cell(self::FRONT, $c, $r);
+                $role = 'front';
+                if ($ch === null) {
+                    $ch = $cell(self::BACK, $c, $r);
+                    $role = 'back';
+                }
+                if ($ch === null) {
+                    [$ch, $role] = [' ', 'ink'];
+                }
+                if ($runs !== [] && $runs[count($runs) - 1][1] === $role) {
+                    $runs[count($runs) - 1][0] .= $ch;
+                } else {
+                    $runs[] = [$ch, $role];
+                }
+            }
+            if ($runs[count($runs) - 1][1] === 'ink') {
+                $runs[count($runs) - 1][0] = rtrim($runs[count($runs) - 1][0]);
+            }
+            $rows[] = $runs;
         }
         return $rows;
     }
 
     /** The box mark as plain lines (plain output, tests). @return list<string> */
-    public static function boxLines(bool $utf8, bool $color): array
+    public static function boxLines(bool $utf8, bool $color = true): array
     {
         return array_map(static fn (array $row): string => implode('', array_column($row, 0)), self::boxes($utf8, $color));
     }

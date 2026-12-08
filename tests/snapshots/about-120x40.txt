@@ -1,12 +1,16 @@
  ◆ Exponential Installer  quickstart  64s
-╭ About 1-36 of 47 ────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭ About 1-36 of 51 ────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                                      │
-│         ┌────────┐                                                                                                   │
-│         │        │                                                                                                   │
-│         └────────┘                                                                                                   │
-│   ┌────────┐  ┌────────┐                                                                                             │
-│   │        │  │        │                                                                                             │
-│   └────────┘  └────────┘                                                                                             │
+│   ┌──────────────┐                                                                                                   │
+│   │              │                                                                                                   │
+│   │              │                                                                                                   │
+│   │     ┌─────────────┐                                                                                              │
+│   │     │             │                                                                                              │
+│   │     │             │                                                                                              │
+│   │     │             │                                                                                              │
+│   └─────│             │                                                                                              │
+│         │             │                                                                                              │
+│         └─────────────┘                                                                                              │
 │                                                                                                                      │
 │ ▌ Exponential Installer 1.2.3                                                                                        │
 │   One command from an empty machine to a running Exponential site: it finds or brings PHP, checks every download     │
@@ -32,9 +36,5 @@
 │   Today  Exponential (the 6.0 line) is that kernel, carried forward by 7x and the community: PHP 8.5, new database   │
 │          engines, Velocity, Exponential Layouts, and this installer.                                                 │
 │                                                                                                                      │
-│ ▌ License                                                                                                            │
-│   Exponential and this installer are free software under the GNU General Public License, version 2 or (at your       │
-│   option) any later version. Every library listed under Credits keeps its own license.                               │
-│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ scroll  space/b page  g top  q or ⏎ close
+ ↑↓ scroll · Space/b page · Esc back · q close

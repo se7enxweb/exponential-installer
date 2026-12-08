@@ -9,16 +9,39 @@ use PHPUnit\Framework\TestCase;
 
 final class AboutPagesTest extends TestCase
 {
-    public function testTheMarkIsBoxesOnlyAndFitsEightyColumns(): void
+    /** The mark of the exponential.earth header: two squares, the orange one in front, lower right. */
+    public function testTheMarkFollowsTheHeaderSvg(): void
     {
-        foreach ([[true, true], [true, false], [false, false], [false, true]] as [$utf8, $color]) {
-            $lines = AboutPages::boxLines($utf8, $color);
-            self::assertLessThanOrEqual(7, count($lines));
-            foreach ($lines as $l) {
+        self::assertSame([
+            '┌──────────────┐',
+            '│              │',
+            '│              │',
+            '│     ┌─────────────┐',
+            '│     │             │',
+            '│     │             │',
+            '│     │             │',
+            '└─────│             │',
+            '      │             │',
+            '      └─────────────┘',
+        ], AboutPages::boxLines(true));
+        // proportions in SVG units (2.3 a column, 4.6 a row): both squares about square, the front one smaller and
+        // offset by about 13.6 units both ways, as in the SVG (36 x 37 and 32.6 x 32.5)
+        [$bc0, $br0, $bc1, $br1] = AboutPages::BACK;
+        [$fc0, $fr0, $fc1, $fr1] = AboutPages::FRONT;
+        self::assertEqualsWithDelta(36.0, ($bc1 - $bc0 + 1) * 2.3, 2.5);
+        self::assertEqualsWithDelta(37.0, ($br1 - $br0 + 1) * 4.6, 4.6);
+        self::assertEqualsWithDelta(32.6, ($fc1 - $fc0 + 1) * 2.3, 2.5);
+        self::assertEqualsWithDelta(13.6, ($fc0 - $bc0) * 2.3, 2.5);
+        self::assertEqualsWithDelta(13.6, ($fr0 - $br0) * 4.6, 4.6);
+        foreach ([true, false] as $utf8) {
+            foreach (AboutPages::boxLines($utf8) as $l) {
                 self::assertLessThanOrEqual(40, mb_strwidth($l));
                 self::assertDoesNotMatchRegularExpression('/[A-Za-z]/', $l, 'no letters: the mark, never a name');
             }
         }
+        $roles = array_unique(array_merge(...array_map(fn ($row) => array_column($row, 1), AboutPages::boxes(true))));
+        sort($roles);
+        self::assertSame(['back', 'front', 'ink'], $roles);
     }
 
     public function testAboutNamesTheOldProductOnlyAsHistory(): void

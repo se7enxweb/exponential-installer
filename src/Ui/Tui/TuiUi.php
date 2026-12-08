@@ -9,6 +9,8 @@ use Exponential\Installer\Plan\Plan;
 use Exponential\Installer\Plan\PlannedStep;
 use Exponential\Installer\Ui\PromptsUi;
 use Exponential\Installer\Ui\Ui;
+use Exponential\Installer\Ui\GoBack;
+use Exponential\Installer\Ui\Keys;
 use PhpTui\Term\Actions;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
@@ -84,7 +86,7 @@ final class TuiUi implements Ui
                 $last = $event->char;
                 $this->globalKey($last);
             } elseif ($event instanceof CodedKeyEvent) {
-                $last = $event->code->name;
+                $last = $event->code->name === 'Left' && ($event->modifiers & \PhpTui\Term\KeyModifiers::ALT) !== 0 ? 'AltLeft' : $event->code->name;
                 $this->globalKey($last);
             } elseif ($event instanceof MouseEvent) {
                 if ($event->kind === MouseEventKind::ScrollUp) {
@@ -111,10 +113,40 @@ final class TuiUi implements Ui
         };
     }
 
+    /** The quit question of the main menu, when it is shown: true when the key was its answer. */
+    private function quitAnswer(?string $key): bool
+    {
+        if ($key === 'CtrlC') {
+            $this->quitNow();
+        }
+        if (!$this->state->quitAsk || $key === null) {
+            return false;
+        }
+        if ($key === 'y' || $key === 'Y') {
+            $this->quitNow();
+        }
+        if (in_array($key, ['n', 'N', 'Esc', 'Backspace', 'Left', 'AltLeft'], true)) {
+            $this->state->quitAsk = false;
+        }
+        return true;
+    }
+
+    private function quitNow(): void
+    {
+        $this->leave();
+        exit(130);
+    }
+
     private function quit(): void
     {
         if ($this->state->screen === 'page') {
             $this->state->pageClose = true;
+            return;
+        }
+        if ($this->state->screen === 'mode' || $this->state->screen === 'recipe') {
+            // the main menu asks first: y quits, n or Esc stays
+            $this->state->quitAsk = true;
+            $this->state->countdownActive = false;
             return;
         }
         if (in_array($this->state->screen, ['apply'], true)) {
@@ -171,6 +203,10 @@ final class TuiUi implements Ui
         $start = microtime(true);
         while ($chosen === null) {
             $key = $this->input();
+            if ($this->quitAnswer($key)) {
+                $this->draw();
+                continue;
+            }
             if ($key !== null && $this->state->countdownActive) {
                 $this->state->countdownActive = false;   // any key stops the countdown
                 if (!in_array($key, ['Enter'], true)) {
@@ -216,7 +252,8 @@ final class TuiUi implements Ui
                 'PageUp', 'b' => $this->state->pageScroll = max(0, $this->state->pageScroll - $page),
                 'PageDown', ' ' => $this->state->pageScroll += $page,
                 'Home', 'g' => $this->state->pageScroll = 0,
-                'Enter', 'Esc' => $this->state->pageClose = true,
+                'Enter', 'Esc', 'Backspace', 'Left', 'AltLeft' => $this->state->pageClose = true,
+                'CtrlC' => $this->quitNow(),
                 default => null,
             };
             $this->draw($key !== null);
@@ -235,12 +272,18 @@ final class TuiUi implements Ui
         $chosen = null;
         while ($chosen === null) {
             $key = $this->input();
+            if ($this->quitAnswer($key)) {
+                $this->draw();
+                continue;
+            }
             if ($key === 'Up' || $key === 'k') {
                 $this->state->recipeIndex = max(0, $this->state->recipeIndex - 1);
             } elseif ($key === 'Down' || $key === 'j') {
                 $this->state->recipeIndex = min(count($names) - 1, $this->state->recipeIndex + 1);
             } elseif ($key === 'Enter') {
                 $chosen = $names[$this->state->recipeIndex];
+            } elseif ($key !== null && Keys::isBack($key)) {
+                throw new GoBack('recipe');
             }
             $this->draw();
             usleep(15000);
@@ -252,10 +295,12 @@ final class TuiUi implements Ui
     public function ask(string $name, array $definition, mixed $default): mixed
     {
         $this->leave();
-        $value = $this->prompts->ask($name, $definition, $default);
-        $this->enter();
-        $this->draw(true);
-        return $value;
+        try {
+            return $this->prompts->ask($name, $definition, $default);
+        } finally {
+            $this->enter();
+            $this->draw(true);
+        }
     }
 
     public function showPlan(Plan $plan): void
@@ -276,8 +321,10 @@ final class TuiUi implements Ui
             $key = $this->input();
             if ($key === 'y' || $key === 'Y') {
                 $answer = true;
-            } elseif ($key === 'n' || $key === 'N' || $key === 'Esc') {
+            } elseif ($key === 'n' || $key === 'N' || $key === 'Esc' || $key === 'AltLeft') {
                 $answer = false;
+            } elseif ($key === 'CtrlC') {
+                $this->quitNow();
             } elseif ($key === 'Left' || $key === 'Right' || $key === 'h') {
                 $this->state->questionAnswer = !$this->state->questionAnswer;
             } elseif ($key === 'Enter') {

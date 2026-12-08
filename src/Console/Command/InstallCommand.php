@@ -8,6 +8,7 @@ use Exponential\Installer\Console\BaseCommand;
 use Exponential\Installer\Console\RecipeRunner;
 use Exponential\Installer\Plan\PlannedStep;
 use Exponential\Installer\Support\Heartbeat;
+use Exponential\Installer\Ui\GoBack;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -110,6 +111,91 @@ HELP)
         return $def;
     }
 
+    /**
+     * The questions of a custom install, one after another. A back key on a question returns to the one before it
+     * with its earlier answer as the default; on the first question it leaves the wizard (null).
+     *
+     * @param list<array{name:string,def:array<string,mixed>,default:mixed}> $questions
+     * @param \Closure(string,array<string,mixed>,mixed):mixed $ask
+     * @return array<string,mixed>|null
+     */
+    public static function wizard(array $questions, \Closure $ask): ?array
+    {
+        $answers = [];
+        $i = 0;
+        while ($i < count($questions)) {
+            $q = $questions[$i];
+            try {
+                $answers[$q['name']] = $ask($q['name'], $q['def'], $answers[$q['name']] ?? $q['default']);
+                $i++;
+            } catch (GoBack) {
+                if ($i === 0) {
+                    return null;
+                }
+                $i--;
+            }
+        }
+        return $answers;
+    }
+
+    /**
+     * Mode, recipe and answers to a plan; throws GoBack when the person went back out of it.
+     *
+     * @param array<string,string> $given
+     */
+    private function planFor(InputInterface $in, \Exponential\Installer\Ui\Ui $ui, RecipeRunner $runner, string $channel, string &$mode, ?string &$recipe, array &$given): \Exponential\Installer\Plan\Plan
+    {
+        if ($mode === 'recipe' && $recipe === null) {
+            $recipe = $ui->chooseRecipe($this->kernel->recipes()->all(), 'single');
+        }
+        $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
+        $given = $this->withVersion($in, $recipe, $given);
+        if ($mode === 'package') {
+            // quickstart with a site package chosen from the version's package index (summary, thumbnail)
+            if (!isset($given['package'])) {
+                $version = (string) ($given['version'] ?? $this->kernel->exponentialVersions($channel)['default']);
+                $def = self::packageChoice(['type' => 'string', 'default' => 'sevenx_multisite', 'prompt' => 'Site package'],
+                    $this->kernel->sitePackages($version, $channel));
+                $given['package'] = (string) $ui->ask('package', $def, $def['default']);
+            }
+            $mode = 'quickstart';
+        }
+        // planning asks the server for the Exponential versions and probes ports: a second or more (half a minute on
+        // a slow line), never silent. The HTTP and port waits beat; each beat is the UI's heartbeat (the full screen
+        // redraws its spinner, plain output says "still running" every 5 s)
+        $ui->notice('info', 'planning: looking up the Exponential versions');
+        $planning = new PlannedStep('plan', 'plan', 'Planning', [], $recipe);
+        $since = microtime(true);
+        Heartbeat::listen(static function () use ($ui, $planning, $since): void {
+            $ui->heartbeat($planning, microtime(true) - $since, 'looking up the Exponential versions');
+        });
+        if ($mode !== 'custom') {
+            return $runner->plan($recipe, $given, $channel);
+        }
+        $questions = [];
+        if (!isset($given['version'])) {
+            $versions = $this->kernel->exponentialVersions($channel);
+            $questions[] = ['name' => 'version', 'def' => ['type' => 'choice', 'choices' => array_column($versions['versions'], 'version'), 'prompt' => 'Exponential version'], 'default' => $versions['default']];
+        }
+        $draft = $runner->plan($recipe, $given, $channel);
+        foreach ($this->kernel->recipes()->get($recipe)->parameters() as $name => $def) {
+            if ($name === 'package') {
+                $def = self::packageChoice($def, $this->kernel->sitePackages((string) ($draft->parameters['version'] ?? ''), $channel));
+            }
+            if (!array_key_exists($name, $given) && isset($def['prompt'])) {
+                $questions[] = ['name' => $name, 'def' => $def, 'default' => $draft->parameters[$name] ?? ''];
+            }
+        }
+        $answers = self::wizard($questions, static fn (string $n, array $d, mixed $v): mixed => $ui->ask($n, $d, $v));
+        if ($answers === null) {
+            throw new GoBack('custom');
+        }
+        foreach ($answers as $name => $value) {
+            $given[$name] = (string) $value;
+        }
+        return $runner->plan($recipe, $given, $channel);
+    }
+
     protected function execute(InputInterface $in, OutputInterface $out): int
     {
         $channel = $this->kernel->channel($in->getOption('channel'));
@@ -124,57 +210,39 @@ HELP)
 
         $ui->start('Exponential Installer');
         $ui->facts($this->kernel->facts());
-        if ($mode === '') {
-            // a TTY without flags gets the countdown menu; everything else is quickstart
-            $mode = $ui->interactive() && !$this->unattended($in) ? $ui->chooseMode(5) : 'quickstart';
-            // About and Credits are pages of the menu: shown, then back to the menu (without its countdown)
-            while ($mode === 'about' || $mode === 'credits') {
-                [$title, $sections] = $this->infoPage($mode, $channel);
-                $ui->page($title, $sections);
-                $mode = $ui->chooseMode(0);
-            }
+        $fromMenu = $mode === '' && $ui->interactive() && !$this->unattended($in);
+        if ($mode === '' && !$fromMenu) {
+            $mode = 'quickstart';   // without a terminal or with --yes: no menu
         }
+        $countdown = 5;
+        $givenAtStart = $given;
+        $recipeAtStart = $recipe;
         $runner = new RecipeRunner($this->kernel, $ui);
         try {
-            if ($mode === 'recipe' && $recipe === null) {
-                $recipe = $ui->chooseRecipe($this->kernel->recipes()->all(), 'single');
-            }
-            $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
-            $given = $this->withVersion($in, $recipe, $given);
-            if ($mode === 'package') {
-                // quickstart with a site package chosen from the version's package index (summary, thumbnail)
-                if (!isset($given['package'])) {
-                    $version = (string) ($given['version'] ?? $this->kernel->exponentialVersions($channel)['default']);
-                    $def = self::packageChoice(['type' => 'string', 'default' => 'sevenx_multisite', 'prompt' => 'Site package'],
-                        $this->kernel->sitePackages($version, $channel));
-                    $given['package'] = (string) $ui->ask('package', $def, $def['default']);
-                }
-                $mode = 'quickstart';
-            }
-            // planning asks the server for the Exponential versions and probes ports: a second or more (half a
-            // minute on a slow line), never silent. The HTTP and port waits beat; each beat is the UI's heartbeat
-            // (the full screen redraws its spinner, plain output says "still running" every 5 s)
-            $ui->notice('info', 'planning: looking up the Exponential versions');
-            $planning = new PlannedStep('plan', 'plan', 'Planning', [], $recipe);
-            $since = microtime(true);
-            Heartbeat::listen(static function () use ($ui, $planning, $since): void {
-                $ui->heartbeat($planning, microtime(true) - $since, 'looking up the Exponential versions');
-            });
-            if ($mode === 'custom' && !isset($given['version'])) {
-                $versions = $this->kernel->exponentialVersions($channel);
-                $given['version'] = (string) $ui->ask('version', ['type' => 'choice', 'choices' => array_column($versions['versions'], 'version'), 'prompt' => 'Exponential version'], $versions['default']);
-            }
-            $plan = $runner->plan($recipe, $given, $channel);
-            if ($mode === 'custom') {
-                foreach ($this->kernel->recipes()->get($recipe)->parameters() as $name => $def) {
-                    if ($name === 'package') {
-                        $def = self::packageChoice($def, $this->kernel->sitePackages((string) ($plan->parameters['version'] ?? ''), $channel));
-                    }
-                    if (!array_key_exists($name, $given) && isset($def['prompt'])) {
-                        $given[$name] = (string) $ui->ask($name, $def, $plan->parameters[$name] ?? '');
+            // the menu and the questions after it: a back key (Esc, Backspace, Left, Alt+Left) returns one level,
+            // from the first question to the menu; answers given before stay as the defaults
+            while (true) {
+                $given = $givenAtStart;
+                $recipe = $recipeAtStart;
+                if ($fromMenu) {
+                    $mode = $ui->chooseMode($countdown);
+                    $countdown = 0;
+                    if ($mode === 'about' || $mode === 'credits') {
+                        [$title, $sections] = $this->infoPage($mode, $channel);
+                        $ui->page($title, $sections);
+                        continue;
                     }
                 }
-                $plan = $runner->plan($recipe, $given, $channel);
+                try {
+                    $plan = $this->planFor($in, $ui, $runner, $channel, $mode, $recipe, $given);
+                    break;
+                } catch (GoBack) {
+                    Heartbeat::listen(null);
+                    if (!$fromMenu && !$ui->interactive()) {
+                        throw new \RuntimeException('Stopped.');
+                    }
+                    $fromMenu = true;
+                }
             }
         } catch (\Throwable $e) {
             Heartbeat::listen(null);

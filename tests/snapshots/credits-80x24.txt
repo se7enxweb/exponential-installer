@@ -1,9 +1,13 @@
  ◆ Exponential Installer  quickstart  64s
-╭ Credits 4-23 of 62 ──────────────────────────────────────────────────────────╮
-│         └────────┘                                                           │
-│   ┌────────┐  ┌────────┐                                                     │
-│   │        │  │        │                                                     │
-│   └────────┘  └────────┘                                                     │
+╭ Credits 4-23 of 66 ──────────────────────────────────────────────────────────╮
+│   │              │                                                           │
+│   │     ┌─────────────┐                                                      │
+│   │     │             │                                                      │
+│   │     │             │                                                      │
+│   │     │             │                                                      │
+│   └─────│             │                                                      │
+│         │             │                                                      │
+│         └─────────────┘                                                      │
 │                                                                              │
 │ ▌ Thank you                                                                  │
 │   Exponential is 25+ years of work by a great many people. These pages       │
@@ -16,9 +20,5 @@
 │   support, the database drivers, Velocity, Exponential Layouts, the          │
 │   package server, the documentation and this installer. The Exponential      │
 │   Foundation looks after the project's openness: GPL code, public            │
-│   releases, open packages.                                                   │
-│                                                                              │
-│ ▌ CJW Network                                                                │
-│   CJW Network gave the community cjw_newsletter, the CJW multisite package   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ scroll  space/b page  g top  q or ⏎ close
+ ↑↓ scroll · Space/b page · Esc back · q close

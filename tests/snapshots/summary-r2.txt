@@ -1,0 +1,28 @@
+=== Exponential Installer X - quickstart - FAILED ===
+Date          2026-12-08 10:00:00 UTC
+Host          debian 12 x86_64, PHP 8.5.13
+Run           r2
+Exponential   dev-main
+Site package  sevenx_multisite
+Database      sqlite
+Path          /tmp/exponential
+Site          http://localhost:8087/site/
+Admin login   http://localhost:8087/admin/user/login
+User          admin
+Saved to      /tmp/exponential/var/log/initial-admin-password (0600)
+
+Steps:
+   1. SKIP    php                0.1 s  PHP 8.5 has everything
+   2. OK      code              12.3 s
+   3. OK      install           40.2 s  installed; password ********
+   4. FAIL    serve              2.6 s  port taken
+   5. NOT RUN cron               0.0 s
+
+Error:
+  serve (serve.port): port 8087 taken
+  Everything it printed: /var/log/exp-install/runs/r.jsonl
+
+Next steps:
+  Run the same command again to continue: finished steps are skipped and it says where it continues.
+  exp-install rollback r2 undoes what this run did.
+  exp-install history lists every run; exp-install history --last prints this record again.

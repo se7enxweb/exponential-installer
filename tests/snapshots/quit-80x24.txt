@@ -1,0 +1,24 @@
+ ◆ Exponential Installer  quickstart  64s
+╭ How do you want to install? ─────────────────────────────────────────────────╮
+│                                                                              │
+│  ❯ Quickstart        recommended: SQLite, demo site, live in ~2 min          │
+│    Site package      quickstart with another setup wizard package            │
+│    Custom install    answer a few questions                                  │
+│    Pick a recipe     multisite, cluster, Velocity, headless ...              │
+│    Plan only         show the steps, change nothing                          │
+│    About             what Exponential and this installer are                 │
+│    Credits           the people and projects behind it                       │
+│                                                                              │
+│    Quit the installer? y / n                                                 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ move · Enter select · ? help · q quit

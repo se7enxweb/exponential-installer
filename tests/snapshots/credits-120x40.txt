@@ -1,9 +1,13 @@
  ◆ Exponential Installer  quickstart  64s
-╭ Credits 4-39 of 50 ──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│         └────────┘                                                                                                   │
-│   ┌────────┐  ┌────────┐                                                                                             │
-│   │        │  │        │                                                                                             │
-│   └────────┘  └────────┘                                                                                             │
+╭ Credits 4-39 of 54 ──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   │              │                                                                                                   │
+│   │     ┌─────────────┐                                                                                              │
+│   │     │             │                                                                                              │
+│   │     │             │                                                                                              │
+│   │     │             │                                                                                              │
+│   └─────│             │                                                                                              │
+│         │             │                                                                                              │
+│         └─────────────┘                                                                                              │
 │                                                                                                                      │
 │ ▌ Thank you                                                                                                          │
 │   Exponential is 25+ years of work by a great many people. These pages name as many of them as we can: the people    │
@@ -32,9 +36,5 @@
 │   Ada Example, Bo Example.                                                                                           │
 │                                                                                                                      │
 │ ▌ Contributors to the installer                                                                                      │
-│   7x.                                                                                                                │
-│                                                                                                                      │
-│ ▌ Built on                                                                                                           │
-│   PHP (PHP License 3.01)        the language of the kernel and this installer                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ scroll  space/b page  g top  q or ⏎ close
+ ↑↓ scroll · Space/b page · Esc back · q close

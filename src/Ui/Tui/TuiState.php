@@ -76,6 +76,8 @@ final class TuiState
     public bool $pageArt = true;
     public int $pageScroll = 0;
     public bool $pageClose = false;
+    /** q on the main menu: the quit question is shown (y quits, n or Esc stays). */
+    public bool $quitAsk = false;
 
     public function addLog(string $line): void
     {

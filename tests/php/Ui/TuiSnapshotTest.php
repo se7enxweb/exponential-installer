@@ -20,7 +20,7 @@ final class TuiSnapshotTest extends TestCase
     public static function screens(): array
     {
         $cases = [];
-        foreach (['splash', 'mode', 'recipe', 'apply', 'download', 'done', 'help', 'ascii-apply', 'about', 'credits'] as $screen) {
+        foreach (['splash', 'mode', 'recipe', 'apply', 'download', 'done', 'help', 'ascii-apply', 'about', 'credits', 'quit', 'ascii-about'] as $screen) {
             foreach ([[80, 24], [120, 40]] as [$w, $h]) {
                 $cases["$screen-{$w}x$h"] = [$screen, $w, $h];
             }
@@ -65,6 +65,15 @@ final class TuiSnapshotTest extends TestCase
         }
         if ($screen === 'help') {
             $s->help = true;
+        }
+        if ($screen === 'quit') {
+            $s->screen = 'mode';
+            $s->countdownActive = false;
+            $s->quitAsk = true;
+        }
+        if ($screen === 'ascii-about') {
+            $s->utf8 = false;
+            $screen = 'about';
         }
         if ($screen === 'about' || $screen === 'credits') {
             $s->screen = 'page';
