@@ -107,5 +107,36 @@ else
     pass "$SH: terminal check skipped (no script(1))"
 fi
 
+# 9. no silent gap on a terminal: a slow host (uname, the PHP that checks the manifest and sha256sum each take 3 s)
+#    must still show something at least every 2 s from the first line until the launcher's own first line
+if script -qec true /dev/null >/dev/null 2>&1 && script --help 2>&1 | grep -q -- '--log-timing'; then
+    mkdir -p "$WORK/slowbin"
+    for c in uname sha256sum; do
+        real=$(command -v "$c")
+        printf '#!/bin/sh\nsleep 3\nexec %s "$@"\n' "$real" >"$WORK/slowbin/$c"
+        chmod 755 "$WORK/slowbin/$c"
+    done
+    cat >"$WORK/slowphp3" <<SLOW
+#!/bin/sh
+case "\${1:-}" in */verify.php) sleep 3 ;; esac
+exec "$REALPHP" "\$@"
+SLOW
+    chmod 755 "$WORK/slowphp3"
+    PATH="$WORK/slowbin:$PATH" EXP_INSTALL_PHP_BINARY="$WORK/slowphp3" EXP_INSTALL_HOME="$WORK/home-gaps" HOME="$WORK/h" TERM=xterm \
+        script -q --log-timing "$WORK/gaps.tim" --log-out "$WORK/gaps.out" -ec "$SH $WWW/installer.sh --plan --prompts" >/dev/null 2>&1 </dev/null
+    # the timing file: <delay before the chunk> <bytes>; the longest delay before the launcher's first line counts
+    upto=$(awk 'BEGIN { RS = "\n" } /Exponential Installer/ { print NR; exit }' "$WORK/gaps.out")
+    gap=$(awk '{ if ($1 > m) m = $1 } END { printf "%.1f", m }' "$WORK/gaps.tim")
+    head=$(grep -c . "$WORK/gaps.tim")
+    if [ -n "$upto" ] && [ "$head" -gt 0 ] && awk -v m="$gap" 'BEGIN { exit !(m <= 2.0) }' \
+        && grep -q 'checking this system' "$WORK/gaps.out" && grep -q 'checking the launcher' "$WORK/gaps.out"; then
+        pass "$SH: terminal: no gap over 2 s on a slow host (longest ${gap}s)"
+    else
+        fail "$SH: terminal: a silent gap of ${gap}s"; tr '\r' '\n' <"$WORK/gaps.out" | cat -v | head -30
+    fi
+else
+    pass "$SH: gap check skipped (no script(1) with --log-timing)"
+fi
+
 echo "$fails failure(s)"
 [ "$fails" = 0 ]

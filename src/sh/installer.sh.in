@@ -36,7 +36,11 @@ EXP_PHP_MODE="${EXP_INSTALL_PHP:-auto}"
 EXP_PUBKEY='@PUBKEY@'
 EXP_STATIC_PHP_VERSION='@PHP_VERSION@'
 
-say() { printf '%s\n' "exp-install: $*" >&2; }
+# on a terminal a running spinner shares the line: clear it first, the spinner draws itself again below
+say() {
+    [ "${EXP_PROGRESS:-}" != live ] || printf '\r\033[K' >&2
+    printf '%s\n' "exp-install: $*" >&2
+}
 
 # Removes one of the installer's own folders (its home ~/.exp-install, its settings ~/.config/exp-install or its
 # download cache), the same way as
@@ -61,7 +65,11 @@ remove_tree() {
 # then rmdir. It never follows a path outside $EXP_TMP, never prints a refusal, and when something stays, one line
 # names the folder to remove by hand.
 cleanup() {
-    [ -z "${EXP_ACT_PID:-}" ] || kill "$EXP_ACT_PID" 2>/dev/null
+    if [ -n "${EXP_ACT_PID:-}" ]; then
+        kill "$EXP_ACT_PID" 2>/dev/null
+        wait "$EXP_ACT_PID" 2>/dev/null
+        [ "${EXP_PROGRESS:-}" != live ] || printf '\r\033[K' >&2
+    fi
     _t=${EXP_TMP:-}
     case "$_t" in
         */exp-install.*|*/tmp.*|*exp-install*) ;;
@@ -80,7 +88,11 @@ cleanup() {
     fi
     return 0
 }
-err() { printf '%s\n' "exp-install: error: $*" >&2; exit "${2:-1}"; }
+err() {
+    [ "${EXP_PROGRESS:-}" != live ] || printf '\r\033[K' >&2
+    printf '%s\n' "exp-install: error: $*" >&2
+    exit "${2:-1}"
+}
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Pinned static PHP builds: platform -> url sha256. Generated at release; the signed manifest lists the same.
@@ -262,16 +274,18 @@ activity_done() {
     fi
 }
 
-# activity_stop [quiet]: ends the background loop; the ok line unless quiet (or the loop already printed it)
+# activity_stop [quiet|brief]: ends the background loop; the ok line unless quiet, with brief only for a step that
+# took a second or more (or none when the loop already printed it)
 activity_stop() {
     [ -n "${EXP_ACT_PID:-}" ] || return 0
     if kill -0 "$EXP_ACT_PID" 2>/dev/null; then
         kill "$EXP_ACT_PID" 2>/dev/null
         wait "$EXP_ACT_PID" 2>/dev/null
-        if [ "${1:-}" = quiet ]; then
+        _t=$(( $(date +%s) - EXP_ACT_T0 ))
+        if [ "${1:-}" = quiet ] || { [ "${1:-}" = brief ] && [ "$_t" -lt 1 ]; }; then
             [ "$EXP_PROGRESS" != live ] || printf '\r\033[K' >&2
         else
-            activity_done $(( $(date +%s) - EXP_ACT_T0 ))
+            activity_done "$_t"
         fi
     else
         wait "$EXP_ACT_PID" 2>/dev/null
@@ -367,6 +381,7 @@ PHP
 choose_php() {
     EXP_PHP=''
     if [ "$EXP_PHP_MODE" != static ]; then
+        activity_start "looking for PHP"
         for _p in "${EXP_INSTALL_PHP_BINARY:-}" "$(command -v php 2>/dev/null || true)" /usr/local/bin/php /usr/bin/php /opt/homebrew/bin/php; do
             [ -n "$_p" ] || continue
             if php_qualifies "$_p"; then
@@ -375,6 +390,7 @@ choose_php() {
                 break
             fi
         done
+        activity_stop brief
         [ -n "$EXP_PHP" ] || [ "$EXP_PHP_MODE" != system ] || err "no system PHP 8.1+ with the needed extensions (EXP_INSTALL_PHP=static uses the static build)" 2
     fi
     if [ -z "$EXP_PHP" ]; then
@@ -437,10 +453,13 @@ verify_manifest() {
 install_launcher() {
     mkdir -p "$EXP_HOME/bin" || err "cannot create $EXP_HOME/bin"
     _phar="$EXP_HOME/bin/exp-install.phar"
+    activity_start "checking the launcher"
     if [ -f "$_phar" ] && [ "$(sha256_of "$_phar")" = "$EXP_LAUNCHER_SUM" ]; then
         :
     else
+        activity_stop quiet
         fetch_progress "$EXP_LAUNCHER_URL" "$EXP_TMP/exp-install.phar" "exp-install $EXP_LAUNCHER_VERSION" || err "download failed: $EXP_LAUNCHER_URL"
+        activity_start "checking the launcher"
         verify_sha256 "$EXP_TMP/exp-install.phar" "$EXP_LAUNCHER_SUM" launcher "$EXP_LAUNCHER_URL"
         mv "$EXP_TMP/exp-install.phar" "$_phar"
     fi
@@ -465,13 +484,15 @@ main() {
             exit 0 ;;
         -V|--self-version) printf 'installer.sh %s\n' "$EXP_SH_VERSION"; exit 0 ;;
     esac
-    detect_platform
-    detect_tty
     EXP_PROGRESS=plain
     if [ -t 2 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then EXP_PROGRESS=live; fi
     for _a in "$@"; do
         case "$_a" in --plain|--json) EXP_PROGRESS=plain ;; esac
     done
+    # from the first line on, every phase that can take a second shows a spinner (a loaded host is slow everywhere)
+    activity_start "checking this system"
+    detect_platform
+    detect_tty
     detect_downloader
     # one private temporary folder for everything this script downloads; cleanup() removes only what is inside it
     EXP_TMP=$(mktemp -d "${TMPDIR:-/tmp}/exp-install.XXXXXX" 2>/dev/null || mktemp -d -t exp-install) || err "cannot create a temporary folder"
@@ -479,11 +500,13 @@ main() {
     trap cleanup EXIT
     trap 'exit 130' INT TERM
     write_helpers
+    activity_stop brief
     EXP_PHP_STATIC=0
     choose_php
     verify_manifest
     install_launcher
     printf 'untrusted comment: exp-install release key\n%s\n' "$EXP_PUBKEY" >"$EXP_HOME/minisign.pub"
+    activity_stop brief
     say "installed $EXP_HOME/bin/exp-install (add $EXP_HOME/bin to PATH to run it again)"
     export EXP_INSTALL_PHP_STATIC="$EXP_PHP_STATIC" EXP_INSTALL_CHANNEL="$EXP_CHANNEL"
     export EXP_INSTALL_PUBLIC_KEY_FILE="$EXP_HOME/minisign.pub"

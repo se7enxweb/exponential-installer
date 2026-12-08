@@ -6,6 +6,8 @@ namespace Exponential\Installer\Console\Command;
 
 use Exponential\Installer\Console\BaseCommand;
 use Exponential\Installer\Console\RecipeRunner;
+use Exponential\Installer\Plan\PlannedStep;
+use Exponential\Installer\Support\Heartbeat;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -108,8 +110,15 @@ HELP)
             }
             $recipe ??= $mode === 'custom' ? 'single' : 'quickstart';
             $given = $this->withVersion($in, $recipe, $given);
-            // planning asks the server for the Exponential versions and probes ports: a second or more, never silent
+            // planning asks the server for the Exponential versions and probes ports: a second or more (half a
+            // minute on a slow line), never silent. The HTTP and port waits beat; each beat is the UI's heartbeat
+            // (the full screen redraws its spinner, plain output says "still running" every 5 s)
             $ui->notice('info', 'planning: looking up the Exponential versions');
+            $planning = new PlannedStep('plan', 'plan', 'Planning', [], $recipe);
+            $since = microtime(true);
+            Heartbeat::listen(static function () use ($ui, $planning, $since): void {
+                $ui->heartbeat($planning, microtime(true) - $since, 'looking up the Exponential versions');
+            });
             if ($mode === 'custom' && !isset($given['version'])) {
                 $versions = $this->kernel->exponentialVersions($channel);
                 $given['version'] = (string) $ui->ask('version', ['type' => 'choice', 'choices' => array_column($versions['versions'], 'version'), 'prompt' => 'Exponential version'], $versions['default']);
@@ -124,6 +133,7 @@ HELP)
                 $plan = $runner->plan($recipe, $given, $channel);
             }
         } catch (\Throwable $e) {
+            Heartbeat::listen(null);
             $ui->finish();
             if ($in->getOption('json')) {
                 return $this->json($out, 'install', false, self::USAGE, ['error' => $e->getMessage()]);
@@ -131,6 +141,7 @@ HELP)
             $out->writeln('<error>' . $e->getMessage() . '</error>');
             return self::USAGE;
         }
+        Heartbeat::listen(null);
         return $this->runPlan($in, $out, $ui, $runner, $plan, $channel, [
             'command' => 'install', 'recipe' => $recipe, 'mode' => $mode, 'dry' => $mode === 'plan',
             'confirm' => $mode !== 'quickstart', 'version_given' => isset($given['version']),

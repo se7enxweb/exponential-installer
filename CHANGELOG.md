@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Fixed: installer.sh shows a spinner with the elapsed time from its first line on, not only for the manifest check and
+the launcher's start: checking this system, looking for PHP and checking the launcher (its sha256, the wrapper and
+the key) had none, and on a loaded host each took seconds in silence. A step that took a second or more ends in
+"ok <step> in Ns"; a faster one leaves no line. Lines printed while a spinner runs clear it first.
+Updated: The launcher's planning (the versions lookup and the port probes) beats the interface's heartbeat: the full
+screen keeps its spinner moving, plain output says "[..] plan still running, Ns" every 5 s.
 Fixed: Without a terminal, installer.sh answers the launcher's hand-over within a fifth of a second (it checked once
 a second, so the launcher could stop waiting first and the "ok starting exp-install" line came after its first lines).
 
