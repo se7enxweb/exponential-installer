@@ -50,7 +50,9 @@ final class ExponentialInstall extends BaseAction
             $pwFile = "$path/var/log/initial-admin-password";
             $password = is_file($pwFile) && preg_match('/^Password: (.+)$/m', (string) file_get_contents($pwFile), $m) ? rtrim($m[1]) : '';
             $url = rtrim($with['url'], '/');
-            return Check::done('Exponential is installed in ' . $path, self::exports($url, $pwFile), $password !== '' ? ['admin_password' => $password] : []);
+            // a rerun: later steps still log in with the password, but it was shown once already, so the summary
+            // names only its file (password_shown)
+            return Check::done('Exponential is installed in ' . $path, self::exports($url, $pwFile) + ['password_shown' => '1'], $password !== '' ? ['admin_password' => $password] : []);
         }
         return Check::needed();
     }

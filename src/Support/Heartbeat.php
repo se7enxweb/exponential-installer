@@ -57,7 +57,14 @@ final class Heartbeat
             return;
         }
         pcntl_async_signals(true);
-        $handler = static function (): void {
+        $handler = static function (int $signo, mixed $info = null): void {
+            // a signal sent by one of our own children (a server that stops its process group, a pkill that matched
+            // too much) is not the person cancelling: only Ctrl-C at the terminal (sent by the kernel, pid 0), a
+            // signal from outside our process tree, or the full screen's own Ctrl-C key ends the run
+            $from = is_array($info) ? (int) ($info['pid'] ?? 0) : 0;
+            if ($from > 0 && self::isDescendant($from, getmypid() ?: 0)) {
+                return;
+            }
             if (self::$abort) {
                 // a second Ctrl-C while the first is being handled: leave now
                 exit(130);
@@ -67,6 +74,22 @@ final class Heartbeat
         pcntl_signal(SIGINT, $handler);
         pcntl_signal(SIGTERM, $handler);
         self::$signals = true;
+    }
+
+    /** True when $pid is $ancestor or runs below it (/proc, Linux); false where that cannot be known. */
+    public static function isDescendant(int $pid, int $ancestor, string $proc = '/proc'): bool
+    {
+        for ($i = 0; $i < 64 && $pid > 1; $i++) {
+            if ($pid === $ancestor) {
+                return true;
+            }
+            $stat = @file_get_contents("$proc/$pid/stat");
+            if ($stat === false || !preg_match('/\)\s+\S\s+(\d+)/', $stat, $m)) {
+                return false;
+            }
+            $pid = (int) $m[1];
+        }
+        return false;
     }
 
     /** Sleeps in short slices that keep beating (a port wait, a retry delay). */

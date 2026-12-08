@@ -110,7 +110,17 @@ final class Executor
                     }
                     $states[$step->id] = ['state' => 'skip', 'seconds' => microtime(true) - $t0, 'detail' => $check->detail];
                     $ui->stepFinished($step, 'skip', $check->detail, microtime(true) - $t0);
+                    // the first step checks the host (PHP), which is done on any machine; later skips mean an earlier run
+                    if ($i > 0) {
+                        $skippedDone = ($skippedDone ?? 0) + 1;
+                    }
                     continue;
+                }
+                if (($skippedDone ?? 0) > 0 && !isset($resumedAt) && !$context->dryRun) {
+                    // a rerun: say where it picks up
+                    $resumedAt = $step->id;
+                    $journal->log('run.resume', ['step' => $step->id, 'done_before' => $skippedDone]);
+                    $ui->notice('info', sprintf('continuing at step %s: the %d step(s) before it are done', $step->id, $skippedDone));
                 }
                 if ($context->dryRun) {
                     $detail = $check->detail !== '' ? $check->detail : $action->describe($with);

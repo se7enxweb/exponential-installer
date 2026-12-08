@@ -67,8 +67,10 @@ final class RecipeRunner
                 $out['Admin login'] = $exports['admin_url'];
                 $out['User'] = (string) ($exports['admin_user'] ?? 'admin');
             }
-            if (isset($exports['admin_password'])) {
+            if (isset($exports['admin_password']) && empty($exports['password_shown'])) {
                 $out['Password'] = $exports['admin_password'] . '  (shown once; saved 0600)';
+            } elseif (isset($exports['admin_password'])) {
+                $out['Password'] = 'shown at the first install; in ' . (string) ($exports['password_file'] ?? 'var/log/initial-admin-password') . ' (0600)';
             }
             if (isset($exports['password_file'])) {
                 $out['Saved to'] = (string) $exports['password_file'] . ' (0600, delete it after the first login)';
