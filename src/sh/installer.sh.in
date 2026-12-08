@@ -65,6 +65,9 @@ remove_tree() {
 # then rmdir. It never follows a path outside $EXP_TMP, never prints a refusal, and when something stays, one line
 # names the folder to remove by hand.
 cleanup() {
+    # only the script itself cleans up: a background child killed between its fork and its exec (the spinner)
+    # still carries this trap, and must not take the temporary folder away (its $$ is the script's, its PID not)
+    [ "$(exec sh -c 'echo "$PPID"')" = "$$" ] || return 0
     if [ -n "${EXP_ACT_PID:-}" ]; then
         kill "$EXP_ACT_PID" 2>/dev/null
         wait "$EXP_ACT_PID" 2>/dev/null
@@ -244,6 +247,8 @@ trap "exit 0" TERM
 _i=0
 _next=10
 while :; do
+    # never outlive the script
+    kill -0 "$PPID" 2>/dev/null || exit 0
     _t=$(( $(date +%s) - $4 ))
     if [ -n "$2" ] && [ -f "$2" ]; then
         if [ "$3" = live ]; then printf "\r\033[K\033[32mok\033[0m %s in %ss\n" "$1" "$_t" >&2; else printf "exp-install: ok %s in %ss\n" "$1" "$_t" >&2; fi
@@ -264,7 +269,9 @@ done'
 activity_start() {
     EXP_ACT_LABEL=$1
     EXP_ACT_T0=$(date +%s)
-    sh -c "$EXP_ACT_LOOP" exp-install-activity "$EXP_ACT_LABEL" "${2:-}" "$EXP_PROGRESS" "$EXP_ACT_T0" &
+    # the traps go before the exec: a TERM in the moment between fork and exec would otherwise be held back by the
+    # shell until a command that never returns (the exec) is done, and the spinner would run on forever
+    (trap - EXIT INT TERM; exec sh -c "$EXP_ACT_LOOP" exp-install-activity "$EXP_ACT_LABEL" "${2:-}" "$EXP_PROGRESS" "$EXP_ACT_T0") &
     EXP_ACT_PID=$!
 }
 
