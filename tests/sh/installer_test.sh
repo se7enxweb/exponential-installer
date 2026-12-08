@@ -140,6 +140,7 @@ fi
 
 # 10. the spinner is its own process, never a subshell: a subshell inherits the EXIT trap, and one killed at once
 #     ran cleanup() and took the temporary folder from the main script (0.0.0.10: nothing after the manifest check)
+# shellcheck disable=SC2016 # the literal text of installer.sh
 if grep -q 'sh -c "$EXP_ACT_LOOP"' "$WWW/installer.sh" && ! grep -q '^    ) &$' "$WWW/installer.sh"; then
     pass "$SH: the spinner runs as its own process"
 else
@@ -147,7 +148,11 @@ else
 fi
 for n in 1 2 3; do
     EXP_INSTALL_HOME="$WORK/home-race$n" HOME="$WORK/h" $SH "$WWW/installer.sh" --bootstrap --plain >"$WORK/race$n.log" 2>&1 || { fail "$SH: fresh bootstrap $n (exit $?)"; tail -3 "$WORK/race$n.log"; continue; }
-    grep -q 'installed ' "$WORK/race$n.log" && pass "$SH: fresh bootstrap $n keeps its temporary folder until the end" || { fail "$SH: fresh bootstrap $n"; tail -3 "$WORK/race$n.log"; }
+    if grep -q 'installed ' "$WORK/race$n.log"; then
+        pass "$SH: fresh bootstrap $n keeps its temporary folder until the end"
+    else
+        fail "$SH: fresh bootstrap $n"; tail -3 "$WORK/race$n.log"
+    fi
 done
 
 echo "$fails failure(s)"

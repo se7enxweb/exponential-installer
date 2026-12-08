@@ -242,6 +242,7 @@ fetch_progress() {
 # The spinner runs as its own sh process, never as a subshell: a subshell inherits the EXIT trap, and one killed
 # before it could reset it ran cleanup() and took the temporary folder away from the main script (0.0.0.10).
 # Arguments: label, hand-over file (or ""), live|plain, start time.
+# shellcheck disable=SC2016 # the loop's own variables expand in the sh that runs it, not here
 EXP_ACT_LOOP='
 trap "exit 0" TERM
 _i=0
