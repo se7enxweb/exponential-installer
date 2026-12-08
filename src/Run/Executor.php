@@ -66,6 +66,9 @@ final class Executor
         $exports = [];
         $undos = [];
         $total = count($plan->steps);
+        // a rerun: the steps an earlier run finished (their checks say done) and the step it picks up at
+        $skippedDone = 0;
+        $resumedAt = null;
 
         foreach ($plan->steps as $i => $step) {
             $action = $this->actions->get($step->action);
@@ -112,11 +115,11 @@ final class Executor
                     $ui->stepFinished($step, 'skip', $check->detail, microtime(true) - $t0);
                     // the first step checks the host (PHP), which is done on any machine; later skips mean an earlier run
                     if ($i > 0) {
-                        $skippedDone = ($skippedDone ?? 0) + 1;
+                        $skippedDone++;
                     }
                     continue;
                 }
-                if (($skippedDone ?? 0) > 0 && !isset($resumedAt) && !$context->dryRun) {
+                if ($skippedDone > 0 && $resumedAt === null && !$context->dryRun) {
                     // a rerun: say where it picks up
                     $resumedAt = $step->id;
                     $journal->log('run.resume', ['step' => $step->id, 'done_before' => $skippedDone]);

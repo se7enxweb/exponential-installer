@@ -142,6 +142,8 @@ HELP)
      * Mode, recipe and answers to a plan; throws GoBack when the person went back out of it.
      *
      * @param array<string,string> $given
+     * @param-out string $recipe
+     * @param-out array<string,string> $given
      */
     private function planFor(InputInterface $in, \Exponential\Installer\Ui\Ui $ui, RecipeRunner $runner, string $channel, string &$mode, ?string &$recipe, array &$given): \Exponential\Installer\Plan\Plan
     {
@@ -218,10 +220,11 @@ HELP)
         $givenAtStart = $given;
         $recipeAtStart = $recipe;
         $runner = new RecipeRunner($this->kernel, $ui);
+        $plan = null;
         try {
             // the menu and the questions after it: a back key (Esc, Backspace, Left, Alt+Left) returns one level,
             // from the first question to the menu; answers given before stay as the defaults
-            while (true) {
+            while ($plan === null) {
                 $given = $givenAtStart;
                 $recipe = $recipeAtStart;
                 if ($fromMenu) {
@@ -235,7 +238,6 @@ HELP)
                 }
                 try {
                     $plan = $this->planFor($in, $ui, $runner, $channel, $mode, $recipe, $given);
-                    break;
                 } catch (GoBack) {
                     Heartbeat::listen(null);
                     if (!$fromMenu && !$ui->interactive()) {

@@ -102,7 +102,12 @@ abstract class BaseCommand extends Command
         return $given;
     }
 
-    /** --version=<v> as the recipe parameter "version", for recipes that have one. */
+    /**
+     * --version=<v> as the recipe parameter "version", for recipes that have one.
+     *
+     * @param array<string,string> $given
+     * @return array<string,string>
+     */
     protected function withVersion(InputInterface $in, string $recipe, array $given): array
     {
         $v = $in->hasOption('exponential-version') ? (string) $in->getOption('exponential-version') : '';
