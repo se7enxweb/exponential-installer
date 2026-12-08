@@ -138,5 +138,17 @@ else
     pass "$SH: gap check skipped (no script(1) with --log-timing)"
 fi
 
+# 10. the spinner is its own process, never a subshell: a subshell inherits the EXIT trap, and one killed at once
+#     ran cleanup() and took the temporary folder from the main script (0.0.0.10: nothing after the manifest check)
+if grep -q 'sh -c "$EXP_ACT_LOOP"' "$WWW/installer.sh" && ! grep -q '^    ) &$' "$WWW/installer.sh"; then
+    pass "$SH: the spinner runs as its own process"
+else
+    fail "$SH: the spinner is a subshell again"
+fi
+for n in 1 2 3; do
+    EXP_INSTALL_HOME="$WORK/home-race$n" HOME="$WORK/h" $SH "$WWW/installer.sh" --bootstrap --plain >"$WORK/race$n.log" 2>&1 || { fail "$SH: fresh bootstrap $n (exit $?)"; tail -3 "$WORK/race$n.log"; continue; }
+    grep -q 'installed ' "$WORK/race$n.log" && pass "$SH: fresh bootstrap $n keeps its temporary folder until the end" || { fail "$SH: fresh bootstrap $n"; tail -3 "$WORK/race$n.log"; }
+done
+
 echo "$fails failure(s)"
 [ "$fails" = 0 ]

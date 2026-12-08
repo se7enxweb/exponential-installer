@@ -83,6 +83,10 @@ cleanup() {
         fi
     done
     rmdir -- "$_t" >/dev/null 2>&1 || true
+    if [ -d "$_t" ] && command -v 7x-rm >/dev/null 2>&1; then
+        # 7x nodes guard rm and rmdir; 7x-rm is their logged way to remove, one target
+        7x-rm --approved "exp-install: its own temporary folder" -r "$_t" >/dev/null 2>&1 || true
+    fi
     if [ -d "$_t" ]; then
         printf '%s\n' "exp-install: temporary files are left in $_t (safe to remove)" >&2
     fi
@@ -232,36 +236,35 @@ fetch_progress() {
 # elapsed time; without one (plain) a line "still working: LABEL (Ns)" every 10 s. activity_stop ends it with
 # "ok LABEL in Ns". With FILE the background loop ends by itself as soon as FILE exists (the launcher creates it
 # when its own interface takes over), prints the ok line and answers with FILE.ack.
+# The spinner runs as its own sh process, never as a subshell: a subshell inherits the EXIT trap, and one killed
+# before it could reset it ran cleanup() and took the temporary folder away from the main script (0.0.0.10).
+# Arguments: label, hand-over file (or ""), live|plain, start time.
+EXP_ACT_LOOP='
+trap "exit 0" TERM
+_i=0
+_next=10
+while :; do
+    _t=$(( $(date +%s) - $4 ))
+    if [ -n "$2" ] && [ -f "$2" ]; then
+        if [ "$3" = live ]; then printf "\r\033[K\033[32mok\033[0m %s in %ss\n" "$1" "$_t" >&2; else printf "exp-install: ok %s in %ss\n" "$1" "$_t" >&2; fi
+        : >"$2.ack"
+        exit 0
+    fi
+    if [ "$3" = live ]; then
+        _i=$(( (_i + 1) % 4 ))
+        printf "\r\033[K\033[35m%s\033[0m %s  %ss" "$(printf "%s" "|/-+" | cut -c$((_i + 1)))" "$1" "$_t" >&2
+    elif [ "$_t" -ge "$_next" ]; then
+        printf "exp-install: still working: %s (%ss)\n" "$1" "$_t" >&2
+        _next=$((_next + 10))
+    fi
+    # as often as the spinner: the launcher waits at most a second for the answer to its hand-over
+    sleep 0.2 2>/dev/null || sleep 1
+done'
+
 activity_start() {
     EXP_ACT_LABEL=$1
     EXP_ACT_T0=$(date +%s)
-    (
-        # never the parent's cleanup: the temporary folder belongs to the main script
-        trap - EXIT
-        trap 'exit 0' TERM
-        _i=0
-        _next=10
-        while :; do
-            _t=$(( $(date +%s) - EXP_ACT_T0 ))
-            if [ -n "${2:-}" ] && [ -f "$2" ]; then
-                activity_done "$_t"
-                : >"$2.ack"
-                exit 0
-            fi
-            if [ "$EXP_PROGRESS" = live ]; then
-                _i=$(( (_i + 1) % 4 ))
-                printf '\r\033[K\033[35m%s\033[0m %s  %ss' "$(printf '%s' '|/-+' | cut -c$((_i + 1)))" "$EXP_ACT_LABEL" "$_t" >&2
-                sleep 0.2 2>/dev/null || sleep 1
-            else
-                if [ "$_t" -ge "$_next" ]; then
-                    say "still working: $EXP_ACT_LABEL (${_t}s)"
-                    _next=$((_next + 10))
-                fi
-                # as often as the spinner: the launcher waits at most a second for the answer to its hand-over
-                sleep 0.2 2>/dev/null || sleep 1
-            fi
-        done
-    ) &
+    sh -c "$EXP_ACT_LOOP" exp-install-activity "$EXP_ACT_LABEL" "${2:-}" "$EXP_PROGRESS" "$EXP_ACT_T0" &
     EXP_ACT_PID=$!
 }
 
