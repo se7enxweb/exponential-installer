@@ -69,8 +69,7 @@ cleanup() {
     # still carries this trap, and must not take the temporary folder away (its $$ is the script's, its PID not)
     [ "$(exec sh -c 'echo "$PPID"')" = "$$" ] || return 0
     if [ -n "${EXP_ACT_PID:-}" ]; then
-        kill "$EXP_ACT_PID" 2>/dev/null
-        wait "$EXP_ACT_PID" 2>/dev/null
+        activity_kill "$EXP_ACT_PID"
         [ "${EXP_PROGRESS:-}" != live ] || printf '\r\033[K' >&2
     fi
     _t=${EXP_TMP:-}
@@ -241,15 +240,16 @@ fetch_progress() {
 # when its own interface takes over), prints the ok line and answers with FILE.ack.
 # The spinner runs as its own sh process, never as a subshell: a subshell inherits the EXIT trap, and one killed
 # before it could reset it ran cleanup() and took the temporary folder away from the main script (0.0.0.10).
-# Arguments: label, hand-over file (or ""), live|plain, start time.
+# Arguments: label, hand-over file (or ""), live|plain, start time, stop file (the loop ends when it exists).
 # shellcheck disable=SC2016 # the loop's own variables expand in the sh that runs it, not here
 EXP_ACT_LOOP='
 trap "exit 0" TERM
 _i=0
 _next=10
 while :; do
-    # never outlive the script
+    # never outlive the script, and end when told to even if the TERM was lost
     kill -0 "$PPID" 2>/dev/null || exit 0
+    [ ! -e "$5" ] || exit 0
     _t=$(( $(date +%s) - $4 ))
     if [ -n "$2" ] && [ -f "$2" ]; then
         if [ "$3" = live ]; then printf "\r\033[K\033[32mok\033[0m %s in %ss\n" "$1" "$_t" >&2; else printf "exp-install: ok %s in %ss\n" "$1" "$_t" >&2; fi
@@ -270,10 +270,24 @@ done'
 activity_start() {
     EXP_ACT_LABEL=$1
     EXP_ACT_T0=$(date +%s)
+    EXP_ACT_N=$((${EXP_ACT_N:-0} + 1))
+    EXP_ACT_STOP=''
+    [ -z "${EXP_TMP:-}" ] || EXP_ACT_STOP="$EXP_TMP/activity.$EXP_ACT_N.stop"
     # the traps go before the exec: a TERM in the moment between fork and exec would otherwise be held back by the
     # shell until a command that never returns (the exec) is done, and the spinner would run on forever
-    (trap - EXIT INT TERM; exec sh -c "$EXP_ACT_LOOP" exp-install-activity "$EXP_ACT_LABEL" "${2:-}" "$EXP_PROGRESS" "$EXP_ACT_T0") &
+    (trap - EXIT INT TERM; exec sh -c "$EXP_ACT_LOOP" exp-install-activity "$EXP_ACT_LABEL" "${2:-}" "$EXP_PROGRESS" "$EXP_ACT_T0" "$EXP_ACT_STOP") &
     EXP_ACT_PID=$!
+}
+
+# activity_kill PID: ends the spinner and reaps it. A TERM that lands between the spinner's fork and its exec can be
+# lost (the shell holds it back while the traps change, then finds no trap left to run), and wait would block for
+# ever with the spinner running on. So the stop does not rest on the signal: the spinner also ends as soon as its
+# stop file exists (it looks every 0.2 s), and the TERM only makes it quicker.
+activity_kill() {
+    [ -z "${EXP_ACT_STOP:-}" ] || : >"$EXP_ACT_STOP" 2>/dev/null || true
+    kill "$1" 2>/dev/null
+    wait "$1" 2>/dev/null
+    return 0
 }
 
 # activity_done SECONDS: the closing line of an activity
@@ -290,8 +304,7 @@ activity_done() {
 activity_stop() {
     [ -n "${EXP_ACT_PID:-}" ] || return 0
     if kill -0 "$EXP_ACT_PID" 2>/dev/null; then
-        kill "$EXP_ACT_PID" 2>/dev/null
-        wait "$EXP_ACT_PID" 2>/dev/null
+        activity_kill "$EXP_ACT_PID"
         _t=$(( $(date +%s) - EXP_ACT_T0 ))
         if [ "${1:-}" = quiet ] || { [ "${1:-}" = brief ] && [ "$_t" -lt 1 ]; }; then
             [ "$EXP_PROGRESS" != live ] || printf '\r\033[K' >&2
@@ -501,15 +514,16 @@ main() {
         case "$_a" in --plain|--json) EXP_PROGRESS=plain ;; esac
     done
     # from the first line on, every phase that can take a second shows a spinner (a loaded host is slow everywhere)
-    activity_start "checking this system"
-    detect_platform
-    detect_tty
-    detect_downloader
-    # one private temporary folder for everything this script downloads; cleanup() removes only what is inside it
+    # one private temporary folder for everything this script downloads; cleanup() removes only what is inside it.
+    # It comes first: the spinners keep their stop files in it
     EXP_TMP=$(mktemp -d "${TMPDIR:-/tmp}/exp-install.XXXXXX" 2>/dev/null || mktemp -d -t exp-install) || err "cannot create a temporary folder"
     chmod 700 "$EXP_TMP"
     trap cleanup EXIT
     trap 'exit 130' INT TERM
+    activity_start "checking this system"
+    detect_platform
+    detect_tty
+    detect_downloader
     write_helpers
     activity_stop brief
     EXP_PHP_STATIC=0
