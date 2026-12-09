@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.0.0.12
+
+Fixed: installer.sh 0.0.0.11 could hang for good at a progress step such as "checking the launcher" (the spinner
+kept printing "still working" and nothing else happened). A spinner stopped right after it started could lose its
+stop signal while it was still dropping the script's traps, and the script waited for it for ever. The stop no
+longer depends on the signal alone: every spinner also ends within 0.2 s once its stop file in the installer's
+private temporary folder exists, and that folder is set up before the first spinner starts.
+Updated: The server switch test has its own time limit inside the container and, on a failure or a timeout, prints
+what the container was doing (processes, the package, install and switch logs, the installer's journal, the web
+server and PHP-FPM logs, the listening ports and the nftables rules).
+Updated: PHPStan level 5 is clean again (the install plan's types, the rerun counters set before the step loop); no
+change in behaviour.
+Updated: The README describes the released installer: quick start, options, site packages, security and FAQ.
+
 ## 0.0.0.11
 
 Fixed: installer.sh 0.0.0.10 could stop right after "ok starting exp-install" on some shells (bash as sh): a spinner

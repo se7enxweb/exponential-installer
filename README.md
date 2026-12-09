@@ -11,7 +11,7 @@ checks that the front page answers and that the administrator can log in before 
 curl -fsSL https://install.exponential.earth/installer.sh | sh
 ```
 
-> **Status: released and live.** The current version is **0.0.0.11**
+> **Status: released and live.** The current version is **0.0.0.12**
 > ([release notes](https://github.com/se7enxweb/exponential-installer/releases/latest),
 > [changelog](CHANGELOG.md)). It is served from [install.exponential.earth](https://install.exponential.earth/), and
 > every download it makes is checked against a [minisign](https://jedisct1.github.io/minisign/)-signed manifest.
