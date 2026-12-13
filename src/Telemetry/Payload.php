@@ -89,7 +89,7 @@ final class Payload
             'internal' => $internal,
             'exponential' => $exponential,
             'via' => 'server',
-            'events' => array_values($events),
+            'events' => $events,
         ];
         if (isset($extra['php']) && preg_match('/^(\d)\.(\d{1,2})/', (string) $extra['php'], $m)) {
             $payload['php'] = $m[1] . '.' . $m[2];
