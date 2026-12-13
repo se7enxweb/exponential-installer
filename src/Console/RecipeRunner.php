@@ -93,18 +93,77 @@ final class RecipeRunner
         return $out;
     }
 
-    /** Asks once (interactive only), then sends the outcome report when telemetry is on. */
-    public function telemetry(RunResult $result, string $recipe, string $mode, bool $unattended, array $extra = []): void
+    /**
+     * The first of the two reports of a run (schema 2, ['start']), sent before the steps run when telemetry is
+     * already on; a run that ends without its result report still shows as started. One line says that it is sent.
+     */
+    public function telemetryStart(Plan $plan, string $recipe, bool $unattended): void
     {
         $settings = Settings::load();
+        if (!$settings->enabled($this->kernel->env, $unattended)) {
+            return;
+        }
+        $payload = $this->runPayload($plan->parameters, $recipe, ['start']);
+        if ($payload === null) {
+            return;
+        }
+        $this->ui->notice('info', 'Anonymous install report on (a random run id, no host or user data; off: exp-install telemetry off, EXP_SETUP_TELEMETRY=0 or DO_NOT_TRACK=1)');
+        $this->kernel->telemetryReporter()->send($payload);
+    }
+
+    /**
+     * Asks once (interactive only), then sends the result: the schema 2 result report of the run (start and result
+     * carry one run_id and count once) and the schema 1 outcome with the steps, as before.
+     *
+     * @param array<string,mixed> $extra db, engine, exponential, upgrade_from
+     * @param array<string,mixed> $parameters the plan's parameters (version, to)
+     */
+    public function telemetry(RunResult $result, string $recipe, string $mode, bool $unattended, array $extra = [], array $parameters = []): void
+    {
+        $settings = Settings::load();
+        if (Settings::optedOut($this->kernel->env)) {
+            return;
+        }
         if (!$settings->asked() && !$unattended && $this->ui->interactive() && ($this->kernel->env['EXP_INSTALL_TELEMETRY'] ?? '') === '') {
             $settings->set($this->ui->confirm('Share anonymous install results?', false));
         }
         if (!$settings->enabled($this->kernel->env, $unattended)) {
             return;
         }
+        $reporter = $this->kernel->telemetryReporter();
+        $type = self::runType($recipe);
+        $run = $this->runPayload($parameters + $extra, $recipe, Payload::resultEvents($result->ok, $type));
+        if ($run !== null) {
+            $reporter->send($run);
+            $extra += ['exponential' => $run['exponential']] + (isset($run['upgrade_from']) ? ['upgrade_from' => $run['upgrade_from']] : []);
+        }
+        if ($type === 'upgrade') {
+            $mode = 'upgrade';
+        }
         $payload = Payload::outcome($result, $this->kernel->facts(), $recipe, $settings->installId(), ['mode' => $mode] + $extra);
-        $this->kernel->reporter()->send($payload);
+        $reporter->send($payload);
+    }
+
+    /** An upgrade (the upgrade recipe, through xne) or an installation. */
+    public static function runType(string $recipe): string
+    {
+        return $recipe === 'upgrade' ? 'upgrade' : 'install';
+    }
+
+    /**
+     * @param array<string,mixed> $parameters
+     * @param list<string> $events
+     * @return array<string,mixed>|null
+     */
+    private function runPayload(array $parameters, string $recipe, array $events): ?array
+    {
+        $type = self::runType($recipe);
+        $version = (string) ($type === 'upgrade' ? ($parameters['to'] ?? '') : ($parameters['exponential'] ?? $parameters['version'] ?? ''));
+        return Payload::run(Settings::runId(), $type, $events, $version, Settings::internal($this->kernel->env), [
+            'php' => (string) $this->kernel->facts()->get('php_version'),
+            'db' => $parameters['db'] ?? $parameters['database'] ?? null,
+            'upgrade_from' => $parameters['upgrade_from'] ?? null,
+        ]);
     }
 
     /** The web stack in words, for the summary. */

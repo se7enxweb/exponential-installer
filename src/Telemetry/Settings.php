@@ -31,6 +31,9 @@ final class Settings
     /** @param array<string,string> $env */
     public function enabled(array $env = [], bool $unattended = false): bool
     {
+        if (self::optedOut($env)) {
+            return false;
+        }
         $forced = $env['EXP_INSTALL_TELEMETRY'] ?? '';
         if ($forced === '1') {
             return true;
@@ -59,6 +62,29 @@ final class Settings
         $this->save();
     }
 
+    /**
+     * The opt-outs every Exponential install path honours, whatever was chosen before: EXP_SETUP_TELEMETRY=0 (the
+     * kernel's switch) and DO_NOT_TRACK=1 (consoledonottrack.com). They win over EXP_INSTALL_TELEMETRY=1 and "on".
+     *
+     * @param array<string,string> $env
+     */
+    public static function optedOut(array $env): bool
+    {
+        $dnt = trim((string) ($env['DO_NOT_TRACK'] ?? ''));
+        return ($env['EXP_SETUP_TELEMETRY'] ?? '') === '0' || ($dnt !== '' && $dnt !== '0' && strtolower($dnt) !== 'false');
+    }
+
+    /**
+     * Our own automation (demo rebuilds, CI, test installs) marks its runs with EXP_TELEMETRY_CHANNEL_INTERNAL=1:
+     * install.exponential.earth counts them on a line of their own, never in the public figures.
+     *
+     * @param array<string,string> $env
+     */
+    public static function internal(array $env): bool
+    {
+        return ($env['EXP_TELEMETRY_CHANNEL_INTERNAL'] ?? '') === '1';
+    }
+
     private static ?string $runId = null;
 
     /**
@@ -81,6 +107,9 @@ final class Settings
     public function kernelEnv(array $env = [], bool $unattended = false): array
     {
         $out = ['EXP_TELEMETRY_CHANNEL' => 'installer', 'EXP_TELEMETRY_RUN' => self::runId()];
+        if (self::internal($env)) {
+            $out['EXP_TELEMETRY_CHANNEL_INTERNAL'] = '1';
+        }
         if (!$this->enabled($env, $unattended)) {
             $out['EXP_SETUP_TELEMETRY'] = '0';
         }

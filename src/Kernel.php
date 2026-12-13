@@ -86,6 +86,18 @@ final class Kernel
         return new Reporter($this->http($channel), $base . '/api/v1/telemetry');
     }
 
+    /**
+     * The reporter of the install and upgrade telemetry: its own client with a budget of a few seconds, so a slow or
+     * unreachable receiver never holds the install up (tests inject $http and get theirs).
+     */
+    public function telemetryReporter(): Reporter
+    {
+        $base = preg_replace('#/api/v1/manifest.*$#', '', $this->manifestUrl()) ?? '';
+        $f = $this->facts();
+        $http = $this->http ?? new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), 'stable'), 5.0);
+        return new Reporter($http, $base . '/api/v1/telemetry');
+    }
+
     /** The signed manifest of a channel, or null when offline use was asked for (EXP_INSTALL_OFFLINE=1). */
     public function manifest(string $channel): ?Manifest
     {

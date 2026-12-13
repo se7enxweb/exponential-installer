@@ -14,6 +14,14 @@ Updated: The installer sends its outcome to /api/v1/telemetry with a run_id made
 kernel's installer with EXP_TELEMETRY_CHANNEL=installer and that run id, so an install counts once, as one of the
 Installer's. When the installer does not report (not asked, asked No, unattended), the kernel does not either
 (EXP_SETUP_TELEMETRY=0). /api/v1/report keeps working and also records the run.
+Updated: Each install run is reported twice under its one run_id as a schema 2 run of channel installer: "start"
+before the steps run and "result.success" or "result.failure" after them, so a run counts once even if one call is
+lost; the schema 1 outcome follows as before and now carries the Exponential version (and upgrade_from for an
+upgrade), so the receiver can count it. The reports have their own client with a budget of 5 seconds.
+Updated: EXP_SETUP_TELEMETRY=0 and DO_NOT_TRACK=1 turn install results off whatever was chosen before, and the
+installed Exponential is told too; EXP_TELEMETRY_CHANNEL_INTERNAL=1 marks our own test and demo runs (also handed to
+the kernel's installer). A run with reports on says so in one line; exp-install telemetry show prints all three
+reports.
 
 ## 0.0.0.12
 
