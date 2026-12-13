@@ -97,9 +97,12 @@ final class RunsTest extends TestCase
         // a requirements check in the wizard, our own CI install
         $s->record($this->valid($this->report(['run_id' => str_repeat('c', 32), 'events' => ['start', 'view.Welcome', 'view.SystemCheck']])), $now);
         $s->record($this->valid($this->report(['run_id' => str_repeat('d', 32), 'channel' => 'cli', 'internal' => true, 'events' => ['auto.Final', 'result.success']])), $now);
+        // a kickstarter run that only reported its start: left, not a requirements check
+        $s->record($this->valid($this->report(['run_id' => str_repeat('9', 32), 'channel' => 'cli', 'events' => ['start']])), $now);
         $view = $s->rebuild($now);
         self::assertSame(2, $view['totals']['installs']);
-        self::assertSame(3, $view['totals']['runs']);
+        self::assertSame(4, $view['totals']['runs']);
+        self::assertSame(1, $view['totals']['incomplete']);
         self::assertSame(1, $view['totals']['check']);
         self::assertSame(1, $view['internal']['installs']);
         $by = array_column($view['channels'], null, 'channel');

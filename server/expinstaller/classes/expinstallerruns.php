@@ -259,7 +259,9 @@ class expInstallerRuns
         {
             return 'failed';
         }
-        return (int) ( $run['max_step'] ?? 0 ) <= self::CHECK_LAST_STEP ? 'check' : 'incomplete';
+        $max = (int) ( $run['max_step'] ?? 0 );
+        // no step at all (a command line run that only reported its start): left, not a requirements check
+        return $max > 0 && $max <= self::CHECK_LAST_STEP ? 'check' : 'incomplete';
     }
 
     /**
