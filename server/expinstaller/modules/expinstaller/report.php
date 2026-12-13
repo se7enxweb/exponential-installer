@@ -28,5 +28,21 @@ if ( $payload['kind'] === 'verify-failure' )
 else
 {
     expInstallerServer::stats()->recordReport( $payload );
+    // the same outcome as a run of the channel installer: every install path lands in one store
+    // (expInstallerRunStore); the outcome's install_id is the run id, so its start and its outcome count once
+    $run = expInstallerRuns::fromOutcome( $payload );
+    if ( $run !== null )
+    {
+        try
+        {
+            $runs = expInstallerServer::runs();
+            if ( $runs->limited( $run, time() ) === '' )
+                $runs->record( $run, time() );
+        }
+        catch ( Throwable $e )
+        {
+            eZDebug::writeError( 'run not stored: ' . $e->getMessage(), 'expinstaller/report' );
+        }
+    }
 }
 expInstallerServer::finish( 204, 'text/plain', '' );

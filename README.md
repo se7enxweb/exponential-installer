@@ -291,6 +291,8 @@ exp-install --yes --json > result.json
 | `EXP_INSTALL_OFFLINE=1` | no package index lookup; names go to the wizard as given |
 | `EXP_INSTALL_NO_UPDATE_CHECK=1` | never check for a newer exp-install |
 | `EXP_INSTALL_TELEMETRY` | `0` or `1`: anonymous install results off or on |
+| `EXP_SETUP_TELEMETRY=0`, `DO_NOT_TRACK=1` | never send install results (win over everything else; the installed Exponential is told too) |
+| `EXP_TELEMETRY_CHANNEL_INTERNAL=1` | our own test and demo runs: counted on a line of their own, never in the public figures |
 | `NO_COLOR` | no colour |
 
 ## Commands
@@ -404,9 +406,19 @@ Details: [docs/en/updating.md](docs/en/updating.md).
   IP addresses are never stored: a daily-salted hash is kept for unique counts and abuse detection, and the salt is
   deleted after 30 days.
 - Install results are sent only if you say yes (asked once, default No; off with `--yes` and in CI unless
-  `EXP_INSTALL_TELEMETRY=1`). `exp-install telemetry show` prints exactly what would be sent: a random id, the recipe,
-  step durations, success or failure with an error class, versions, OS and CPU. Never paths, host names or
-  environment values. [Schema](schema/telemetry.schema.json).
+  `EXP_INSTALL_TELEMETRY=1`; never with `EXP_SETUP_TELEMETRY=0` or `DO_NOT_TRACK=1`), to
+  `https://install.exponential.earth/api/v1/telemetry`, the address every Exponential install path reports to; when
+  the installer does not report, the Exponential it installs does not either. A run says so in one line when it
+  starts. Each run is reported twice under one random `run_id` (new for every run), so it counts once even if one
+  call is lost; each call has a few seconds and can never fail or hold up the install:
+  - before the steps run: `{"kind":"run","schema":2,"run_id":"<random>","type":"install","channel":"installer","internal":false,"exponential":"6.0.15","via":"server","events":["start"],"php":"8.4","db":"sqlite"}`
+    (`type` is `upgrade` with `upgrade_from` for the upgrade recipe);
+  - after them, the same with `"events":["auto.Final","result.success"]` or `["result.failure"]`;
+  - and the outcome as before: a random installer id, the recipe, step durations, success or failure with an error
+    class, versions, OS and CPU.
+
+  That is all: never paths, host names, user names, IP addresses or environment values. `exp-install telemetry show`
+  prints exactly what would be sent. [Schema](schema/telemetry.schema.json).
 - A failed signature or checksum check is always reported: installer version, mirror host and the hashes.
 
 ## Clusters

@@ -112,3 +112,71 @@ CREATE TABLE IF NOT EXISTS expinstaller_mirror (
 );
 
 CREATE INDEX IF NOT EXISTS expinstaller_mirror_created ON expinstaller_mirror (mirror, created);
+
+-- Install and upgrade runs of every install path (expInstallerRunStore, POST /api/v1/telemetry): a random run id,
+-- never an address. Kept KeepRunDays (3 years), then folded into expinstaller_run_day and expinstaller_upgrade_month.
+CREATE TABLE IF NOT EXISTS expinstaller_run (
+  run_id CHAR(32) NOT NULL PRIMARY KEY,
+  day CHAR(10) NOT NULL,
+  created INT NOT NULL DEFAULT 0,
+  updated INT NOT NULL DEFAULT 0,
+  version VARCHAR(32) NOT NULL DEFAULT '',
+  php VARCHAR(5) NOT NULL DEFAULT '',
+  db VARCHAR(16) NOT NULL DEFAULT '',
+  kind VARCHAR(10) NOT NULL DEFAULT '',
+  viewed INT NOT NULL DEFAULT 0,
+  done INT NOT NULL DEFAULT 0,
+  auto INT NOT NULL DEFAULT 0,
+  max_step SMALLINT NOT NULL DEFAULT 0,
+  outcome VARCHAR(8) NOT NULL DEFAULT '',
+  channel VARCHAR(10) NOT NULL DEFAULT 'wizard',
+  internal SMALLINT NOT NULL DEFAULT 0,
+  via SMALLINT NOT NULL DEFAULT 0,
+  events INT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS expinstaller_run_day_i ON expinstaller_run (day);
+CREATE INDEX IF NOT EXISTS expinstaller_run_created ON expinstaller_run (created);
+CREATE INDEX IF NOT EXISTS expinstaller_run_updated ON expinstaller_run (updated);
+
+CREATE TABLE IF NOT EXISTS expinstaller_run_day (
+  day CHAR(10) NOT NULL,
+  version VARCHAR(32) NOT NULL,
+  channel VARCHAR(10) NOT NULL,
+  internal SMALLINT NOT NULL DEFAULT 0,
+  class VARCHAR(10) NOT NULL,
+  runs INT NOT NULL DEFAULT 0,
+  both_ INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, version, channel, internal, class)
+);
+
+CREATE TABLE IF NOT EXISTS expinstaller_upgrade (
+  run_id CHAR(32) NOT NULL PRIMARY KEY,
+  day CHAR(10) NOT NULL,
+  created INT NOT NULL DEFAULT 0,
+  updated INT NOT NULL DEFAULT 0,
+  from_version VARCHAR(32) NOT NULL DEFAULT '',
+  to_version VARCHAR(32) NOT NULL DEFAULT '',
+  php VARCHAR(5) NOT NULL DEFAULT '',
+  db VARCHAR(16) NOT NULL DEFAULT '',
+  channel VARCHAR(10) NOT NULL DEFAULT 'cli',
+  internal SMALLINT NOT NULL DEFAULT 0,
+  outcome VARCHAR(8) NOT NULL DEFAULT '',
+  via SMALLINT NOT NULL DEFAULT 0,
+  events INT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS expinstaller_upgrade_day ON expinstaller_upgrade (day);
+CREATE INDEX IF NOT EXISTS expinstaller_upgrade_created ON expinstaller_upgrade (created);
+CREATE INDEX IF NOT EXISTS expinstaller_upgrade_updated ON expinstaller_upgrade (updated);
+
+CREATE TABLE IF NOT EXISTS expinstaller_upgrade_month (
+  month CHAR(7) NOT NULL,
+  from_version VARCHAR(32) NOT NULL,
+  to_version VARCHAR(32) NOT NULL,
+  channel VARCHAR(10) NOT NULL,
+  internal SMALLINT NOT NULL DEFAULT 0,
+  ok INT NOT NULL DEFAULT 0,
+  failed INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (month, from_version, to_version, channel, internal)
+);

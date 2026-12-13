@@ -51,4 +51,64 @@ final class TelemetryTest extends TestCase
         unlink($file);
         rmdir(dirname($file));
     }
+
+    public function testRunStartAndResultShareOneRunIdAndValidate(): void
+    {
+        $id = Settings::runId();
+        $start = Payload::run($id, 'install', ['start'], '6.0.15', false, ['php' => '8.5.1-dev', 'db' => 'sqlite']);
+        $end = Payload::run($id, 'install', Payload::resultEvents(true, 'install'), 'v6.0.15', true, ['php' => '8.5.1', 'db' => 'pgsql']);
+        self::assertNotNull($start);
+        self::assertNotNull($end);
+        self::assertSame([], Payload::validate($start));
+        self::assertSame([], Payload::validate($end));
+        self::assertSame($start['run_id'], $end['run_id']);
+        self::assertSame('installer', $start['channel']);
+        self::assertSame(['start'], $start['events']);
+        self::assertSame(['auto.Final', 'result.success'], $end['events']);
+        self::assertSame('8.5', $start['php']);
+        self::assertSame('postgresql', $end['db']);
+        self::assertTrue($end['internal']);
+        self::assertSame(['kind', 'schema', 'run_id', 'type', 'channel', 'internal', 'exponential', 'via', 'events', 'php', 'db'], array_keys($end));
+    }
+
+    public function testUpgradeRunCarriesBothVersionsAndOnlyStartAndResult(): void
+    {
+        $p = Payload::run(str_repeat('b', 32), 'upgrade', Payload::resultEvents(false, 'upgrade'), '6.0.15', false, ['upgrade_from' => '6.0.14']);
+        self::assertNotNull($p);
+        self::assertSame([], Payload::validate($p));
+        self::assertSame(['result.failure'], $p['events']);
+        self::assertSame('6.0.14', $p['upgrade_from']);
+        self::assertSame(['result.success'], Payload::resultEvents(true, 'upgrade'));
+        self::assertNull(Payload::run(str_repeat('b', 32), 'install', ['start'], 'dev-main', false), 'no release number: the schema 1 outcome reports it');
+        self::assertNull(Payload::run('not-a-run-id', 'install', ['start'], '6.0.15', false));
+    }
+
+    public function testOptOutsWinOverEverything(): void
+    {
+        $file = sys_get_temp_dir() . '/expi-tel-' . bin2hex(random_bytes(3)) . '/t.json';
+        $s = Settings::load($file);
+        $s->set(true);
+        self::assertTrue($s->enabled([]));
+        self::assertFalse($s->enabled(['DO_NOT_TRACK' => '1']));
+        self::assertFalse($s->enabled(['DO_NOT_TRACK' => 'true', 'EXP_INSTALL_TELEMETRY' => '1']));
+        self::assertFalse($s->enabled(['EXP_SETUP_TELEMETRY' => '0', 'EXP_INSTALL_TELEMETRY' => '1']));
+        self::assertTrue($s->enabled(['DO_NOT_TRACK' => '0']));
+        self::assertTrue($s->enabled(['DO_NOT_TRACK' => '']));
+        self::assertSame('0', $s->kernelEnv(['DO_NOT_TRACK' => '1'])['EXP_SETUP_TELEMETRY'], 'the kernel is told too');
+        self::assertSame('1', $s->kernelEnv(['EXP_TELEMETRY_CHANNEL_INTERNAL' => '1'])['EXP_TELEMETRY_CHANNEL_INTERNAL']);
+        self::assertArrayNotHasKey('EXP_TELEMETRY_CHANNEL_INTERNAL', $s->kernelEnv([]));
+        self::assertTrue(Settings::internal(['EXP_TELEMETRY_CHANNEL_INTERNAL' => '1']));
+        self::assertFalse(Settings::internal([]));
+        unlink($file);
+        rmdir(dirname($file));
+    }
+
+    public function testOutcomeOfAnUpgradeValidates(): void
+    {
+        $run = new RunResult('r', true, ['upgrade' => ['state' => 'ok', 'seconds' => 3.0, 'detail' => '']], [], null, null, null, false, 3.0);
+        $p = Payload::outcome($run, Fixtures::facts([]), 'upgrade', str_repeat('a', 32), ['mode' => 'upgrade', 'exponential' => 'v6.0.15', 'upgrade_from' => '6.0.14']);
+        self::assertSame([], Payload::validate($p));
+        self::assertSame('6.0.15', $p['exponential']);
+        self::assertSame('6.0.14', $p['upgrade_from']);
+    }
 }

@@ -126,6 +126,8 @@ class expInstallerRequest
             '#^/api/v1/recipes/[a-z0-9-]+$#' => 'recipe',
             '#^/api/v1/checksums$#' => 'checksums',
             '#^/api/v1/report$#' => 'report',
+            '#^/api/v1/telemetry$#' => 'telemetry',
+            '#^/schema/[a-z-]+\.schema\.json$#' => 'schema',
             '#^/api/v1/stats(/[a-z-]+)?$#' => 'stats',
             '#^/dl/exp-install-[0-9A-Za-z.+-]+\.phar$#' => 'launcher',
             '#^/dl/php/[A-Za-z0-9._-]+$#' => 'php',

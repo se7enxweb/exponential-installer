@@ -34,6 +34,20 @@ class expInstallerServer
         return new expInstallerStats( self::db() );
     }
 
+    /** The install and upgrade runs of every install path ([Runs] of expinstaller.ini). */
+    public static function runs()
+    {
+        $settings = array();
+        $ini = self::ini();
+        foreach ( array( 'KeepRunDays', 'NewRunsPerMinute', 'ReportsPerMinute', 'MaxEventsPerRun', 'RebuildSeconds', 'SparkWeeks' ) as $k )
+        {
+            if ( $ini->hasVariable( 'Runs', $k ) )
+                $settings[$k] = (int)$ini->variable( 'Runs', $k );
+        }
+        $engine = eZDB::instance()->databaseName();
+        return new expInstallerRunStore( self::db(), in_array( $engine, array( 'postgresql', 'sqlite' ), true ) ? $engine : 'mysql', $settings );
+    }
+
     public static function security()
     {
         return new expInstallerSecurity( self::db(), eZSys::rootDir() . '/var/expinstaller/alert.state' );
@@ -114,7 +128,7 @@ class expInstallerServer
 
     public static function finish( $status, $type, $body, array $headers = array() )
     {
-        $texts = array( 200 => 'OK', 204 => 'No Content', 304 => 'Not Modified', 400 => 'Bad Request', 403 => 'Forbidden', 404 => 'Not Found', 413 => 'Payload Too Large', 429 => 'Too Many Requests' );
+        $texts = array( 200 => 'OK', 204 => 'No Content', 304 => 'Not Modified', 400 => 'Bad Request', 403 => 'Forbidden', 404 => 'Not Found', 405 => 'Method Not Allowed', 413 => 'Payload Too Large', 429 => 'Too Many Requests', 503 => 'Service Unavailable' );
         header( 'HTTP/1.1 ' . $status . ' ' . ( isset( $texts[$status] ) ? $texts[$status] : '' ) );
         header( 'Content-Type: ' . $type );
         header( 'X-Content-Type-Options: nosniff' );

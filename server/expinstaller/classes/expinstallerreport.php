@@ -55,11 +55,12 @@ class expInstallerReport
 
     private static function outcome( array $p )
     {
-        $allowed = array( 'kind', 'schema', 'install_id', 'recipe', 'mode', 'ok', 'error_class', 'failed_step', 'seconds', 'installer', 'exponential',
+        $allowed = array( 'kind', 'schema', 'install_id', 'run_id', 'recipe', 'mode', 'ok', 'error_class', 'failed_step', 'seconds', 'installer', 'exponential',
                           'php', 'php_static', 'os', 'distro', 'distro_version', 'arch', 'db', 'engine', 'upgrade_from', 'steps', 'download_kbps' );
         if ( !self::only( $p, $allowed ) )
             return null;
         $ok = self::matches( $p, 'install_id', '/^[0-9a-f]{32}$/' )
+            && self::matches( $p, 'run_id', '/^[0-9a-f]{32}$/', false )
             && self::matches( $p, 'recipe', '/^[a-z][a-z0-9-]*(\/[a-z][a-z0-9-]*)?$/' )
             && isset( $p['ok'] ) && is_bool( $p['ok'] )
             && self::matches( $p, 'installer', '/^[0-9A-Za-z.+-]{1,32}$/' )

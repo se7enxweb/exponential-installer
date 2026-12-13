@@ -12,5 +12,7 @@ PolicyOmitList[]=expinstaller/recipe
 PolicyOmitList[]=expinstaller/checksums
 PolicyOmitList[]=expinstaller/download
 PolicyOmitList[]=expinstaller/report
+PolicyOmitList[]=expinstaller/telemetry
+PolicyOmitList[]=expinstaller/schema
 
 */ ?>

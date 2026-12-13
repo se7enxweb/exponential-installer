@@ -71,11 +71,30 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: 'https://install.exponential.earth/schema/telemetry.schema.json' } } }
       responses: { '204': { description: Stored }, '400': { description: Not of the schema; nothing stored }, '413': { description: Over 4 KB } }
+  /api/v1/telemetry:
+    post:
+      summary: The call-in address of every install and upgrade report. kind run (schema 2) from any install path (setup wizard in a browser, kickstart.ini, kickstarter, Exponential Installer, Basic installer, xne, CJW multisite installer), and the installer's schema 1 reports as at /api/v1/report
+      description: >-
+        A run is reported twice under one random run_id (the wizard's server and its browser's beacon; a start and a
+        result) and counted once, in its channel. internal true is our own automation, counted on its own line. An
+        upgrade (type upgrade, upgrade_from) is never counted as an installation. Opt-out on the sending side:
+        site.ini [SetupSettings] Telemetry=disabled, EXP_SETUP_TELEMETRY=0, DO_NOT_TRACK=1. Nothing about the sender
+        is stored beyond the host's daily-salted request count (salts deleted after 30 days).
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: 'https://install.exponential.earth/schema/telemetry.schema.json' } }
+          text/plain: { schema: { $ref: 'https://install.exponential.earth/schema/telemetry.schema.json' }, description: The same JSON, from a browser beacon (no preflight) }
+      responses: { '204': { description: Stored }, '400': { description: Not of the schema; nothing stored }, '405': { description: Not a POST }, '413': { description: Over 4 KB }, '429': { description: Over a limit (Retry-After) }, '503': { description: Not stored } }
+  /schema/telemetry.schema.json:
+    get:
+      summary: The published JSON schema of /api/v1/report and /api/v1/telemetry
+      responses: { '200': { description: JSON schema, content: { application/schema+json: {} } } }
   /api/v1/stats/{metric}:
     get:
       summary: Aggregates. expinstaller/stats sees the public metrics, expinstaller/admin also security, hotlink, route_status, client, ttfb, error_class, upgrade_path
       parameters:
-        - { name: metric, in: path, required: true, schema: { enum: [summary, route, channel, installer_version, os_arch, php, country, recipe, launcher_version, funnel, outcome, exponential_version, security, hotlink, route_status, client, ttfb, error_class, upgrade_path] } }
+        - { name: metric, in: path, required: true, schema: { enum: [summary, runs, route, channel, installer_version, os_arch, php, country, recipe, launcher_version, funnel, outcome, exponential_version, security, hotlink, route_status, client, ttfb, error_class, upgrade_path] } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
-      responses: { '200': { description: Rows (day, metric, dims, hits, uniques) }, '403': { description: Needs expinstaller/admin } }
+      responses: { '200': { description: 'Rows (day, metric, dims, hits, uniques); runs: the install and upgrade runs as daily and monthly aggregates (totals, per channel, per version, internal line, upgrades from/to per month), never a single run' }, '403': { description: Needs expinstaller/admin } }

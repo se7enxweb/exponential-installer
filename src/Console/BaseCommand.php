@@ -199,6 +199,9 @@ abstract class BaseCommand extends Command
             return self::REFUSED;
         }
         $journal = $dry || ($this->kernel->env['EXP_INSTALL_NO_JOURNAL'] ?? '') === '1' ? \Exponential\Installer\Run\Journal::memory() : \Exponential\Installer\Run\Journal::open();
+        if (!$dry) {
+            $runner->telemetryStart($plan, $o['recipe'], $this->unattended($in));
+        }
         $result = $runner->run($plan, $channel, $dry, $journal);
         $summary = \Exponential\Installer\Console\RecipeRunner::summary($result, $journal->file);
         $report = $dry ? null : \Exponential\Installer\Run\Report::build($result, $plan, $this->kernel->facts(), $journal->file);
@@ -217,7 +220,7 @@ abstract class BaseCommand extends Command
             foreach ($result->exports as $e) {
                 $engine = $e['engine'] ?? $engine;
             }
-            $runner->telemetry($result, $o['recipe'], $o['mode'], $this->unattended($in), array_filter(['db' => $plan->parameters['database'] ?? null, 'engine' => $engine]));
+            $runner->telemetry($result, $o['recipe'], $o['mode'], $this->unattended($in), array_filter(['db' => $plan->parameters['database'] ?? null, 'engine' => $engine]), $plan->parameters);
         }
         $ui->finish();
         if ($in->getOption('json')) {
