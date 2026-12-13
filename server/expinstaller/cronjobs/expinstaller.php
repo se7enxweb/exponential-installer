@@ -20,3 +20,9 @@ foreach ( array( gmdate( 'Y-m-d', $now - 86400 ), gmdate( 'Y-m-d', $now ) ) as $
 $days = (int)expInstallerServer::ini()->variable( 'Stats', 'RetentionDays' );
 $deleted = $stats->retention( $now, $days > 0 ? $days : expInstallerStats::RETENTION_DAYS );
 $cli->output( 'expinstaller: retention ' . json_encode( $deleted ) );
+
+// the install and upgrade runs: fold the old ones into their totals, rebuild the view the statistics page reads
+$runs = expInstallerServer::runs();
+$folded = $runs->compact( $now );
+$runs->rebuild( $now );
+$cli->output( "expinstaller: runs view rebuilt, $folded old rows folded into the totals" );

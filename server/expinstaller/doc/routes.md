@@ -17,6 +17,8 @@ The front nginx maps the clean paths to the module expinstaller of the siteacces
 | `/api/v1/recipes/<name>` | `/expinstaller/recipe/<name>` |
 | `/api/v1/checksums` | `/expinstaller/checksums` |
 | `/api/v1/report` | `/expinstaller/report` |
+| `/api/v1/telemetry` | `/expinstaller/telemetry` (every install path; schema 1 and 2) |
+| `/schema/telemetry.schema.json` | `/expinstaller/schema/telemetry` |
 | `/api/v1/stats/<metric>` | `/expinstaller/stats/<metric>` |
 | `/dl/<file>`, `/dl/php/<file>` | sent by nginx itself (sendfile); each request mirrored to `/expinstaller/download/count?file=<file>`, which counts it |
 
@@ -29,6 +31,8 @@ rewrite ^/api/v1/channels$ /expinstaller/channels last;
 rewrite ^/api/v1/versions$ /expinstaller/versions last;
 rewrite ^/api/v1/checksums$ /expinstaller/checksums last;
 rewrite ^/api/v1/report$ /expinstaller/report last;
+rewrite ^/api/v1/telemetry$ /expinstaller/telemetry last;
+rewrite ^/schema/([a-z-]+)\.schema\.json$ /expinstaller/schema/$1 last;
 rewrite ^/api/v1/recipes/([a-z0-9-]+)$ /expinstaller/recipe/$1 last;
 rewrite ^/api/v1/stats/([a-z_]+)$ /expinstaller/stats/$1 last;
 # /dl/: sent by nginx (sendfile), counted by a mirrored request to the module

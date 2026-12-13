@@ -59,6 +59,34 @@ final class Settings
         $this->save();
     }
 
+    private static ?string $runId = null;
+
+    /**
+     * The id of this install run (one per process, random): sent as run_id with the outcome and handed to the
+     * kernel's kickstarter (EXP_TELEMETRY_RUN), so install.exponential.earth counts the run once.
+     */
+    public static function runId(): string
+    {
+        return self::$runId ??= bin2hex(random_bytes(16));
+    }
+
+    /**
+     * The environment for the kernel's installer (exp:install, the kickstarter): the install path is the Exponential
+     * Installer and the run is this one; when this installer does not report (not asked yet, asked No, unattended
+     * without EXP_INSTALL_TELEMETRY=1), the kernel does not either (EXP_SETUP_TELEMETRY=0).
+     *
+     * @param array<string,string> $env
+     * @return array<string,string>
+     */
+    public function kernelEnv(array $env = [], bool $unattended = false): array
+    {
+        $out = ['EXP_TELEMETRY_CHANNEL' => 'installer', 'EXP_TELEMETRY_RUN' => self::runId()];
+        if (!$this->enabled($env, $unattended)) {
+            $out['EXP_SETUP_TELEMETRY'] = '0';
+        }
+        return $out;
+    }
+
     public function installId(): string
     {
         if (empty($this->data['install_id'])) {

@@ -1,63 +1,321 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://install.exponential.earth/schema/telemetry.schema.json",
-  "title": "Exponential Installer reports",
-  "description": "The only two things the installer ever sends. 'outcome' only with telemetry turned on (opt-in); 'verify-failure' always, because a failed signature or checksum may mean an attack on the download path. Neither holds a path, a host name of the machine, a user name, an IP or an environment value.",
+  "title": "Exponential install and upgrade reports",
+  "description": "What the Exponential Installer and every other install path send to install.exponential.earth. Schema 1 (POST /api/v1/report and /api/v1/telemetry): the installer's 'outcome' (opt-in) and 'verify-failure' (always: a failed signature or checksum may mean an attack on the download path). Schema 2 (POST /api/v1/telemetry): a 'run' of any install path (the setup wizard, kickstart.ini, the kickstarter, the installers, xne), an installation or an upgrade, reported twice (start and result, or server and browser) under one random run_id and counted once. None holds a path, a host name, a user name, an IP or an environment value; the receiver stores no address.",
   "oneOf": [
     {
       "type": "object",
-      "required": ["kind", "schema", "install_id", "recipe", "ok", "installer", "os", "arch", "php", "steps"],
+      "required": [
+        "kind",
+        "schema",
+        "install_id",
+        "recipe",
+        "ok",
+        "installer",
+        "os",
+        "arch",
+        "php",
+        "steps"
+      ],
       "additionalProperties": false,
       "properties": {
-        "kind": { "const": "outcome" },
-        "schema": { "const": 1 },
-        "install_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
-        "recipe": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$" },
-        "mode": { "enum": ["quickstart", "custom", "recipe", "plan"] },
-        "ok": { "type": "boolean" },
-        "error_class": { "type": "string", "pattern": "^[a-z]+(\\.[a-z-]+)?$" },
-        "failed_step": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-        "seconds": { "type": "number" },
-        "installer": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$" },
-        "exponential": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{0,32}$" },
-        "php": { "type": "string", "pattern": "^\\d+\\.\\d+(\\.\\d+)?$" },
-        "php_static": { "type": "boolean" },
-        "os": { "enum": ["linux", "darwin", "freebsd"] },
-        "distro": { "type": "string", "pattern": "^[a-z0-9-]{0,24}$" },
-        "distro_version": { "type": "string", "pattern": "^[0-9.]{0,12}$" },
-        "arch": { "enum": ["x86_64", "aarch64", "other"] },
-        "db": { "enum": ["sqlite", "mysql", "pgsql", "other"] },
-        "engine": { "enum": ["qbix", "php", "frankenphp", "apache", "nginx", "none", "other"] },
-        "upgrade_from": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{0,32}$" },
+        "kind": {
+          "const": "outcome"
+        },
+        "schema": {
+          "const": 1
+        },
+        "install_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Random, made for this one install run (install_id stays the same for every install of one installer); the kernel's kickstarter reports the run under the same id, so it counts once"
+        },
+        "recipe": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$"
+        },
+        "mode": {
+          "enum": [
+            "quickstart",
+            "custom",
+            "recipe",
+            "plan",
+            "upgrade"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "error_class": {
+          "type": "string",
+          "pattern": "^[a-z]+(\\.[a-z-]+)?$"
+        },
+        "failed_step": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "installer": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z.+-]{1,32}$"
+        },
+        "exponential": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z.+-]{0,32}$"
+        },
+        "php": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+(\\.\\d+)?$"
+        },
+        "php_static": {
+          "type": "boolean"
+        },
+        "os": {
+          "enum": [
+            "linux",
+            "darwin",
+            "freebsd"
+          ]
+        },
+        "distro": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{0,24}$"
+        },
+        "distro_version": {
+          "type": "string",
+          "pattern": "^[0-9.]{0,12}$"
+        },
+        "arch": {
+          "enum": [
+            "x86_64",
+            "aarch64",
+            "other"
+          ]
+        },
+        "db": {
+          "enum": [
+            "sqlite",
+            "mysql",
+            "pgsql",
+            "other"
+          ]
+        },
+        "engine": {
+          "enum": [
+            "qbix",
+            "php",
+            "frankenphp",
+            "apache",
+            "nginx",
+            "none",
+            "other"
+          ]
+        },
+        "upgrade_from": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z.+-]{0,32}$"
+        },
         "steps": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "state", "ms"],
+            "required": [
+              "id",
+              "state",
+              "ms"
+            ],
             "additionalProperties": false,
             "properties": {
-              "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-              "state": { "enum": ["ok", "skip", "fail", "plan"] },
-              "ms": { "type": "integer", "minimum": 0 }
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "state": {
+                "enum": [
+                  "ok",
+                  "skip",
+                  "fail",
+                  "plan"
+                ]
+              },
+              "ms": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         },
-        "download_kbps": { "type": "array", "items": { "type": "integer" } }
+        "download_kbps": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
       }
     },
     {
       "type": "object",
-      "required": ["kind", "schema", "installer", "object", "mirror", "expected", "check"],
+      "required": [
+        "kind",
+        "schema",
+        "installer",
+        "object",
+        "mirror",
+        "expected",
+        "check"
+      ],
       "additionalProperties": false,
       "properties": {
-        "kind": { "const": "verify-failure" },
-        "schema": { "const": 1 },
-        "installer": { "type": "string", "pattern": "^[0-9A-Za-z.+-]{1,32}$" },
-        "check": { "enum": ["signature", "checksum", "expired", "key"] },
-        "object": { "enum": ["manifest", "launcher", "php", "recipe", "composer", "other"] },
-        "mirror": { "type": "string", "pattern": "^[a-z0-9.-]{1,253}$" },
-        "expected": { "type": "string", "pattern": "^[0-9a-f]{0,64}$" },
-        "received": { "type": "string", "pattern": "^[0-9a-f]{0,64}$" }
+        "kind": {
+          "const": "verify-failure"
+        },
+        "schema": {
+          "const": 1
+        },
+        "installer": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z.+-]{1,32}$"
+        },
+        "check": {
+          "enum": [
+            "signature",
+            "checksum",
+            "expired",
+            "key"
+          ]
+        },
+        "object": {
+          "enum": [
+            "manifest",
+            "launcher",
+            "php",
+            "recipe",
+            "composer",
+            "other"
+          ]
+        },
+        "mirror": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]{1,253}$"
+        },
+        "expected": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{0,64}$"
+        },
+        "received": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{0,64}$"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "kind",
+        "schema",
+        "run_id",
+        "channel",
+        "exponential",
+        "via",
+        "events"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "run"
+        },
+        "schema": {
+          "const": 2
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Random, made for one run; every report of the run carries it, so the run counts once"
+        },
+        "type": {
+          "enum": [
+            "install",
+            "upgrade"
+          ],
+          "default": "install",
+          "description": "An upgrade is counted as an upgrade (from and to version), never as an installation"
+        },
+        "channel": {
+          "enum": [
+            "wizard",
+            "kickstart",
+            "cli",
+            "installer",
+            "basic",
+            "xne",
+            "cjw"
+          ],
+          "description": "The install path: the setup wizard in a browser, the wizard with kickstart.ini, the kickstarter on the command line, the Exponential Installer, the Exponential Basic installer, xne, the CJW multisite installer"
+        },
+        "internal": {
+          "type": "boolean",
+          "default": false,
+          "description": "Our own automation (demo rebuilds, CI, test installs; EXP_TELEMETRY_CHANNEL_INTERNAL=1): counted on its own line, never in the public figures"
+        },
+        "exponential": {
+          "type": "string",
+          "pattern": "^\\d{1,2}\\.\\d{1,3}(\\.\\d{1,4}){0,2}([.+-]?[0-9A-Za-z]{1,16})?$",
+          "description": "The Exponential version (lib/version.php); for an upgrade the version after"
+        },
+        "upgrade_from": {
+          "type": "string",
+          "pattern": "^\\d{1,2}\\.\\d{1,3}(\\.\\d{1,4}){0,2}([.+-]?[0-9A-Za-z]{1,16})?$",
+          "description": "Only with type upgrade: the version before"
+        },
+        "php": {
+          "type": "string",
+          "pattern": "^\\d\\.\\d{1,2}$"
+        },
+        "db": {
+          "enum": [
+            "mysqli",
+            "mysql",
+            "mariadb",
+            "postgresql",
+            "pgsql",
+            "sqlite",
+            "sqlite3",
+            "oracle",
+            "mongodb",
+            "mssql",
+            "duckdb",
+            "libsql",
+            "turso",
+            "other"
+          ]
+        },
+        "reinstall": {
+          "type": "boolean",
+          "description": "The run re-installs a site that was installed before, or removes existing data"
+        },
+        "via": {
+          "enum": [
+            "server",
+            "browser"
+          ]
+        },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 24,
+          "items": {
+            "type": "string",
+            "pattern": "^(start|result\\.(success|failure)|(view|done|auto)\\.(Welcome|SystemCheck|SystemFinetune|EmailSettings|DatabaseChoice|DatabaseInit|LanguageOptions|SiteTypes|SiteTemplates|SitePackages|PackageLanguageOptions|SiteAccess|SiteDetails|SiteAdmin|Security|Registration|CreateSites|Final))$"
+          },
+          "description": "start; view.<Step> a page shown, done.<Step> a page answered, auto.<Step> passed without a page; result.success or result.failure. Upgrades: start and result only"
+        }
       }
     }
   ]

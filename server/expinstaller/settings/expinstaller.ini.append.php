@@ -21,6 +21,20 @@ PrivacyNodeID=
 # aggregates stay forever
 RetentionDays=30
 
+[Runs]
+# The install and upgrade runs of every install path (POST /api/v1/telemetry, expInstallerRunStore)
+# Per-run rows are kept this many days, then folded into daily (installs) and monthly (upgrades) totals:
+# 1095 = 3 years (owner, 2026-12-13); 1825 to 4383 for 5 to 12 years
+KeepRunDays=1095
+# Limits, counted from the stored rows (no address needed): new runs and reports per minute, reports per run
+NewRunsPerMinute=60
+ReportsPerMinute=600
+MaxEventsPerRun=400
+# The view (ezsite_data expinstaller_runs_view, read by the statistics page) is rebuilt after reports at most every
+# this many seconds, and by the daily aggregate
+RebuildSeconds=30
+SparkWeeks=12
+
 [Abuse]
 PerMinute=60
 PerHour=600

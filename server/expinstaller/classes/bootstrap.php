@@ -8,6 +8,6 @@
  * @package expinstaller
  */
 
-foreach ( array( 'expinstallerdb', 'expinstallerrequest', 'expinstallerstats', 'expinstallersecurity', 'expinstallerabuse', 'expinstallerreport', 'expinstallerserver' ) as $expInstallerClassFile )
+foreach ( array( 'expinstallerdb', 'expinstallerrequest', 'expinstallerstats', 'expinstallersecurity', 'expinstallerabuse', 'expinstallerreport', 'expinstallerserver', 'expinstallerruns', 'expinstallerrunstore' ) as $expInstallerClassFile )
     require_once __DIR__ . '/' . $expInstallerClassFile . '.php';
 unset( $expInstallerClassFile );

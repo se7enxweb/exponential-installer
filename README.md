@@ -404,7 +404,8 @@ Details: [docs/en/updating.md](docs/en/updating.md).
   IP addresses are never stored: a daily-salted hash is kept for unique counts and abuse detection, and the salt is
   deleted after 30 days.
 - Install results are sent only if you say yes (asked once, default No; off with `--yes` and in CI unless
-  `EXP_INSTALL_TELEMETRY=1`). `exp-install telemetry show` prints exactly what would be sent: a random id, the recipe,
+  `EXP_INSTALL_TELEMETRY=1`), to `https://install.exponential.earth/api/v1/telemetry`, the address every Exponential
+  install path reports to; when the installer does not report, the Exponential it installs does not either. `exp-install telemetry show` prints exactly what would be sent: a random id, the recipe,
   step durations, success or failure with an error class, versions, OS and CPU. Never paths, host names or
   environment values. [Schema](schema/telemetry.schema.json).
 - A failed signature or checksum check is always reported: installer version, mirror host and the hashes.

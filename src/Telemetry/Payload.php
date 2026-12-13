@@ -27,6 +27,7 @@ final class Payload
             'kind' => 'outcome',
             'schema' => 1,
             'install_id' => $installId,
+            'run_id' => Settings::runId(),
             'recipe' => $recipe,
             'ok' => $run->ok,
             'seconds' => round($run->seconds, 1),

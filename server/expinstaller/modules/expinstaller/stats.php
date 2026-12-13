@@ -17,6 +17,16 @@ $to = isset( $_GET['to'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $_GET['to'] )
 $from = isset( $_GET['from'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ) ? $_GET['from'] : gmdate( 'Y-m-d', strtotime( $to ) - 29 * 86400 );
 $stats = expInstallerServer::stats();
 
+if ( $metric === 'runs' )
+{
+    // install and upgrade runs of every install path (POST /api/v1/telemetry): daily and monthly aggregates only,
+    // never a run; our own automation on its own line
+    $runs = expInstallerServer::runs();
+    $runs->rebuildIfDue( time() );
+    $view = $runs->loadView() ?: expInstallerRuns::build( array(), gmdate( 'Y-m-d' ), 0 );
+    expInstallerServer::json( expInstallerRuns::forJson( $view ), 200, 300 );
+}
+
 if ( $metric === 'summary' )
 {
     $funnel = $stats->totals( 'funnel', 'stage', $from, $to );

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+Added: install.exponential.earth/api/v1/telemetry is the one call-in address of every Exponential install and
+upgrade report: the setup wizard in a browser, the wizard with kickstart.ini, the kickstarter, the Exponential
+Installer, the Basic installer, xne and the CJW multisite installer. schema/telemetry.schema.json has a schema 2
+"run" (channel, install or upgrade with upgrade_from, internal for our own automation, the steps, the outcome) next to
+the unchanged schema 1 reports, and is published at https://install.exponential.earth/schema/telemetry.schema.json.
+A run reported twice (start and result, or server and browser) counts once; our own automation has its own line; an
+upgrade is never an installation. The server keeps the runs 3 years ([Runs] KeepRunDays), then daily and monthly
+totals, and serves the aggregates at /api/v1/stats/runs.
+Updated: The installer sends its outcome to /api/v1/telemetry with a run_id made for each install, and runs the
+kernel's installer with EXP_TELEMETRY_CHANNEL=installer and that run id, so an install counts once, as one of the
+Installer's. When the installer does not report (not asked, asked No, unattended), the kernel does not either
+(EXP_SETUP_TELEMETRY=0). /api/v1/report keeps working and also records the run.
+
 ## 0.0.0.12
 
 Fixed: installer.sh 0.0.0.11 could hang for good at a progress step such as "checking the launcher" (the spinner

@@ -95,7 +95,8 @@ final class ExponentialInstall extends BaseAction
             // before 6.0.15: the setup wizard with a generated kickstart.ini
             return $this->wizardInstall($with, $path, $context);
         }
-        $env = [];
+        // install.exponential.earth counts this run once, as one of the Exponential Installer's (or not at all)
+        $env = \Exponential\Installer\Telemetry\Settings::load()->kernelEnv(array_map('strval', getenv()), (bool) ($context->vars['unattended'] ?? false));
         if (!empty($with['db_password'])) {
             $env['EXP_INSTALL_DB_PASSWORD'] = $with['db_password'];
             $context->journal->secret($with['db_password']);

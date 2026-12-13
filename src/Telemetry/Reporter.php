@@ -6,7 +6,7 @@ namespace Exponential\Installer\Telemetry;
 
 use Exponential\Installer\Support\Http;
 
-/** Sends a report to /api/v1/report: at most one try, a short timeout, never blocks or fails the install. */
+/** Sends a report to /api/v1/telemetry: at most one try, a short timeout, never blocks or fails the install. */
 final class Reporter
 {
     public function __construct(private Http $http, private string $url)

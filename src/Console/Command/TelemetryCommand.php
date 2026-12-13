@@ -34,7 +34,7 @@ final class TelemetryCommand extends BaseCommand
             case 'show':
                 $example = new RunResult('example', true, ['code' => ['state' => 'ok', 'seconds' => 21.4, 'detail' => ''], 'install' => ['state' => 'ok', 'seconds' => 38.2, 'detail' => '']], [], null, null, null, false, 64.1);
                 $payload = Payload::outcome($example, $this->kernel->facts(), 'quickstart', str_repeat('0', 32), ['mode' => 'quickstart', 'db' => 'sqlite', 'engine' => 'php']);
-                $out->writeln("With telemetry on, one POST to /api/v1/report after an install, like this (install_id is random, made when you turn it on):\n");
+                $out->writeln("With telemetry on, one POST to /api/v1/telemetry after an install, like this (install_id is random, made when you turn it on; run_id is new for each install):\n");
                 $out->writeln(json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '');
                 $out->writeln("\nAlways sent, even with telemetry off, only when a signature or checksum check fails:\n");
                 $out->writeln(json_encode(Payload::verifyFailure('checksum', 'launcher', 'install.exponential.earth', str_repeat('a', 64), str_repeat('b', 64)), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '');
