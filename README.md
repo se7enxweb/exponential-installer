@@ -16,7 +16,7 @@ curl -fsSL https://install.exponential.earth/installer.sh | sh
 > [changelog](CHANGELOG.md)). It is served from [install.exponential.earth](https://install.exponential.earth/), and
 > every download it makes is checked against a [minisign](https://jedisct1.github.io/minisign/)-signed manifest.
 > Linux (x86_64 and aarch64), macOS (Intel and Apple Silicon) and Windows (10/11, Server 2019 and later) are supported;
-> PHP 8.1 to 8.5; SQLite, MySQL/MariaDB and PostgreSQL; Exponential 6.0.0 to 6.0.14 and dev-main (the 6.0.15 line).
+> PHP 8.1 to 8.6; SQLite, MySQL/MariaDB and PostgreSQL; Exponential 6.0.0 to 6.0.14 and dev-main (the 6.0.15 line).
 
 ## Contents
 
@@ -162,9 +162,9 @@ published.
 
 | Version | How it installs | PHP | Databases | Web server |
 |---|---|---|---|---|
-| dev-main (6.0.15) | the kernel's unattended install (`exp:install`) | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | Velocity, Apache, nginx, OpenLiteSpeed, Caddy + FrankenPHP, IIS |
-| 6.0.1 - 6.0.14 | its own setup wizard, driven by a generated `kickstart.ini` | 8.1 - 8.5 | SQLite, MySQL/MariaDB | PHP's own server by default; Apache, nginx, OpenLiteSpeed, Caddy + FrankenPHP with `--set serve=` |
-| 6.0.0 | its own setup wizard | 8.1 - 8.5 | MySQL/MariaDB (`--db=mysql`) | as above |
+| dev-main (6.0.15) | the kernel's unattended install (`exp:install`) | 8.1 - 8.6 | SQLite, MySQL/MariaDB, PostgreSQL | Velocity, Apache, nginx, OpenLiteSpeed, Caddy + FrankenPHP, IIS |
+| 6.0.1 - 6.0.14 | its own setup wizard, driven by a generated `kickstart.ini` | 8.1 - 8.6 | SQLite, MySQL/MariaDB | PHP's own server by default; Apache, nginx, OpenLiteSpeed, Caddy + FrankenPHP with `--set serve=` |
+| 6.0.0 | its own setup wizard | 8.1 - 8.6 | MySQL/MariaDB (`--db=mysql`) | as above |
 
 For the older releases the installer brings each `composer.json` up to date before it resolves (retired package
 names, Composer plugin permissions, the current package server) and says what it changed. The full table:

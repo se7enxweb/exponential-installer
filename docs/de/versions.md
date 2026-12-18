@@ -11,11 +11,11 @@ Startseite enden, die 200 antwortet, und mit einer funktionierenden Administrato
 
 | Version | Installationsweg | PHP (geprüft) | Datenbank | Webserver | Rezepte | Übersprungene Schritte |
 |---|---|---|---|---|---|---|
-| dev-main (6.0.15) | `exp:install` (die unbeaufsichtigte Installation des Kernels) | 8.1 - 8.5 | SQLite, MySQL/MariaDB, PostgreSQL | Exponential Velocity, sonst PHPs eigener Server | alle | keine |
-| 6.0.10 - 6.0.14 | der Setup-Assistent, gesteuert durch eine erzeugte kickstart.ini | 8.1 - 8.5 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single (benutzerdefiniert) | Smarty (eingebaut ab 6.0.15) |
-| 6.0.4 - 6.0.9 | der Setup-Assistent | 8.1 - 8.5 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single | Smarty |
-| 6.0.1 - 6.0.3 | der Setup-Assistent | 8.1 - 8.5 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single | Smarty |
-| 6.0.0 | der Setup-Assistent | 8.1 - 8.5 | MySQL/MariaDB (kein SQLite) | PHPs eigener Server | quickstart, single mit `--db=mysql`; die schlichte Site (6.0.0 kann die heutigen Demo-Klassen nicht importieren) | Smarty, Demo-Inhalte |
+| dev-main (6.0.15) | `exp:install` (die unbeaufsichtigte Installation des Kernels) | 8.1 - 8.6 | SQLite, MySQL/MariaDB, PostgreSQL | Exponential Velocity, sonst PHPs eigener Server | alle | keine |
+| 6.0.10 - 6.0.14 | der Setup-Assistent, gesteuert durch eine erzeugte kickstart.ini | 8.1 - 8.6 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single (benutzerdefiniert) | Smarty (eingebaut ab 6.0.15) |
+| 6.0.4 - 6.0.9 | der Setup-Assistent | 8.1 - 8.6 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single | Smarty |
+| 6.0.1 - 6.0.3 | der Setup-Assistent | 8.1 - 8.6 | SQLite (geprüft), MySQL/MariaDB | PHPs eigener Server | quickstart, single | Smarty |
+| 6.0.0 | der Setup-Assistent | 8.1 - 8.6 | MySQL/MariaDB (kein SQLite) | PHPs eigener Server | quickstart, single mit `--db=mysql`; die schlichte Site (6.0.0 kann die heutigen Demo-Klassen nicht importieren) | Smarty, Demo-Inhalte |
 
 Die Cronjobs werden für jede Version eingerichtet: ein systemd-Timer, wenn der Installer als root auf einem Rechner
 mit systemd läuft, die Crontab-Zeile des Kernels mit `exp:install` (dev-main), sonst wird die Zeile zum Selbsteintragen
