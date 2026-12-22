@@ -8,6 +8,10 @@ module's script routes before Cloudflare's, so Cloudflare refills from the new f
 the front cache handed its old /expinstaller/script/ps1 to Cloudflare right after the purge and verify failed, and
 publish stopped at a docroot that is a symbolic link.
 
+Updated: bin/publish-release deploy-extension clears the caches as the owner of the site (runuser) when it runs as
+root. Why: ezcache run as root rewrote var/site/cache/expiry.php as root on both nodes with 0.0.0.15, which the site
+itself could then no longer update.
+
 ## 0.0.0.15
 
 Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
