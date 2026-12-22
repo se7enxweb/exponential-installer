@@ -30,7 +30,7 @@ final class TuiUi implements Ui
 {
     private Terminal $terminal;
     private Display $display;
-    private float $lastDraw = 0.0;
+    private ?\Exponential\Installer\Support\UiBudget $frames = null;
     private bool $active = false;
 
     public function __construct(private TuiState $state, private PromptsUi $prompts)
@@ -62,14 +62,18 @@ final class TuiUi implements Ui
 
     private function draw(bool $force = false): void
     {
-        $now = microtime(true);
-        if (!$force && $now - $this->lastDraw < 1 / 30) {
+        $frame = function (): void {
+            $this->state->tick(microtime(true));
+            $area = $this->display->viewportArea();
+            $this->display->draw((new TuiView($this->state))->render($area->width, $area->height));
+        };
+        if ($force) {
+            $frame();
             return;
         }
-        $this->lastDraw = $now;
-        $this->state->tick($now);
-        $area = $this->display->viewportArea();
-        $this->display->draw((new TuiView($this->state))->render($area->width, $area->height));
+        // at most 30 frames a second, and on a large or slow terminal at most a fifth of the time: the step the
+        // screen shows (a download above all) keeps the rest
+        ($this->frames ??= new \Exponential\Installer\Support\UiBudget(1 / 30, 4.0))->run($frame);
     }
 
     /** Handles pending input; returns the last key (char or KeyCode name) or null. */
