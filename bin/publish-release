@@ -33,7 +33,8 @@
 #         --no-purge) skips it, for an install without Cloudflare. dl/ is versioned and immutable and is never purged.
 # deploy-extension copies server/expinstaller (the server extension: module, classes, ezinfo.php, extension.xml) into
 #         <site>/extension/expinstaller here and on every host given (rsync, adds and replaces, never removes), then
-#         clears the ini, template-override, template-block and content caches of that install (bin/php/ezcache.php,
+#         clears the ini caches by tag (--clear-tag=ini: the global and Valkey INI caches too, which --clear-id=ini
+#         misses), then the template-override, template-block and content caches of that install (bin/php/ezcache.php,
 #         one --clear-id at a time, as the owner of the site's extension/ folder) and checks that ezinfo.php there
 #         says <version>. Each host waits for its load gate first (load1 under the node's load= in xsh's nodes.conf;
 #         none known = no wait; up to 30 minutes).
@@ -217,7 +218,7 @@ deploy-extension)
     grep -q "\"$V\"" "$ROOT/server/expinstaller/ezinfo.php" || fail "server/expinstaller/ezinfo.php does not say $V: check out the release"
     grep -q "<version>$V</version>" "$ROOT/server/expinstaller/extension.xml" || fail "server/expinstaller/extension.xml does not say $V"
     [ -n "$SITE_OWNER" ] || SITE_OWNER=$(stat -c '%U:%G' "$SITE/extension")
-    clear="ini template-override template-block content"
+    clear="template-override template-block content"
     # the caches are cleared as the site's owner: files ezcache writes as root (var/*/cache/expiry.php) lock the site
     # out of its own cache
     as=""
@@ -226,11 +227,12 @@ deploy-extension)
         gate "$h"
         if [ "$h" = local ]; then
             rsync -a --chown="$SITE_OWNER" "$ROOT/server/expinstaller/" "$SITE/extension/expinstaller/"
+            (cd "$SITE" && $as php bin/php/ezcache.php --clear-tag=ini --allow-root-user -q) || fail "ezcache --clear-tag=ini in $SITE"
             for c in $clear; do (cd "$SITE" && $as php bin/php/ezcache.php --clear-id=$c --allow-root-user -q) || fail "ezcache --clear-id=$c in $SITE"; done
             grep -q "\"$V\"" "$SITE/extension/expinstaller/ezinfo.php" || fail "$SITE/extension/expinstaller/ezinfo.php does not say $V"
         else
             rsync -a --chown="$SITE_OWNER" "$ROOT/server/expinstaller/" "$h:$SITE/extension/expinstaller/"
-            ssh -o BatchMode=yes "$h" "cd '$SITE' && for c in $clear; do $as php bin/php/ezcache.php --clear-id=\$c --allow-root-user -q || exit 1; done && grep -q '\"$V\"' extension/expinstaller/ezinfo.php" \
+            ssh -o BatchMode=yes "$h" "cd '$SITE' && $as php bin/php/ezcache.php --clear-tag=ini --allow-root-user -q && for c in $clear; do $as php bin/php/ezcache.php --clear-id=\$c --allow-root-user -q || exit 1; done && grep -q '\"$V\"' extension/expinstaller/ezinfo.php" \
                 || fail "the extension on $h does not say $V (or its cache clear failed)"
         fi
         logger -t 7x-change "publish-release $V: server extension expinstaller deployed to $SITE on $h" 2>/dev/null || true
