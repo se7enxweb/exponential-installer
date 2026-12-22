@@ -13,7 +13,8 @@ findet, was diese Läufe angelegt haben, und macht es rückwärts rückgängig, 
    nach einer Installation im Hintergrund startet. Jeder wird gebeten, sich zu beenden (TERM), und nur beendet
    (KILL), wenn er nach 5 Sekunden noch da ist. Der Plan nennt jeden mit seiner PID; die Deinstallation selbst und
    die Shell, die sie gestartet hat, bleiben unberührt. Direkt bevor der Ordner geht, wird noch einmal geprüft;
-3. der Cronjob-Timer: `systemctl disable --now`, seine Unit-Dateien entfernt, `systemctl daemon-reload`;
+3. der Cronjob-Timer: `systemctl disable --now`, seine Unit-Dateien entfernt, `systemctl daemon-reload` und
+   `systemctl reset-failed`, damit kein gestoppter Job als fehlgeschlagene Unit gelistet bleibt;
 4. Crontab-Zeilen, die den Installationsordner nennen;
 5. was Exponential Velocity bei seinem ersten Start angelegt hat (seinen Baum im Debian-Stil wie `/etc/vc` und
    `/var/lib/vc` und seinen Zertifikatsordner): genau die Pfade, die dabei entstanden, erst Dateien, Ordner nur wenn leer;

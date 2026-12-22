@@ -16,6 +16,11 @@ cat >"$WORK/bin/xsh" <<'XSH'
 printf '%s\n' "$*" >>"$XSH_LOG"
 XSH
 printf '#!/bin/sh\nexit 0\n' >"$WORK/bin/logger"
+cat >"$WORK/bin/enterngx" <<'NGX'
+#!/bin/sh
+printf 'enterngx %s\n' "$*" >>"$XSH_LOG"
+NGX
+chmod +x "$WORK/bin/enterngx"
 printf '#!/bin/sh\nexit 0\n' >"$WORK/bin/sleep"
 chmod +x "$WORK/bin/xsh" "$WORK/bin/logger" "$WORK/bin/sleep"
 export XSH_LOG="$WORK/xsh.log"
@@ -26,6 +31,11 @@ run() { : >"$XSH_LOG"; PATH="$WORK/bin:$PATH" sh "$ROOT/bin/publish-release" pur
 if run && grep -q -- '--if-configured' "$XSH_LOG" && grep -q 'network:cloudflare:purge' "$XSH_LOG" \
     && grep -q ' install.exponential.earth /installer.sh /install.ps1 /installer.bat /minisign.pub /manifest- /recipes/ /api/v1/manifest /api/v1/recipes/ /expinstaller/script/$' "$XSH_LOG" \
     && ! grep -q -- '--dry-run' "$XSH_LOG"; then pass "default purges the release's addresses"; else fail "default purge"; cat "$WORK/out.log" "$XSH_LOG"; fi
+
+# 1b. the node's own front cache first: the module's script routes, without enterngx's own hooks
+if grep -q '^enterngx purge install.exponential.earth /expinstaller/script/ps1 --no-hooks$' "$XSH_LOG" \
+    && [ "$(grep -n '^enterngx' "$XSH_LOG" | tail -1 | cut -d: -f1)" -lt "$(grep -n 'network:cloudflare:purge' "$XSH_LOG" | cut -d: -f1)" ]; then
+    pass "the front cache is purged before Cloudflare"; else fail "front cache purge"; cat "$XSH_LOG"; fi
 
 # 2. never the immutable, versioned dl/
 if ! grep -q '/dl/' "$XSH_LOG"; then pass "dl/ is never purged"; else fail "dl/ purged"; fi

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+Updated: bin/publish-release purges the node's own front cache (enterngx, on this node and every host given) of the
+module's script routes before Cloudflare's, so Cloudflare refills from the new files; and it resolves --served and
+--site to their real path, as rsync 3.4 and later refuses a destination through a symbolic link. Why: with 0.0.0.15
+the front cache handed its old /expinstaller/script/ps1 to Cloudflare right after the purge and verify failed, and
+publish stopped at a docroot that is a symbolic link.
+
+Updated: bin/publish-release deploy-extension clears the caches as the owner of the site (runuser) when it runs as
+root. Why: ezcache run as root rewrote var/site/cache/expiry.php as root on both nodes with 0.0.0.15, which the site
+itself could then no longer update.
+
+Updated: exp-install uninstall resets the systemd units it removed (systemctl reset-failed). Why: the cron job the
+uninstall stopped while it ran stayed listed as "not-found failed" after its unit files were gone (seen on the
+0.0.0.15 proof install).
+
 ## 0.0.0.15
 
 Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
