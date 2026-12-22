@@ -84,11 +84,11 @@ final class ReportUninstallTest extends TestCase
             ['event' => 'created', 'kind' => 'systemd.unit', 'unit' => 'exp-cron-1234abcd.timer', 'files' => ['/etc/systemd/system/exp-cron-1234abcd.timer']],
         ];
         $kinds = array_column(Uninstaller::plan($site, $r->data, $events), 'kind');
-        self::assertSame(['stop', 'stop', 'systemd', 'drop-db', 'crontab', 'dir'], $kinds);
+        self::assertSame(['stop', 'stop', 'processes', 'systemd', 'drop-db', 'crontab', 'dir'], $kinds);
         $kept = array_column(Uninstaller::plan($site, $r->data, $events, ['keep_db' => true, 'keep_data' => true, 'stamp' => 'T']), 'kind');
-        self::assertSame(['stop', 'stop', 'archive', 'systemd', 'crontab', 'dir'], $kept);
+        self::assertSame(['stop', 'stop', 'processes', 'archive', 'systemd', 'crontab', 'dir'], $kept);
         $plan = Uninstaller::plan($site, $r->data, $events, ['keep_data' => true, 'stamp' => 'T']);
-        self::assertSame($this->dir . '/site-data-T.tar.gz', $plan[2]['data']['archive']);
+        self::assertSame($this->dir . '/site-data-T.tar.gz', $plan[3]['data']['archive']);
     }
 
     public function testAnAdoptedInstallIsReleasedNotRemoved(): void

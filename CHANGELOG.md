@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Updated: exp-install uninstall stops what still runs inside the install folder before removing it. Every process
+whose working directory, program or command line lies in the folder, such as the help manual job
+(bin/php/expcontentjob.php) that Exponential starts in the background after an install, is asked to end (TERM) and
+killed (KILL) only when it is still there after 5 seconds; the uninstall itself and the processes above it are never
+touched. The plan names each process with its pid, right after the services, and the folder removal checks again.
+When a file appears in the folder during the removal, whatever wrote it is stopped and the rest is removed once
+more. Why: an uninstall run right after an install, while the help manual job was still writing, reported FAIL and
+left the folder with files in it and the job running (2026-12-22).
+
 Added: server/expinstaller/doc/nginx-static-routes.conf, the vhost directives that let nginx send installer.sh,
 install.ps1, installer.bat, minisign.pub, the signed manifests, their signatures and the server recipes straight
 from the published folder, with the same content types and cache times as the module. Each request is mirrored to

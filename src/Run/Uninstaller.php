@@ -17,8 +17,13 @@ use Exponential\Installer\Support\ProcessRunner;
  */
 final class Uninstaller
 {
-    public function __construct(private ProcessRunner $runner)
+    public function __construct(private ProcessRunner $runner, private ?InstallProcesses $processes = null)
     {
+    }
+
+    private function processes(): InstallProcesses
+    {
+        return $this->processes ??= new InstallProcesses($this->runner);
     }
 
     /**
@@ -117,7 +122,8 @@ final class Uninstaller
     /**
      * @param array<string,mixed> $report report.json
      * @param list<array<string,mixed>> $events created/changed events, oldest first
-     * @param array{keep_data?:bool,keep_db?:bool,stamp?:string,windows?:bool} $options
+     * @param array{keep_data?:bool,keep_db?:bool,stamp?:string,windows?:bool,processes?:array<string,list<string>>} $options
+     *        processes: by install folder, what runs inside it now (InstallProcesses::describe()), for the plan's text
      * @return list<array{kind:string,what:string,native:string,data:array<string,mixed>}>
      */
     public static function plan(string $path, array $report, array $events, array $options = []): array
@@ -264,6 +270,28 @@ final class Uninstaller
             }
             $items[] = ['kind' => 'dir', 'what' => "the folder $p and everything in it", 'native' => preg_match('#^[A-Za-z]:#', $p) ? 'rmdir /s /q "' . str_replace('/', '\\', $p) . '"' : "rm -rf $p", 'data' => ['path' => $p]];
         }
+        // what still runs inside a folder that goes (a background job the install started) is stopped right after
+        // the services, before the data is archived and long before the folder is removed; checked again then
+        $after = 0;
+        foreach ($items as $n => $item) {
+            if ($item['kind'] === 'stop') {
+                $after = $n + 1;
+            }
+        }
+        $sweeps = [];
+        foreach ($items as $item) {
+            $p = (string) ($item['data']['path'] ?? '');
+            if ($item['kind'] !== 'dir' || preg_match('#^[A-Za-z]:#', $p)) {
+                continue;
+            }
+            $now = array_values(array_map('strval', (array) ($options['processes'][$p] ?? [])));
+            $pids = array_map(fn (string $d) => (string) preg_replace('/^pid (\d+):.*$/s', '$1', $d), $now);
+            $sweeps[] = ['kind' => 'processes', 'what' => "stop what still runs inside $p (TERM, KILL after " . (int) InstallProcesses::GRACE . ' s): '
+                . ($now === [] ? 'nothing now, checked again then' : implode('; ', $now)),
+                'native' => 'kill -TERM ' . ($pids === [] ? '<pids>' : implode(' ', $pids)) . '; sleep ' . (int) InstallProcesses::GRACE . '; kill -KILL <pids still running>',
+                'data' => ['path' => $p]];
+        }
+        array_splice($items, $after, 0, $sweeps);
         if (!array_filter($dirs, fn ($e) => self::canon((string) $e['path']) === self::canon($real))) {
             $items[] = ['kind' => 'release', 'what' => "$real was there before the installer: released, not removed", 'native' => '', 'data' => ['path' => $real]];
         }
@@ -475,9 +503,24 @@ final class Uninstaller
                 if (!self::removable($p)) {
                     return "$p does not carry the installer's marker: left in place";
                 }
+                // nothing may write into the folder while it goes (a job started since the plan's own sweep)
+                $this->processes()->stop($p, $onLine);
                 self::removeTree($p);
                 clearstatcache(true, $p);
-                return is_dir($p) ? "$p could not be removed completely" : '';
+                if (is_dir($p)) {
+                    // a file appeared during the removal: stop what wrote it and remove what is left, once more
+                    $onLine && $onLine("something was written into $p during the removal: removing the rest once more");
+                    $why = $this->processes()->stop($p, $onLine);
+                    \Exponential\Installer\Support\Heartbeat::sleep(1.0);
+                    self::removeTree($p);
+                    clearstatcache(true, $p);
+                    if (is_dir($p)) {
+                        return "$p could not be removed completely" . ($why !== '' ? " ($why)" : '');
+                    }
+                }
+                return '';
+            case 'processes':
+                return $this->processes()->stop((string) $d['path'], $onLine);
             case 'paths':
                 // files first, then the folders that are empty, deepest first; a folder with anything else in it stays
                 $paths = (array) $d['paths'];
