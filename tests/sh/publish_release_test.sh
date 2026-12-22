@@ -54,10 +54,10 @@ mkdir -p "$SITE/extension" "$SITE/bin/php"
 cat >"$SITE/bin/php/ezcache.php" <<'PHP'
 <?php file_put_contents(__DIR__ . '/../../cleared.log', implode(' ', array_slice($argv, 1)) . "\n", FILE_APPEND);
 PHP
-if sh "$ROOT/bin/publish-release" deploy-extension "$V" --site="$SITE" >"$WORK/out.log" 2>&1 && cmp -s "$SITE/extension/expinstaller/ezinfo.php" "$ROOT/server/expinstaller/ezinfo.php" \
+if PATH="$WORK/bin:$PATH" sh "$ROOT/bin/publish-release" deploy-extension "$V" --site="$SITE" >"$WORK/out.log" 2>&1 && cmp -s "$SITE/extension/expinstaller/ezinfo.php" "$ROOT/server/expinstaller/ezinfo.php" \
     && [ "$(cut -d' ' -f1 "$SITE/cleared.log" | tr '\n' ' ')" = "--clear-id=ini --clear-id=template-override --clear-id=template-block --clear-id=content " ]; then
     pass "deploy-extension copies the extension and clears its caches"; else fail "deploy-extension"; cat "$WORK/out.log"; fi
-if ! sh "$ROOT/bin/publish-release" deploy-extension 9.9.9.9 --site="$SITE" >"$WORK/out.log" 2>&1 && grep -q 'does not say 9.9.9.9' "$WORK/out.log"; then
+if ! PATH="$WORK/bin:$PATH" sh "$ROOT/bin/publish-release" deploy-extension 9.9.9.9 --site="$SITE" >"$WORK/out.log" 2>&1 && grep -q 'does not say 9.9.9.9' "$WORK/out.log"; then
     pass "deploy-extension refuses a version the checkout does not carry"; else fail "deploy-extension took a wrong version"; fi
 
 rm -r "$WORK"
