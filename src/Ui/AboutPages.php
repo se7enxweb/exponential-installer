@@ -116,7 +116,7 @@ final class AboutPages
                 'Exponential is an open source content management system and framework in PHP: content classes you',
                 'define yourself, a tree of locations, versions and translations of every object, roles and policies,',
                 'workflows, a template language (and Smarty), multisite by host name, clustering, REST and SOAP, and',
-                'an administration interface for editors. It runs on PHP 8.1 to 8.5 with SQLite, MySQL, MariaDB,',
+                'an administration interface for editors. It runs on PHP 8.1 to 8.6 with SQLite, MySQL, MariaDB,',
                 'PostgreSQL and more.',
             ])],
             ['title' => 'Where it comes from', 'lines' => self::rows([
@@ -127,7 +127,7 @@ final class AboutPages
                 '2008   eZ Publish 4 moved the kernel to PHP 5 and grew the extension ecosystem (ezwebin, ezflow).',
                 '2012   eZ Publish 5 put a Symfony stack in front of it and kept the kernel as its legacy core.',
                 'Later  eZ Systems went on with a new platform; the community and 7x kept the kernel alive.',
-                'Today  Exponential (the 6.0 line) is that kernel, carried forward by 7x and the community: PHP 8.5,',
+                'Today  Exponential (the 6.0 line) is that kernel, carried forward by 7x and the community: PHP 8.6,',
                 '       new database engines, Velocity, Exponential Layouts, and this installer.',
             ])],
             ['title' => 'License', 'lines' => self::para([
@@ -162,7 +162,7 @@ final class AboutPages
                 'name is missing, it is a mistake, not a choice: tell us on GitHub and we add it.',
             ])],
             ['title' => 'The Exponential Foundation and 7x', 'lines' => self::para([
-                '7x (se7enx.com) maintains Exponential today: the 6.0 kernel, PHP 8.5 support, the database drivers,',
+                '7x (se7enx.com) maintains Exponential today: the 6.0 kernel, PHP 8.6 support, the database drivers,',
                 'Velocity, Exponential Layouts, the package server, the documentation and this installer. The',
                 'Exponential Foundation looks after the project\'s openness: GPL code, public releases, open packages.',
             ])],

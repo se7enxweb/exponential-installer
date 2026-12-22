@@ -67,5 +67,7 @@ final class VersionChoiceTest extends TestCase
         self::assertSame('8.1', ExponentialVersions::phpFloor('dev-main'), 'every bundle resolves for the launcher\'s own minimum');
         self::assertTrue(ExponentialVersions::phpSupported('6.0.14', '8.3.37'));
         self::assertFalse(ExponentialVersions::phpSupported('6.0.14', '7.4.33'));
+        self::assertTrue(ExponentialVersions::phpSupported('dev-main', '8.6.1'), 'the newest PHP is never dropped');
+        self::assertTrue(ExponentialVersions::phpSupported('6.0.15', '8.6.0'));
     }
 }
