@@ -47,7 +47,7 @@ final class ExponentialConsole extends BaseAction
             $args[] = '--allow-root-user';
         }
         $this->rootQuiet($path, $context);
-        $this->exec($context, [$context->php(), self::console($path), ...$args], ErrorClass::INSTALL, $path);
+        $this->exec($context, [...$context->phpHeavy(), self::console($path), ...$args], ErrorClass::INSTALL, $path);
         return new Outcome('console ' . $with['args'][0]);
     }
 }

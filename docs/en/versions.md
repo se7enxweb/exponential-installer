@@ -47,8 +47,15 @@ cleanly, the installer brings its `composer.json` up to date before anything res
 ## Speed
 
 `dev-main` installs from a prebuilt bundle when the channel's manifest lists one (the result of
-`composer create-project`, resolved for PHP 8.1, so it runs on every supported PHP). Other versions resolve with
-Composer; the CI matrix measures 13 to 40 seconds per version on a CI runner.
+`composer create-project`). Since 0.0.0.17 there is one bundle per PHP band, because Exponential requires
+`se7enxweb/exponential-php-floor`, whose releases differ by PHP: one resolved for PHP 8.1 (for PHP 8.1 to 8.3) and one
+resolved for PHP 8.4 (for PHP 8.4 and later). The installer downloads the bundle whose band holds the PHP that runs
+the site (sha256 checked as always); for a PHP outside every band it says so and builds with Composer. Other versions
+resolve with Composer; the CI matrix measures 13 to 40 seconds per version on a CI runner.
+
+The installer's own PHP steps (exp:install, console steps, cache clears) need more memory than a stock PHP CLI's
+128M. When the site's PHP is configured lower than 1024M, they run with `-d memory_limit=1024M`, and the output says
+so; php.ini is not changed.
 
 ## Upgrading an older install
 

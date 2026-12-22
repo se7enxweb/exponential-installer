@@ -148,11 +148,17 @@ until then. The release now does both remaining steps itself:
    `--served` and `--site` are resolved to their real path first: rsync 3.4 and later refuses a destination path
    that runs through a symbolic link (`doc/exponential.earth` is one), with "Too many levels of symbolic links".
 
-3. The bundle `build` takes (`--bundle`) comes from `bin/release bundle --out=<file> --channel=main`. It resolves for
-   PHP 8.1, the lowest PHP the installer supports, and its lock holds the exponential-php-floor release of that
-   range (PHP 8.1 to 8.3), so Composer must run on a PHP of that range as well:
-   `--composer="/opt/plesk/php/8.1/bin/php /usr/local/psa/var/modules/composer/composer.phar"` on nas (the
-   `composer` on PATH there is a shell wrapper, not the phar). Heavy: build it on nas, niced.
+3. The bundles `build` takes, one per PHP band (since 0.0.0.17): `--bundle=<file>` is the PHP 8.1 band (PHP 8.1 to
+   8.3; also `artifacts.exponential-<channel>`, what older installers read), `--bundles=8.4:<file>` the PHP 8.4 band
+   (PHP 8.4 and later). Each comes from `bin/release bundle --out=<file> --channel=main --band=<8.1|8.4>`, resolved for
+   the band's lowest PHP; its lock holds the exponential-php-floor release of that range, so Composer must run on a
+   PHP of the band (bundle stops otherwise):
+   `--composer="/opt/plesk/php/8.1/bin/php /usr/local/psa/var/modules/composer/composer.phar"` for 8.1 and
+   `--composer="/opt/plesk/php/8.4/bin/php /usr/local/psa/var/modules/composer/composer.phar"` for 8.4 on nas (the
+   `composer` on PATH there is a shell wrapper, not the phar). Heavy: build them on nas, niced.
+   `build` checks each bundle against its band (`bin/release bundle-check <file> --band=<min>`: the platform check
+   accepts the band's lowest PHP, and above 8.1 demands it) and stops on a mismatch. The manifests then list both
+   under `bundles` with `php_min`/`php_max`; the bundle of 8.4 is served as `dl/exponential-dev-main-php8.4-<sha>.tar.gz`.
 4. Order of a release: `build`, `publish` (with its purge), `verify`, `deploy-extension`, then the tag and the GitHub
    release. Check: `curl -s https://install.exponential.earth/installer.sh | grep -m1 VERSION` names the release, and
    the about page row of expinstaller (admin, Setup, About) shows it.

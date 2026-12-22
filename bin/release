@@ -20,6 +20,13 @@ declare(strict_types=1);
  *                         every dl/ file the manifests (manifest-*.json in DIR, default the folder) name must be in
  *                         the folder with the manifest's size and sha256; exit 1 and one line per problem otherwise.
  *                         --list prints "<size> <path>" for each named file instead (for a check on another host)
+ *   bin/release bundle --out=FILE [--channel=C] [--exponential=V] [--band=8.1|8.4] [--composer="<php> <composer.phar>"]
+ *                         composer create-project of Exponential (vendor included) as one tar.gz, resolved for the
+ *                         lowest PHP of the band (default the lowest band); Composer must run on a PHP of that band
+ *   bin/release bundle-check <bundle.tar.gz> --band=MIN
+ *                         the bundle's Composer platform check fits the band that starts at MIN (exit 1 otherwise)
+ *   manifest options: --bundle=FILE (the lowest band, artifacts.exponential-<C>, as older installers read it)
+ *                         [--bundles=MIN:FILE[,MIN:FILE]] the further bands; then "bundles" lists every band with its range
  *   bin/release sign <file> --key=FILE --comment=TEXT
  *   bin/release verify <file> --pubkey=FILE
  *
@@ -28,6 +35,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
+use Exponential\Installer\Manifest\BundleBands;
 use Exponential\Installer\Sign\Minisign;
 
 $root = dirname(__DIR__);
@@ -79,6 +87,12 @@ function staticFpmPins(string $root, string $phpBase): array
         $pins[$platform] = ['url' => rtrim($phpBase !== '' ? $phpBase : $cfg['source'], '/') . '/' . $p['file'], 'sha256' => $p['sha256'], 'size' => $p['size'], 'version' => $cfg['version']];
     }
     return $pins;
+}
+
+/** @return array{url:string,sha256:string,size:int,version:string} the manifest entry of a bundle served from dl/ */
+function bundleEntry(string $base, string $file, string $version): array
+{
+    return ['url' => "$base/dl/" . basename($file), 'sha256' => hash_file('sha256', $file), 'size' => filesize($file), 'version' => $version];
 }
 
 function frankenphpPins(string $root, string $base): array
@@ -254,6 +268,7 @@ switch ($cmd) {
             $recipes[basename($f, '.yaml')] = ['url' => "$recipesUrl/" . basename($f, '.yaml'), 'sha256' => hash_file('sha256', $f)];
         }
         $days = (int) ($opts['days'] ?? 7);
+        $bundleVersion = (string) ($opts['bundle-version'] ?? $channels[$channel]['version']);
         $manifest = [
             'schema' => 1,
             'channel' => $channel,
@@ -267,9 +282,35 @@ switch ($cmd) {
             'php_fpm' => staticFpmPins($root, (string) ($opts['php-base'] ?? '')),
             'frankenphp' => frankenphpPins($root, (string) ($opts['frankenphp-base'] ?? '')),
             'windows' => windowsPins($root, (string) ($opts['php-base'] ?? '')),
-            'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => ['url' => "$base/dl/" . basename($opts['bundle']), 'sha256' => hash_file('sha256', $opts['bundle']), 'size' => filesize($opts['bundle']), 'version' => (string) ($opts['bundle-version'] ?? $channels[$channel]['version'])]] : []),
+            'artifacts' => array_merge(json_decode((string) file_get_contents("$root/config/artifacts.json"), true), isset($opts['bundle']) ? ["exponential-$channel" => bundleEntry($base, (string) $opts['bundle'], $bundleVersion)] : []),
             'recipes' => $recipes,
         ];
+        // one bundle per PHP band: the lowest band is --bundle (also artifacts.exponential-<C> above), the others --bundles
+        if (isset($opts['bundles']) && $opts['bundles'] !== '') {
+            if (!isset($opts['bundle'])) {
+                fwrite(STDERR, "FAIL: --bundles needs --bundle (the bundle of the lowest band, PHP " . BundleBands::lowest() . ")\n");
+                exit(2);
+            }
+            $bands = [BundleBands::band(BundleBands::lowest()) + bundleEntry($base, (string) $opts['bundle'], $bundleVersion)];
+            foreach (explode(',', (string) $opts['bundles']) as $spec) {
+                if (!preg_match('/^(\d+\.\d+):(.+)$/', $spec, $m) || !is_file($m[2])) {
+                    fwrite(STDERR, "FAIL: --bundles takes MIN:FILE[,MIN:FILE] of existing files, not $spec\n");
+                    exit(2);
+                }
+                if ($m[1] === BundleBands::lowest()) {
+                    fwrite(STDERR, "FAIL: the PHP {$m[1]} band is --bundle\n");
+                    exit(2);
+                }
+                try {
+                    $bands[] = BundleBands::band($m[1]) + bundleEntry($base, $m[2], $bundleVersion);
+                } catch (InvalidArgumentException $e) {
+                    fwrite(STDERR, 'FAIL: ' . $e->getMessage() . "\n");
+                    exit(2);
+                }
+            }
+            usort($bands, static fn (array $a, array $b): int => version_compare($a['php_min'], $b['php_min']));
+            $manifest['bundles'] = ["exponential-$channel" => $bands];
+        }
         // the changelog highlights of this version and the ones before it (self-update shows those it skips over)
         $highlights = \Exponential\Installer\Update\Changelog::highlights((string) @file_get_contents("$root/CHANGELOG.md"), upTo: $version);
         if ($highlights !== []) {
@@ -298,7 +339,26 @@ switch ($cmd) {
         // Exponential 6.0.15 and later require se7enxweb/exponential-php-floor, one release per PHP range (1.2 for
         // PHP 8.1 to 8.3, 1.3 for 8.4 and later): the lock then holds the floor's range, and the last two steps refuse
         // a Composer that runs on a PHP outside it. Give --composer="<php of that range> <composer.phar>" there.
-        $floor = (string) ($opts['php-floor'] ?? \Exponential\Installer\Manifest\ExponentialVersions::phpFloor($version));
+        // --band=8.4 builds the bundle of the PHP 8.4 band: resolved for PHP 8.4, with the floor release of that range
+        if (isset($opts['band'])) {
+            try {
+                $floor = BundleBands::band((string) $opts['band'])['php_min'];
+            } catch (InvalidArgumentException $e) {
+                fwrite(STDERR, 'FAIL: ' . $e->getMessage() . "\n");
+                exit(2);
+            }
+        } else {
+            $floor = (string) ($opts['php-floor'] ?? \Exponential\Installer\Manifest\ExponentialVersions::phpFloor($version));
+        }
+        // Composer resolves (and the floor release checks) for the PHP Composer itself runs on: with --band it must be in it
+        $composerPhp = preg_match('/PHP version (\d+\.\d+(\.\d+)?)/', (string) shell_exec(($opts['composer'] ?? 'composer') . ' --version 2>&1'), $cm) ? $cm[1] : '';
+        foreach (BundleBands::BANDS as [$lo, $hi]) {
+            if (isset($opts['band']) && $lo === $floor && $composerPhp !== '' && !BundleBands::contains(['php_min' => $lo, 'php_max' => $hi], $composerPhp)) {
+                fwrite(STDERR, "FAIL: Composer runs on PHP $composerPhp, outside the band " . BundleBands::label($lo, $hi) . ': give --composer="<php of the band> <composer.phar>"' . "\n");
+                exit(2);
+            }
+        }
+        echo 'Composer runs on PHP ' . ($composerPhp !== '' ? $composerPhp : '(unknown)') . ", the bundle is resolved for PHP $floor\n";
         $dir = escapeshellarg("$work/exponential");
         $composer = (string) ($opts['composer'] ?? 'composer');
         $steps = [
@@ -336,22 +396,37 @@ switch ($cmd) {
                 exit(1);
             }
         }
-        // the proof: Composer's own platform check of the bundle accepts the floor PHP
-        $check = (string) @file_get_contents("$work/exponential/vendor/composer/platform_check.php");
-        if (preg_match('/PHP_VERSION_ID >= (\d+)/', $check, $m)) {
-            [$maj, $min] = array_map('intval', explode('.', $floor));
-            if ((int) $m[1] > $maj * 10000 + $min * 100 + 99) {
-                fwrite(STDERR, "FAIL: the bundle's platform check needs PHP_VERSION_ID >= {$m[1]}, above PHP $floor\n");
-                exit(1);
-            }
-            echo "PASS: platform check PHP_VERSION_ID >= {$m[1]} accepts PHP $floor\n";
-        } else {
-            echo "PASS: no platform check in the bundle (PHP $floor)\n";
+        // the proof: Composer's own platform check of the bundle accepts the floor PHP (and, above the lowest band,
+        // demands it: the bundle holds that band's package set)
+        [$fits, $line] = BundleBands::checkPlatform((string) @file_get_contents("$work/exponential/vendor/composer/platform_check.php"), $floor);
+        if (!$fits) {
+            fwrite(STDERR, "FAIL: $line\n");
+            exit(1);
         }
+        echo "PASS: $line\n";
         @mkdir(dirname($out), 0755, true);
         passthru(sprintf('tar -czf %s -C %s --sort=name --owner=0 --group=0 --numeric-owner exponential', escapeshellarg($out), escapeshellarg($work)), $rc);
         echo ($rc === 0 ? 'PASS: ' : 'FAIL: ') . "$out sha256 " . hash_file('sha256', $out) . " (work folder $work left for inspection)\n";
         exit($rc);
+
+    case 'bundle-check':
+        // the guard of bin/publish-release build: a bundle's platform check fits the band it is published for
+        $file = $pos[0] ?? '';
+        $min = opt($opts, 'band');
+        if (!is_file($file)) {
+            fwrite(STDERR, "FAIL: no bundle $file\n");
+            exit(2);
+        }
+        try {
+            BundleBands::band($min);
+        } catch (InvalidArgumentException $e) {
+            fwrite(STDERR, 'FAIL: ' . $e->getMessage() . "\n");
+            exit(2);
+        }
+        $check = (string) shell_exec('tar -xzOf ' . escapeshellarg($file) . ' exponential/vendor/composer/platform_check.php 2>/dev/null');
+        [$fits, $line] = BundleBands::checkPlatform($check, $min);
+        echo ($fits ? 'PASS: ' : 'FAIL: ') . basename($file) . ": $line\n";
+        exit($fits ? 0 : 1);
 
     case 'resign':
         // the weekly re-sign: same content, new issued and expires, a new signature (bin/release resign <manifest> --key=...)

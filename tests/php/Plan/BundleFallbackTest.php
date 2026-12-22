@@ -71,4 +71,46 @@ final class BundleFallbackTest extends TestCase
         self::assertSame(ErrorClass::CHECKSUM, $error->errorClass);
         self::assertSame([], $calls, 'no Composer run after a checksum mismatch');
     }
+
+    /** @return array{0:?StepFailed,1:list<list<string>>,2:list<array<string,mixed>>} */
+    private function applyBands(string $php): array
+    {
+        $runner = new FakeRunner();
+        $dir = $this->dir;
+        $band = static fn (string $name, string $min, string $max): array => ['url' => 'file://' . $dir . "/$name.tar.gz", 'sha256' => hash('sha256', $name), 'size' => 6, 'version' => 'dev-main', 'php_min' => $min, 'php_max' => $max];
+        $low = $band('low', '8.1', '8.3');
+        $context = Fixtures::context($runner, null, false, [
+            'cache_dir' => $this->dir . '/cache',
+            'channel' => 'main',
+            'manifest' => [
+                'artifacts' => ['exponential-main' => array_diff_key($low, ['php_min' => 1, 'php_max' => 1])],
+                'bundles' => ['exponential-main' => [$low, $band('high', '8.4', '')]],
+            ],
+        ], ['composer' => $this->dir . '/composer', 'php_version' => $php]);
+        try {
+            (new ComposerCreateProject())->apply(['package' => 'se7enxweb/exponential', 'version' => 'dev-main', 'path' => $this->dir . '/site'], $context);
+            $error = null;
+        } catch (StepFailed $e) {
+            $error = $e;
+        }
+        return [$error, $runner->calls, $context->journal->events()];
+    }
+
+    public function testThePhpOfTheSiteChoosesTheBand(): void
+    {
+        foreach (['8.1.31' => 'low', '8.3.14' => 'low', '8.4.1' => 'high', '8.5.8' => 'high'] as $php => $name) {
+            [, , $events] = $this->applyBands($php);
+            $fallback = array_values(array_filter($events, static fn (array $e): bool => $e['event'] === 'bundle.fallback'));
+            self::assertCount(1, $fallback, $php);
+            self::assertStringEndsWith("/$name.tar.gz", $fallback[0]['url'], "PHP $php downloads the $name band");
+        }
+    }
+
+    public function testNoBandForThePhpMeansComposer(): void
+    {
+        [, $calls, $events] = $this->applyBands('8.0.30');
+        self::assertContains('bundle.no-band', array_column($events, 'event'));
+        self::assertNotContains('bundle.fallback', array_column($events, 'event'), 'no bundle download was tried');
+        self::assertCount(1, array_filter($calls, static fn (array $argv): bool => in_array('create-project', $argv, true)));
+    }
 }

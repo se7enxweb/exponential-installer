@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds, signs and publishes one release of the Exponential Installer on the build host.
-#   bin/publish-release build   <version> --key=<secret key> --bundle=<exponential bundle tar.gz>
+#   bin/publish-release build   <version> --key=<secret key> --bundle=<exponential bundle tar.gz> [--bundles=8.4:<tar.gz>]
 #   bin/publish-release publish <version> --served=<published folder> [--owner=user:group] [host ...]
 #   bin/publish-release verify  <version> --base=<https://install.exponential.earth>
 #   bin/publish-release purge   <version> [--base=...] [--purge=auto|dry-run|none]
@@ -12,6 +12,10 @@
 #         versioned dl/install-<V>.ps1 and dl/installer-<V>.bat, as dl/ is cached immutable; installer.bat pins the
 #         sha256 of install.ps1) and PHP for Windows (dl/php/), the bundle under a content-hashed name, the signed
 #         manifests of every channel, SHA256SUMS and its signature. Nothing leaves the machine.
+#         --bundle is the bundle of the lowest PHP band (8.1 to 8.3; artifacts.exponential-<channel>, what older
+#         installers read); --bundles=MIN:FILE[,MIN:FILE] adds the bundles of the further bands (8.4: PHP 8.4 and
+#         later), listed with their range under "bundles". Each bundle's platform check must fit its band
+#         (bin/release bundle-check), else the build stops.
 # publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
 #         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
 #         The manifests go last, and only after bin/release check-served found every file they name in place.
@@ -38,12 +42,13 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CMD=${1:?build, publish, verify, purge or deploy-extension}
 V=${2:?version}
 shift 2
-KEY="" BUNDLE="" SERVED="" OWNER="" BASE="https://install.exponential.earth" PURGE=${EXP_RELEASE_PURGE:-auto} SITE="" SITE_OWNER=""
+KEY="" BUNDLE="" BUNDLES="" SERVED="" OWNER="" BASE="https://install.exponential.earth" PURGE=${EXP_RELEASE_PURGE:-auto} SITE="" SITE_OWNER=""
 HOSTS=""
 for a in "$@"; do
     case "$a" in
         --key=*) KEY=${a#--key=} ;;
         --bundle=*) BUNDLE=${a#--bundle=} ;;
+        --bundles=*) BUNDLES=${a#--bundles=} ;;
         --served=*) SERVED=${a#--served=} ;;
         --owner=*) OWNER=${a#--owner=} ;;
         --base=*) BASE=${a#--base=} ;;
@@ -104,13 +109,36 @@ build)
     [ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ] || fail "the tree has uncommitted changes"
     git -C "$ROOT" fetch -q --tags
     if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$V" >/dev/null; then fail "tag v$V exists already: choose the next version"; fi
-    # the bundle must run on the lowest supported PHP: Composer's own platform check inside it
-    floor=$(tar -xzOf "$BUNDLE" exponential/vendor/composer/platform_check.php 2>/dev/null | sed -n 's/.*PHP_VERSION_ID >= \([0-9]*\).*/\1/p' | head -1)
-    [ -z "$floor" ] || [ "$floor" -le 80199 ] || fail "the bundle needs PHP_VERSION_ID >= $floor (above PHP 8.1)"
+    # each bundle must run on the lowest PHP of its band, and a higher band's bundle must hold that band's package
+    # set: Composer's own platform check inside it (bin/release bundle-check)
+    php "$ROOT/bin/release" bundle-check "$BUNDLE" --band=8.1 || fail "the bundle does not fit the PHP 8.1 band"
+    bands_out=""
+    old_ifs=$IFS
+    IFS=,
+    for spec in $BUNDLES; do
+        IFS=$old_ifs
+        bmin=${spec%%:*} bfile=${spec#*:}
+        case "$bmin" in [0-9]*.[0-9]*) ;; *) fail "--bundles takes MIN:FILE, not $spec" ;; esac
+        [ "$bfile" != "$spec" ] && [ -f "$bfile" ] || fail "--bundles: no bundle file in $spec"
+        php "$ROOT/bin/release" bundle-check "$bfile" --band="$bmin" || fail "the bundle $bfile does not fit the PHP $bmin band"
+    done
+    IFS=$old_ifs
     mkdir -p "$OUT/dl" "$OUT/recipes"
     php -d phar.readonly=0 "$ROOT/bin/release" phar --out="$OUT/dl/exp-install-$V.phar" --version="$V"
     sha=$(sha256sum "$BUNDLE" | cut -c1-12)
     cp "$BUNDLE" "$OUT/dl/exponential-dev-main-$sha.tar.gz"
+    # the further bands under their own content-hashed names (exponential-dev-main-php8.4-<sha>.tar.gz)
+    bundle_files="dl/exponential-dev-main-$sha.tar.gz"
+    IFS=,
+    for spec in $BUNDLES; do
+        IFS=$old_ifs
+        bmin=${spec%%:*} bfile=${spec#*:}
+        bsha=$(sha256sum "$bfile" | cut -c1-12)
+        cp "$bfile" "$OUT/dl/exponential-dev-main-php$bmin-$bsha.tar.gz"
+        bands_out="$bands_out${bands_out:+,}$bmin:$OUT/dl/exponential-dev-main-php$bmin-$bsha.tar.gz"
+        bundle_files="$bundle_files dl/exponential-dev-main-php$bmin-$bsha.tar.gz"
+    done
+    IFS=$old_ifs
     php "$ROOT/bin/release" installer --out="$OUT/installer.sh" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
     php "$ROOT/bin/release" installer-ps1 --out="$OUT/install.ps1" --base="$BASE" --pubkey="$ROOT/keys/minisign.pub" --version="$V" --php-base="$BASE/dl/php"
     cp "$OUT/install.ps1" "$OUT/dl/install-$V.ps1"
@@ -125,14 +153,14 @@ build)
     [ "$(sha256sum "$OUT/dl/php/$2" | cut -d' ' -f1)" = "$3" ] || fail "$2 does not match its pinned sha256"
     for c in stable beta main; do
         php "$ROOT/bin/release" manifest --out="$OUT" --channel=$c --base="$BASE" --key="$KEY" --phar="$OUT/dl/exp-install-$V.phar" \
-            --version="$V" --php-base="$BASE/dl/php" --bundle="$OUT/dl/exponential-dev-main-$sha.tar.gz"
+            --version="$V" --php-base="$BASE/dl/php" --bundle="$OUT/dl/exponential-dev-main-$sha.tar.gz" ${bands_out:+"--bundles=$bands_out"}
     done
     cp "$ROOT"/recipes/*.yaml "$OUT/recipes/"
     cp "$ROOT/keys/minisign.pub" "$OUT/minisign.pub"
-    for f in "$OUT/dl/exp-install-$V.phar" "$OUT/dl/exponential-dev-main-$sha.tar.gz" "$OUT/installer.sh" "$OUT/install.ps1" "$OUT/installer.bat" "$OUT/minisign.pub"; do
+    for f in "$OUT/dl/exp-install-$V.phar" $(for b in $bundle_files; do echo "$OUT/$b"; done) "$OUT/installer.sh" "$OUT/install.ps1" "$OUT/installer.bat" "$OUT/minisign.pub"; do
         sha256sum "$f" | cut -d' ' -f1 >"$f.sha256"
     done
-    (cd "$OUT" && sha256sum installer.sh install.ps1 "dl/install-$V.ps1" installer.bat "dl/installer-$V.bat" minisign.pub manifest-*.json "dl/exp-install-$V.phar" "dl/exponential-dev-main-$sha.tar.gz" >SHA256SUMS)
+    (cd "$OUT" && sha256sum installer.sh install.ps1 "dl/install-$V.ps1" installer.bat "dl/installer-$V.bat" minisign.pub manifest-*.json "dl/exp-install-$V.phar" $bundle_files >SHA256SUMS)
     php "$ROOT/bin/release" sign "$OUT/SHA256SUMS" --key="$KEY" --comment="exp-install $V"
     php "$ROOT/bin/release" verify "$OUT/manifest-stable.json" --pubkey="$ROOT/keys/minisign.pub"
     echo "PASS: release $V built in $OUT"

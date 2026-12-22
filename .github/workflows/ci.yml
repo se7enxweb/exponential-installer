@@ -124,6 +124,58 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: bundle, path: build/exponential-bundle.tar.gz, retention-days: 3 }
 
+  bundle-84:
+    name: Exponential bundle of the PHP 8.4 band
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'intl, xsl, sqlite3, gd, sodium', coverage: none }
+      - run: composer install --no-interaction --no-progress
+      - run: php bin/release bundle --channel=stable --band=8.4 --out=build/exponential-bundle-84.tar.gz
+      - run: php bin/release bundle-check build/exponential-bundle-84.tar.gz --band=8.4
+      - uses: actions/upload-artifact@v4
+        with: { name: bundle-84, path: build/exponential-bundle-84.tar.gz, retention-days: 3 }
+
+  e2e-newest-php:
+    name: Quickstart on the newest PHP (${{ matrix.php }}, memory_limit 128M), the PHP 8.4 band bundle
+    needs: [bundle, bundle-84]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: 'dom, mbstring, simplexml, iconv, zlib, intl, xsl, sqlite3, gd, sodium, curl, zip'
+          ini-values: memory_limit=128M
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with: { name: bundle, path: build/bundle }
+      - uses: actions/download-artifact@v4
+        with: { name: bundle-84, path: build/bundle-84 }
+      - name: Fixtures and server
+        run: |
+          EXP_E2E_BUNDLE=build/bundle/exponential-bundle.tar.gz EXP_E2E_BUNDLE_84=build/bundle-84/exponential-bundle-84.tar.gz sh tests/e2e/build-fixtures.sh http://127.0.0.1:8099
+          EXP_E2E_WWW=$PWD/build/www php -S 127.0.0.1:8099 tests/e2e/router.php > build/server.log 2>&1 &
+          sleep 1
+      - name: The runner's own PHP ${{ matrix.php }} with a stock 128M limit, the bundle of PHP 8.4 and later, front page, login
+        run: |
+          php -r 'echo "memory_limit ", ini_get("memory_limit"), PHP_EOL;'
+          curl -fsSL http://127.0.0.1:8099/installer.sh | EXP_INSTALL_TELEMETRY=0 EXP_INSTALL_PHP=system EXP_INSTALL_PHP_BINARY="$(command -v php)" sh -s -- --yes --quickstart --plain --path="$PWD/build/site" --port=8087 --set serve=php 2>&1 | tee build/e2e-newest.log
+          grep -q '^PASS' build/e2e-newest.log
+          grep -q '^\[ok\] login' build/e2e-newest.log
+          grep -q 'PHP ${{ matrix.php }}' build/e2e-newest.log
+          grep -q 'bundle for PHP 8.4 and later' build/e2e-newest.log
+          grep -q 'PHP memory_limit 128M, run with 1024M' build/e2e-newest.log
+      - if: always()
+        run: tail -60 build/server.log || true
+
   site-packages-list:
     name: Site packages of the setup wizard (from its package index)
     runs-on: ubuntu-latest

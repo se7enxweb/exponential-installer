@@ -32,8 +32,14 @@ if [ -n "${EXP_E2E_BUNDLE:-}" ] && [ -f "$EXP_E2E_BUNDLE" ]; then
     cp "$EXP_E2E_BUNDLE" "$OUT/dl/"
     BUNDLE_OPT="--bundle=$OUT/dl/$(basename "$EXP_E2E_BUNDLE")"
 fi
+# EXP_E2E_BUNDLE_84: the bundle of the PHP 8.4 band; the manifests then list both bands (bundles)
+BANDS_OPT=""
+if [ -n "$BUNDLE_OPT" ] && [ -n "${EXP_E2E_BUNDLE_84:-}" ] && [ -f "$EXP_E2E_BUNDLE_84" ]; then
+    cp "$EXP_E2E_BUNDLE_84" "$OUT/dl/exponential-php8.4-$(basename "$EXP_E2E_BUNDLE_84")"
+    BANDS_OPT="--bundles=8.4:$OUT/dl/exponential-php8.4-$(basename "$EXP_E2E_BUNDLE_84")"
+fi
 for c in stable beta main; do
     php "$ROOT/bin/release" manifest --out="$OUT" --channel=$c --base="$BASE" --key="$KEYDIR/minisign.key" \
-        --phar="$OUT/dl/exp-install-$VERSION.phar" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE} ${BUNDLE_OPT:+"$BUNDLE_OPT"}
+        --phar="$OUT/dl/exp-install-$VERSION.phar" --version=$VERSION ${PHPBASE:+--php-base=$PHPBASE} ${BUNDLE_OPT:+"$BUNDLE_OPT"} ${BANDS_OPT:+"$BANDS_OPT"}
 done
 echo "PASS: fixtures in $OUT"

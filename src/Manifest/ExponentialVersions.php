@@ -28,7 +28,7 @@ final class ExponentialVersions
      * compatibility table of the docs.
      */
     public const SUPPORT = [
-        ['6.0.15', '8.1', '8.5', 'exp:install', 'Velocity, Smarty, cronjob timers, every recipe'],
+        ['6.0.15', '8.1', '8.6', 'exp:install', 'Velocity, Smarty, cronjob timers, every recipe'],
         ['6.0.10', '8.1', '8.5', 'setup wizard', 'PHP\'s own server (no Velocity before 6.0.15); single-site recipes only'],
         ['6.0.0', '8.1', '8.5', 'setup wizard', 'PHP\'s own server; single-site recipes only; site packages from the current package server'],
     ];
