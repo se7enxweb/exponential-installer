@@ -172,7 +172,7 @@ jobs:
           grep -q '^\[ok\] login' build/e2e-newest.log
           grep -q 'PHP ${{ matrix.php }}' build/e2e-newest.log
           grep -q 'bundle for PHP 8.4 and later' build/e2e-newest.log
-          grep -q 'memory_limit=1024M' build/e2e-newest.log
+          grep -q 'PHP memory_limit 128M, run with 1024M' build/e2e-newest.log
       - if: always()
         run: tail -60 build/server.log || true
 

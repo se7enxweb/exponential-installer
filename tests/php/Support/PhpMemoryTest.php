@@ -58,6 +58,7 @@ final class PhpMemoryTest extends TestCase
         }
         self::assertCount(1, array_filter($runner->calls, static fn (array $argv): bool => ($argv[1] ?? '') === '-r'), 'the limit is asked once');
         self::assertCount(1, array_filter($lines, static fn (string $l): bool => str_contains($l, 'memory_limit is 128M')), 'said once');
+        self::assertSame('PHP memory_limit 128M, run with 1024M', $context->memoryNote(), 'for the result line of the step');
         rmdir("$dir/bin/php");
         rmdir("$dir/bin");
         rmdir($dir);
@@ -69,5 +70,6 @@ final class PhpMemoryTest extends TestCase
         $runner = new FakeRunner([$php . ' -r' => new ProcessResult(0, '-1', '')]);
         $context = Fixtures::context($runner, null, false, [], ['php_binary' => $php]);
         self::assertSame([$php], $context->phpHeavy());
+        self::assertSame('', $context->memoryNote());
     }
 }

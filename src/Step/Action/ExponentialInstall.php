@@ -141,7 +141,7 @@ final class ExponentialInstall extends BaseAction
         // install leaves the database as it found it (the kernel's own --db-action=remove only knows its schema)
         $made = $tablesBefore === null ? [] : array_values(array_diff(self::mysqlTables($with) ?? [], $tablesBefore));
         $undo = $made === [] ? null : ['mysql' => ['host' => (string) $with['db_host'], 'name' => (string) (($with['db_name'] ?? '') ?: 'exponential'), 'user' => (string) ($with['db_user'] ?? '')], 'tables' => $made];
-        return new Outcome('installed at ' . $url . ($warning !== '' ? " (the kernel reported: $warning)" : ''), $undo, self::exports($url, $pwFile), ['admin_password' => $password]);
+        return new Outcome('installed at ' . $url . ($context->memoryNote() !== '' ? ' (' . $context->memoryNote() . ')' : '') . ($warning !== '' ? " (the kernel reported: $warning)" : ''), $undo, self::exports($url, $pwFile), ['admin_password' => $password]);
     }
 
     /**

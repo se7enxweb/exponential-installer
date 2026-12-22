@@ -72,6 +72,7 @@ final class Context
             $configured = $php === PHP_BINARY ? (string) ini_get('memory_limit')
                 : trim($this->runner->run([$php, '-r', 'echo ini_get("memory_limit");'], null, [], null, 30)->out);
             $this->memoryArgs = \Exponential\Installer\Support\PhpMemory::args($configured);
+            $this->memoryConfigured = $configured;
             if ($this->memoryArgs !== []) {
                 $this->line('PHP\'s memory_limit is ' . ($configured !== '' ? $configured : 'unknown') . ', below the ' . \Exponential\Installer\Support\PhpMemory::NEEDED
                     . ' the install needs: its PHP steps run with -d memory_limit=' . \Exponential\Installer\Support\PhpMemory::NEEDED . ' (php.ini is not changed)');
@@ -80,6 +81,14 @@ final class Context
         }
         return [$this->php(), ...$this->memoryArgs];
     }
+
+    /** '' or what phpHeavy() raised, for a step's result line: "PHP memory_limit 128M, run with 1024M" */
+    public function memoryNote(): string
+    {
+        return $this->memoryArgs !== null && $this->memoryArgs !== [] ? 'PHP memory_limit ' . ($this->memoryConfigured !== '' ? $this->memoryConfigured : 'unknown') . ', run with ' . \Exponential\Installer\Support\PhpMemory::NEEDED : '';
+    }
+
+    private string $memoryConfigured = '';
 
     public function php(): string
     {
