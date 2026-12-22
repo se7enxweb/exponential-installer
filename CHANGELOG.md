@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.14
+
 Updated: exp-install uninstall stops what still runs inside the install folder before removing it. Every process
 whose working directory, program or command line lies in the folder, such as the help manual job
 (bin/php/expcontentjob.php) that Exponential starts in the background after an install, is asked to end (TERM) and
