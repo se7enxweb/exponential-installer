@@ -150,12 +150,12 @@ purge)
 deploy-extension)
     # the load gate: a changing step runs on a node only while its load1 is under that node's limit (xsh nodes.conf)
     gate() {
-        for conf in /etc/xsh/nodes.conf /opt/sevenx/pkg/gnus/spkg/xsh/etc/nodes.conf; do [ -r "$conf" ] && break; done
+        for conf in ${EXP_NODES_CONF:-/etc/xsh/nodes.conf /opt/sevenx/pkg/gnus/spkg/xsh/etc/nodes.conf}; do [ -r "$conf" ] && break; done
         tries=0
         while :; do
             if [ "$1" = local ]; then facts="$(hostname -s) $(cut -d' ' -f1 /proc/loadavg)"; else facts=$(ssh -o BatchMode=yes "$1" 'echo "$(hostname -s) $(cut -d" " -f1 /proc/loadavg)"') || fail "cannot reach $1"; fi
             node=${facts% *} load=${facts#* }
-            limit=$( [ -r "$conf" ] && awk -v n="$node" '$1 == n { for (i = 2; i <= NF; i++) if ($i ~ /^load=/) { sub(/^load=/, "", $i); print $i } }' "$conf" )
+            limit=$( [ -r "$conf" ] && awk -v n="$node" '$1 == n { for (i = 2; i <= NF; i++) if ($i ~ /^load=/) { sub(/^load=/, "", $i); print $i } }' "$conf" || true )
             [ -n "$limit" ] || return 0
             awk -v l="$load" -v m="$limit" 'BEGIN { exit !(l < m) }' && return 0
             tries=$((tries + 1))
