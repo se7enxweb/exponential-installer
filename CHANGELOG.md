@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.0.0.16
+
+Updated: the Exponential bundle the manifests name is rebuilt from the current Exponential main (0.0.0.13 to
+0.0.0.15 carried an older dev-main build), resolved for PHP 8.1, the lowest PHP the installer supports, with
+Composer's config.platform as bin/release bundle does. A bundle resolved on the build host's own PHP without that pin
+asks for PHP 8.4 in its platform check, and bin/publish-release build refuses it.
+
 Updated: bin/publish-release purges the node's own front cache (enterngx, on this node and every host given) of the
 module's script routes before Cloudflare's, so Cloudflare refills from the new files; and it resolves --served and
 --site to their real path, as rsync 3.4 and later refuses a destination through a symbolic link. Why: with 0.0.0.15
