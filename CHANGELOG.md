@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.18
+
 Added: requests of your own automation stay out of the public statistics. Every request event of the server extension
 has an internal flag, set when the request comes from an address or network listed in [Stats] InternalSources[] of
 expinstaller.ini (keep the real list in the installation's private settings override) or carries X-Exp-Internal: 1.
