@@ -65,6 +65,6 @@ final class Manifest
     /** @return array<string,mixed> variables for recipes */
     public function toVars(): array
     {
-        return ['channel' => $this->channel(), 'version' => $this->version(), 'exponential' => $this->exponential(), 'artifacts' => $this->data['artifacts'] ?? [], 'php_fpm' => $this->data['php_fpm'] ?? [], 'frankenphp' => $this->data['frankenphp'] ?? []];
+        return ['channel' => $this->channel(), 'version' => $this->version(), 'exponential' => $this->exponential(), 'artifacts' => $this->data['artifacts'] ?? [], 'bundles' => $this->data['bundles'] ?? [], 'php_fpm' => $this->data['php_fpm'] ?? [], 'frankenphp' => $this->data['frankenphp'] ?? []];
     }
 }

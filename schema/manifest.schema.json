@@ -28,6 +28,12 @@
       "additionalProperties": { "$ref": "#/$defs/artifact" }
     },
     "artifacts": { "type": "object", "additionalProperties": { "$ref": "#/$defs/artifact" } },
+    "bundles": {
+      "type": "object",
+      "$comment": "One prebuilt Exponential bundle per PHP band, keyed like artifacts (exponential-<channel>). The installer takes the band that holds the site's PHP, else Composer. artifacts.exponential-<channel> stays the lowest band for older installers.",
+      "propertyNames": { "pattern": "^exponential-[A-Za-z0-9._-]+$" },
+      "additionalProperties": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/band" } }
+    },
     "recipes": {
       "type": "object",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
@@ -43,6 +49,20 @@
     "mirrors": { "type": "array", "items": { "type": "string", "pattern": "^https://" } }
   },
   "$defs": {
+    "band": {
+      "type": "object",
+      "required": ["url", "sha256", "php_min"],
+      "$comment": "Keys a later release adds to a band are accepted (the manifest is signed).",
+      "additionalProperties": true,
+      "properties": {
+        "url": { "type": "string", "pattern": "^(https://|http://127\\.0\\.0\\.1|http://localhost)" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "version": { "type": "string" },
+        "php_min": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+        "php_max": { "type": "string", "pattern": "^(\\d+\\.\\d+)?$" }
+      }
+    },
     "artifact": {
       "type": "object",
       "required": ["url", "sha256"],

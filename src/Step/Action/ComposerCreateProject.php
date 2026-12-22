@@ -62,8 +62,12 @@ final class ComposerCreateProject extends BaseAction
             throw new StepFailed("$path exists and is not empty; choose another --path", ErrorClass::PERMISSION);
         }
         // the fast path: a prebuilt bundle of the same create-project (vendor included) from the signed manifest
-        $artifacts = $context->vars['manifest']['artifacts'] ?? [];
-        $bundle = $artifacts['exponential-' . (string) ($with['version'] ?? '')] ?? $artifacts['exponential-' . ($context->vars['channel'] ?? 'stable')] ?? null;
+        // one bundle per PHP band (manifest "bundles"): the one whose range holds the PHP that runs the site
+        [$bundle, $why] = self::chooseBundle($context->vars['manifest'] ?? [], (string) ($with['version'] ?? ''), (string) ($context->vars['channel'] ?? 'stable'), (string) $context->facts->get('php_version'));
+        if ($bundle === null && $why !== '' && ($with['bundle'] ?? true) && $with['package'] === 'se7enxweb/exponential' && !is_file("$path/composer.json")) {
+            $context->line("$why; getting Exponential with Composer instead");
+            $context->journal->log('bundle.no-band', ['php' => (string) $context->facts->get('php_version'), 'reason' => $why]);
+        }
         if (is_array($bundle) && ($with['bundle'] ?? true) && $with['package'] === 'se7enxweb/exponential' && !is_file("$path/composer.json")
             && ($bundle['version'] ?? '') === (string) ($with['version'] ?? '')) {
             try {
@@ -181,13 +185,33 @@ final class ComposerCreateProject extends BaseAction
         return $changes;
     }
 
+    /**
+     * The prebuilt bundle for this install: by the asked version's key (exponential-<version>), else the channel's
+     * (exponential-<channel>); among its PHP bands the one that holds $php (BundleBands::select). Pure.
+     *
+     * @param array<string,mixed> $manifest the manifest's variables (artifacts, bundles)
+     * @return array{0:?array<string,mixed>,1:string} [bundle or null, why none fits ('' when none was listed)]
+     */
+    public static function chooseBundle(array $manifest, string $version, string $channel, string $php): array
+    {
+        $key = 'exponential-' . $version;
+        if ($version === '' || !(isset($manifest['bundles'][$key]) || isset($manifest['artifacts'][$key]))) {
+            $key = 'exponential-' . $channel;
+        }
+        [$bundle, $why] = \Exponential\Installer\Manifest\BundleBands::select($manifest, $key, $php);
+        if ($bundle === null && !in_array($version, array_map(static fn ($b): string => is_array($b) ? (string) ($b['version'] ?? '') : '', (array) ($manifest['bundles'][$key] ?? [])), true)) {
+            $why = '';   // the bands are of another version: Composer was the way anyway, nothing to explain
+        }
+        return [$bundle, $why];
+    }
+
     /** @param array{url:string,sha256:string,version?:string} $bundle */
     private function fromBundle(array $bundle, string $path, Context $context): Outcome
     {
         $file = ($context->vars['cache_dir'] ?? sys_get_temp_dir()) . '/exponential-' . substr($bundle['sha256'], 0, 12) . '.tar.gz';
         @mkdir(dirname($file), 0700, true);
         if (!is_file($file) || hash_file('sha256', $file) !== $bundle['sha256']) {
-            $context->line('downloading the Exponential bundle');
+            $context->line('downloading the Exponential bundle' . (isset($bundle['php_min']) ? ' for ' . \Exponential\Installer\Manifest\BundleBands::label((string) $bundle['php_min'], (string) ($bundle['php_max'] ?? '')) : ''));
             try {
                 $context->http->download($bundle['url'], $file, $bundle['sha256'], $context->progress('Exponential ' . ($bundle['version'] ?? '')));
             } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
@@ -208,6 +232,6 @@ final class ComposerCreateProject extends BaseAction
         if (!is_file("$path/composer.json") || !is_file("$path/vendor/autoload.php")) {
             throw new StepFailed("The bundle holds no installation", ErrorClass::CHECKSUM);
         }
-        return new Outcome('Exponential bundle in ' . $path . ' (sha256 checked)', null, ['path' => realpath($path) ?: $path]);
+        return new Outcome('Exponential bundle' . (isset($bundle['php_min']) ? ' for ' . \Exponential\Installer\Manifest\BundleBands::label((string) $bundle['php_min'], (string) ($bundle['php_max'] ?? '')) : '') . ' in ' . $path . ' (sha256 checked)', null, ['path' => realpath($path) ?: $path]);
     }
 }
