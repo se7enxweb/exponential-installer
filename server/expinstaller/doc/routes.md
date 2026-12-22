@@ -126,7 +126,9 @@ until then. The release now does both remaining steps itself:
 1. `bin/publish-release publish <version> --served=<published folder> <host ...>` purges, after the manifests have
    switched on every host, the edge copies of `/installer.sh`, `/install.ps1`, `/installer.bat` (with their
    `.sha256`), `/minisign.pub`, the static `/manifest-*`, `/recipes/`, `/api/v1/manifest*`, `/api/v1/recipes/` and
-   the `/expinstaller/script/` routes, as prefixes (every query and channel goes with them). It calls
+   the `/expinstaller/script/` routes, as prefixes. Before that, the node's own front cache (enterngx, on this node and
+   every host given) drops its copies of the module's routes `/expinstaller/script/{sh,ps1,bat}`: otherwise it hands
+   its stale copy to Cloudflare right after Cloudflare's purge (seen with 0.0.0.15) (every query and channel goes with them). It calls
    `xsh network:cloudflare:purge --if-configured <host> <paths>`: xcf on the load balancer node, IPv4, the token never
    leaves xcf, every purge logged. `/dl/` is versioned and immutable and is never purged. `verify` purges the same
    way before it fetches, so it passes without a manual purge.
@@ -141,7 +143,10 @@ until then. The release now does both remaining steps itself:
    its load gate first (load1 under its `load=` in xsh's nodes.conf, up to 30 minutes).
    For install.exponential.earth, from the canonical checkout on the cluster node:
 
-       bin/publish-release deploy-extension <version> --site=/var/www/vhosts/ezpublish.se7enx.com/doc/exponential.earth web
+       bin/publish-release deploy-extension <version> --site=/var/www/vhosts/ezpublish.se7enx.com/public_html/exponential.earth web
+
+   `--served` and `--site` are resolved to their real path first: rsync 3.4 and later refuses a destination path
+   that runs through a symbolic link (`doc/exponential.earth` is one), with "Too many levels of symbolic links".
 
 3. Order of a release: `build`, `publish` (with its purge), `verify`, `deploy-extension`, then the tag and the GitHub
    release. Check: `curl -s https://install.exponential.earth/installer.sh | grep -m1 VERSION` names the release, and

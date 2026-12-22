@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Updated: bin/publish-release purges the node's own front cache (enterngx, on this node and every host given) of the
+module's script routes before Cloudflare's, so Cloudflare refills from the new files; and it resolves --served and
+--site to their real path, as rsync 3.4 and later refuses a destination through a symbolic link. Why: with 0.0.0.15
+the front cache handed its old /expinstaller/script/ps1 to Cloudflare right after the purge and verify failed, and
+publish stopped at a docroot that is a symbolic link.
+
 ## 0.0.0.15
 
 Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
