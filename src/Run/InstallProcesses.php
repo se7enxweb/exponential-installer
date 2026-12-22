@@ -65,7 +65,7 @@ final class InstallProcesses
         return [
             'pid' => $pid,
             'ppid' => (int) ($rest[1] ?? 0),
-            'state' => (string) ($rest[0] ?? ''),
+            'state' => $rest[0],
             'cwd' => (string) @readlink("{$this->proc}/$pid/cwd"),
             'exe' => (string) @readlink("{$this->proc}/$pid/exe"),
             'argv' => $cmdline === '' ? [] : explode("\0", rtrim($cmdline, "\0")),

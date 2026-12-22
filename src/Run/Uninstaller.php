@@ -284,7 +284,7 @@ final class Uninstaller
             if ($item['kind'] !== 'dir' || preg_match('#^[A-Za-z]:#', $p)) {
                 continue;
             }
-            $now = array_values(array_map('strval', (array) ($options['processes'][$p] ?? [])));
+            $now = array_map('strval', (array) ($options['processes'][$p] ?? []));
             $pids = array_map(fn (string $d) => (string) preg_replace('/^pid (\d+):.*$/s', '$1', $d), $now);
             $sweeps[] = ['kind' => 'processes', 'what' => "stop what still runs inside $p (TERM, KILL after " . (int) InstallProcesses::GRACE . ' s): '
                 . ($now === [] ? 'nothing now, checked again then' : implode('; ', $now)),
