@@ -7,7 +7,7 @@ namespace Exponential\Installer;
 final class Version
 {
     /** Replaced by the phar builder with the release version; "dev" in a checkout. */
-    public const VERSION = '0.0.0.14';
+    public const VERSION = '0.0.0.15';
 
     public const MANIFEST_URL = 'https://install.exponential.earth/api/v1/manifest';
 

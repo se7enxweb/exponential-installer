@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.15
+
 Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
 (/installer.sh, /install.ps1, /installer.bat, /minisign.pub, the manifests, the recipes and the script routes) after
 publish and before verify, through xsh network:cloudflare:purge (xcf, IPv4, the token stays in xcf), so verify passes
