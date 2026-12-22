@@ -14,7 +14,7 @@ final class DeadlineHttp extends Http
 {
     private float $deadline;
 
-    /** @param array<string,string> $headers sent with every request */
+    /** @param array<string,string> $always sent with every request */
     public function __construct(private string $agent, float $budget = UpdateCheck::TIMEOUT, private array $always = [])
     {
         parent::__construct($agent, $budget, $always);
