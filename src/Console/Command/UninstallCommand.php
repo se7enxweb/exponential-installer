@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Exponential\Installer\Console\Command;
 
 use Exponential\Installer\Console\BaseCommand;
+use Exponential\Installer\Run\InstallProcesses;
 use Exponential\Installer\Run\Journal;
 use Exponential\Installer\Run\Report;
 use Exponential\Installer\Run\Uninstaller;
@@ -14,7 +15,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * exp-install uninstall (installer.sh --uninstall): removes exactly what the installer added, from the install's
- * journals, in reverse order. --dry-run shows the full plan; --keep-data keeps var/storage and a database dump as an
+ * journals, in reverse order; what still runs inside the folder (a background job the install started) is stopped
+ * before it goes. --dry-run shows the full plan; --keep-data keeps var/storage and a database dump as an
  * archive; --keep-db keeps the database; --yes skips the confirmation. A final report says what was removed and kept.
  */
 final class UninstallCommand extends BaseCommand
@@ -40,7 +42,10 @@ final class UninstallCommand extends BaseCommand
             return self::USAGE;
         }
         $events = Uninstaller::events($path, Journal::stateDir() . '/runs');
-        $items = Uninstaller::plan($path, $report->data, $events, ['keep_data' => (bool) $in->getOption('keep-data'), 'keep_db' => (bool) $in->getOption('keep-db')]);
+        // what runs inside the folder now (a background job the install started), named in the plan
+        $real = realpath($path) ?: $path;
+        $running = array_map([InstallProcesses::class, 'describe'], (new InstallProcesses($this->kernel->runner))->find($real));
+        $items = Uninstaller::plan($path, $report->data, $events, ['keep_data' => (bool) $in->getOption('keep-data'), 'keep_db' => (bool) $in->getOption('keep-db'), 'processes' => [$real => $running]]);
         $json = (bool) $in->getOption('json');
         if (!$json) {
             $out->writeln('Uninstall plan for ' . (realpath($path) ?: $path) . ' (only what the installer created):');

@@ -8,13 +8,19 @@ run writes one; on a root install they are in `/var/log/exp-install/runs/`), fin
 undoes it newest first:
 
 1. the services are stopped (the report's native stop commands);
-2. the cronjob timer: `systemctl disable --now`, its unit files removed, `systemctl daemon-reload`;
-3. crontab lines that name the install folder;
-4. what Exponential Velocity created on its first start (its Debian-style tree such as `/etc/vc` and `/var/lib/vc`,
+2. what still runs inside the install folder is stopped: a process whose working directory, program or command
+   line lies in the folder, such as the help manual job (`bin/php/expcontentjob.php`) Exponential starts in the
+   background after an install. Each is asked to end (TERM), and killed (KILL) only when it is still there after
+   5 seconds. The plan names each one with its pid; the uninstall itself and the shell that started it are never
+   touched. Checked again right before the folder goes;
+3. the cronjob timer: `systemctl disable --now`, its unit files removed, `systemctl daemon-reload`;
+4. crontab lines that name the install folder;
+5. what Exponential Velocity created on its first start (its Debian-style tree such as `/etc/vc` and `/var/lib/vc`,
    and its certificate folder): exactly the paths that appeared then, files first, folders only when empty;
-5. a database the installer created (MySQL/MariaDB), unless `--keep-db`;
-6. files the installer changed are restored from the backups it made;
-7. the install folder, last.
+6. a database the installer created (MySQL/MariaDB), unless `--keep-db`;
+7. files the installer changed are restored from the backups it made;
+8. the install folder, last. When a file appears in it during the removal, whatever wrote it is stopped and the
+   rest is removed once more.
 
 It never removes anything the journals do not say the installer created:
 
@@ -47,9 +53,11 @@ the static PHP), its settings (`~/.config/exp-install`) and its download cache. 
     Uninstall plan for /srv/exponential (only what the installer created):
        1. stop web: Exponential Velocity (qbix engine) on port 8087
           $ cd '/srv/exponential' && '/usr/bin/php8.3' '/srv/exponential/bin/php/console' exp:velocity stop --engine=qbix
-       2. the systemd unit exp-cron-1a2b3c4d.timer
+       2. stop what still runs inside /srv/exponential (TERM, KILL after 5 s): pid 48213: php bin/php/expcontentjob.php ...
+          $ kill -TERM 48213; sleep 5; kill -KILL <pids still running>
+       3. the systemd unit exp-cron-1a2b3c4d.timer
           $ systemctl disable --now exp-cron-1a2b3c4d.timer; rm -f /etc/systemd/system/exp-cron-1a2b3c4d.timer ...; systemctl daemon-reload
-       3. the folder /srv/exponential and everything in it
+       4. the folder /srv/exponential and everything in it
           $ rm -rf /srv/exponential
 
 ## Tested
