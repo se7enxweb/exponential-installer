@@ -1,0 +1,9 @@
+[Unit]
+Description=Exponential Installer: check that every dl/ file the published manifests name is served (here and on web)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/web/vh/alpha.se7enx.com/doc/repos/exponential-installer/bin/resign-published --check /var/www/vhosts/ezpublish.se7enx.com/public_html/exponential.earth/var/expinstaller web
+Nice=10
+IOSchedulingClass=idle

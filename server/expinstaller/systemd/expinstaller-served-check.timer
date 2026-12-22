@@ -1,0 +1,10 @@
+[Unit]
+Description=Exponential Installer: hourly check of the served dl/ files (a missing file is caught within the hour)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
