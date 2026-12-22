@@ -177,7 +177,25 @@ final class Uninstaller
                 'data' => ['archive' => $archive, 'path' => $real, 'dump' => $dump, 'db' => $db, 'zip' => $windows]];
         }
         $dirs = [];
+        // an install made more than once into the same folder leaves one journal per run, each naming the same unit,
+        // paths and folders: every target appears once in the plan (the newest run's item), the rest of a list stays
+        $seen = [];
+        $fresh = function (string $kind, array $targets) use (&$seen): array {
+            $out = [];
+            foreach ($targets as $t) {
+                $k = is_string($t) ? $t : serialize($t);
+                if (!isset($seen[$kind][$k])) {
+                    $seen[$kind][$k] = true;
+                    $out[] = $t;
+                }
+            }
+            return $out;
+        };
         foreach (array_reverse($events) as $e) {
+            if (($e['event'] ?? '') === 'changed' && (!empty($e['link_target']) || !empty($e['line_added']) || !empty($e['backup'])) && !empty($e['path'])
+                && $fresh('changed', [[$e['path'], $e['link_target'] ?? '', $e['line_added'] ?? '', $e['backup'] ?? '']]) === []) {
+                continue;
+            }
             if (($e['event'] ?? '') === 'changed' && !empty($e['link_target']) && !empty($e['path'])) {
                 // a symbolic link the installer took out (a distribution's default site): put back as it was
                 $items[] = ['kind' => 'relink', 'what' => "put back the link {$e['path']} -> {$e['link_target']}", 'native' => "ln -s {$e['link_target']} {$e['path']}", 'data' => $e];
@@ -196,14 +214,21 @@ final class Uninstaller
             switch ($e['kind'] ?? '') {
                 case 'systemd.unit':
                     $unit = (string) $e['unit'];
+                    if ($fresh('systemd', [$unit]) === []) {
+                        break;
+                    }
                     $items[] = ['kind' => 'systemd', 'what' => "the systemd unit $unit", 'native' => "systemctl disable --now $unit; rm -f " . implode(' ', $e['files'] ?? []) . '; systemctl daemon-reload', 'data' => $e];
                     break;
                 case 'crontab':
                     $m = (string) $e['match'];
+                    if ($fresh('crontab', [$m]) === []) {
+                        break;
+                    }
                     $items[] = ['kind' => 'crontab', 'what' => "crontab lines that name $m", 'native' => "crontab -l | grep -vF '$m' | crontab -", 'data' => $e];
                     break;
                 case 'paths':
                     $paths = array_values(array_filter((array) ($e['paths'] ?? []), fn ($x) => self::underAllowedRoot((string) $x, (array) ($e['roots'] ?? []))));
+                    $paths = $fresh('paths', $paths);
                     if ($paths !== []) {
                         $items[] = ['kind' => 'paths', 'what' => count($paths) . ' paths ' . (string) ($e['by'] ?? 'a step') . ' created (' . implode(', ', array_slice(array_values(array_filter($paths, fn ($x) => in_array($x, (array) ($e['roots'] ?? []), true))), 0, 4)) . ')',
                             'native' => 'rm -f <files>; rmdir <empty folders, deepest first>', 'data' => ['paths' => $paths]];
@@ -211,6 +236,7 @@ final class Uninstaller
                     break;
                 case 'files':
                     $files = array_values(array_filter((array) ($e['files'] ?? []), fn ($f) => self::removableFile((string) $f)));
+                    $files = $fresh('files', $files);
                     if ($files !== []) {
                         $unit = (string) ($e['unit'] ?? '');
                         $items[] = ['kind' => 'files', 'what' => implode(', ', $files), 'native' => ($unit !== '' ? "systemctl disable --now $unit; " : '') . 'rm -f ' . implode(' ', $files), 'data' => ['files' => $files, 'unit' => $unit]];
@@ -218,6 +244,7 @@ final class Uninstaller
                     break;
                 case 'packages':
                     $pkgs = array_values(array_filter((array) ($e['packages'] ?? []), fn ($p) => (bool) preg_match('/^[A-Za-z0-9.+_-]+$/', (string) $p)));
+                    $pkgs = $fresh('packages:' . (string) ($e['pm'] ?? 'apt'), $pkgs);
                     if ($pkgs !== []) {
                         $pm = (string) ($e['pm'] ?? 'apt');
                         $items[] = ['kind' => 'packages', 'what' => count($pkgs) . ' packages the installer added (' . implode(', ', array_slice($pkgs, 0, 5)) . (count($pkgs) > 5 ? ' ...' : '') . ')',
@@ -226,6 +253,7 @@ final class Uninstaller
                     break;
                 case 'dirs':
                     $folders = array_values(array_filter((array) ($e['dirs'] ?? []), fn ($x) => is_string($x) && preg_match('#^/(usr|etc|var/lib|root)/.+#', $x) === 1));
+                    $folders = $fresh('dirs', $folders);
                     if ($folders !== []) {
                         $items[] = ['kind' => 'dirs', 'what' => count($folders) . ' folders ' . (string) ($e['by'] ?? 'a step') . ' made, when they are empty', 'native' => 'rmdir <empty folders, deepest first>', 'data' => ['dirs' => $folders]];
                     }
@@ -233,19 +261,19 @@ final class Uninstaller
                 case 'commands':
                     // Windows: what a step did, with the commands that undo it (IIS site, pool, FastCGI, features, tasks)
                     $undo = array_values(array_filter((array) ($e['undo'] ?? []), fn ($argv) => is_array($argv) && $argv !== [] && array_filter($argv, 'is_string') === $argv));
-                    if ($undo !== []) {
+                    if ($undo !== [] && $fresh('commands', [$undo]) !== []) {
                         $items[] = ['kind' => 'commands', 'what' => (string) ($e['what'] ?? 'what a step set up'), 'native' => implode('; ', array_map(fn ($a) => implode(' ', array_map(fn ($x) => str_contains($x, ' ') ? "\"$x\"" : $x, $a)), $undo)),
                             'data' => ['undo' => $undo, 'ok_exits' => array_map('intval', (array) ($e['ok_exits'] ?? [0])), 'unless_iis_sites' => (string) ($e['unless_iis_sites'] ?? '')]];
                     }
                     break;
                 case 'nft.table':
                     $t = (string) ($e['table'] ?? '');
-                    if (preg_match('/^exp_switch_[a-z0-9_]+$/', $t)) {
+                    if (preg_match('/^exp_switch_[a-z0-9_]+$/', $t) && $fresh('nft', [$t]) !== []) {
                         $items[] = ['kind' => 'nft', 'what' => "the redirect table $t (when it is there)", 'native' => "nft delete table inet $t", 'data' => ['table' => $t]];
                     }
                     break;
                 case 'mysql.database':
-                    if (empty($options['keep_db'])) {
+                    if (empty($options['keep_db']) && $fresh('drop-db', [(string) ($e['name'] ?? '')]) !== []) {
                         $items[] = ['kind' => 'drop-db', 'what' => "the database {$e['name']} the installer created", 'native' => "mysql -e 'DROP DATABASE `{$e['name']}`'", 'data' => $e];
                     }
                     break;
@@ -265,7 +293,7 @@ final class Uninstaller
         // folders last: everything else may still need them (a dump, a unit's working directory)
         foreach ($dirs as $e) {
             $p = realpath((string) $e['path']) ?: self::normalize((string) $e['path']);
-            if (!is_dir($p)) {
+            if (!is_dir($p) || $fresh('dir', [$p]) === []) {
                 continue;
             }
             $items[] = ['kind' => 'dir', 'what' => "the folder $p and everything in it", 'native' => preg_match('#^[A-Za-z]:#', $p) ? 'rmdir /s /q "' . str_replace('/', '\\', $p) . '"' : "rm -rf $p", 'data' => ['path' => $p]];

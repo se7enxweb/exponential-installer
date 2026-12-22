@@ -198,4 +198,31 @@ final class ReportUninstallTest extends TestCase
         self::assertTrue(Uninstaller::underAllowedRoot('/var/lib/vc/sites/localhost.json', ['/var/lib/vc']));
         self::assertFalse(Uninstaller::underAllowedRoot('/var/lib/vcx', ['/var/lib/vc']));
     }
+
+    public function testAnInstallMadeTwiceIntoTheSameFolderListsEachTargetOnce(): void
+    {
+        $site = $this->dir . '/site';
+        $r = $this->report();
+        $run = fn (array $extraPaths) => [
+            ['event' => 'created', 'kind' => 'dir', 'path' => $site],
+            ['event' => 'created', 'kind' => 'packages', 'pm' => 'apt', 'packages' => ['nginx', 'php8.3-fpm']],
+            ['event' => 'created', 'kind' => 'systemd.unit', 'unit' => 'exp-cron-1234abcd.timer', 'files' => ['/etc/systemd/system/exp-cron-1234abcd.timer']],
+            ['event' => 'created', 'kind' => 'crontab', 'match' => $site],
+            ['event' => 'created', 'kind' => 'paths', 'by' => 'exp:velocity start', 'roots' => ['/etc/vc'], 'paths' => array_merge(['/etc/vc', '/etc/vc/vc.conf'], $extraPaths)],
+            ['event' => 'created', 'kind' => 'dirs', 'by' => 'the web server', 'dirs' => ['/etc/nginx/sites-enabled']],
+            ['event' => 'created', 'kind' => 'mysql.database', 'name' => 'exponential', 'host' => 'localhost'],
+        ];
+        // two journals for the same folder: the second run made one more path
+        $events = array_merge($run([]), $run(['/etc/vc/sites-available']));
+        $items = Uninstaller::plan($site, $r->data, $events);
+        $kinds = array_column($items, 'kind');
+        foreach (['systemd', 'crontab', 'dirs', 'dir', 'processes', 'drop-db', 'packages'] as $kind) {
+            self::assertSame(1, count(array_keys($kinds, $kind, true)), "$kind appears once: " . implode(', ', $kinds));
+        }
+        self::assertSame(1, count(array_keys($kinds, 'stop', true)) - 2, 'nginx is stopped once (plus the two services of the report)');
+        $paths = array_merge(...array_map(fn ($i) => $i['data']['paths'], array_values(array_filter($items, fn ($i) => $i['kind'] === 'paths'))));
+        sort($paths);
+        self::assertSame(['/etc/vc', '/etc/vc/sites-available', '/etc/vc/vc.conf'], $paths, 'every path once, none lost');
+        self::assertSame($kinds, array_column(Uninstaller::plan($site, $r->data, $run(['/etc/vc/sites-available'])), 'kind'), 'the same plan as one run');
+    }
 }
