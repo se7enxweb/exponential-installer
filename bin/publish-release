@@ -12,9 +12,11 @@
 #         manifests of every channel, SHA256SUMS and its signature. Nothing leaves the machine.
 # publish copies that folder into the served folder (dl/, recipes/, manifests, installer.sh, the key) without
 #         removing anything that is there, with the served folder's owner, then to every host given (rsync over ssh).
+#         The manifests go last, and only after bin/release check-served found every file they name in place.
 # verify  fetches installer.sh, install.ps1, installer.bat, the manifest and the phar from the live site and checks the
 #         sums, the signature, the five-minute cache of the scripts at the module and the short addresses (/installer.sh,
-#         /install.ps1, /installer.bat) and that an unknown script name is 404.
+#         /install.ps1, /installer.bat), that an unknown script name is 404 and that every dl/ file the live
+#         manifests name (the bundle, the phar, the PHP builds) answers 200.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CMD=${1:?build, publish or verify}
@@ -88,13 +90,18 @@ publish)
     rsync -a --chown="$OWNER" "$OUT/dl/" "$SERVED/dl/"
     rsync -a --chown="$OWNER" "$OUT/recipes/" "$SERVED/recipes/"
     rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/installer.bat "$OUT"/installer.bat.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$SERVED/"
-    # the manifests last: they point at files that are now in place
+    # the manifests last, and only when every file they name is in place with its sha256
+    php "$ROOT/bin/release" check-served "$SERVED" --manifests="$OUT" || fail "$SERVED lacks a file the new manifests name; the old manifests stay live"
     rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$SERVED/"
     echo "PASS: $V in $SERVED"
     for h in $HOSTS; do
         rsync -a --chown="$OWNER" "$OUT/dl/" "$h:$SERVED/dl/"
         rsync -a --chown="$OWNER" "$OUT/recipes/" "$h:$SERVED/recipes/"
         rsync -a --chown="$OWNER" "$OUT"/installer.sh "$OUT"/installer.sh.sha256 "$OUT"/install.ps1 "$OUT"/install.ps1.sha256 "$OUT"/installer.bat "$OUT"/installer.bat.sha256 "$OUT"/minisign.pub "$OUT"/minisign.pub.sha256 "$h:$SERVED/"
+        missing=$(php "$ROOT/bin/release" check-served "$SERVED" --manifests="$OUT" --list | ssh -o BatchMode=yes "$h" "cd '$SERVED' && while read -r size rel; do
+            if [ ! -f \"\$rel\" ]; then echo \"\$rel\"; elif [ \"\$size\" != - ] && [ \"\$(stat -c %s \"\$rel\")\" != \"\$size\" ]; then echo \"\$rel (size)\"; fi
+        done") || fail "cannot check $SERVED on $h"
+        [ -z "$missing" ] || fail "$h lacks $(echo $missing); the old manifests stay live there"
         rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$h:$SERVED/"
         echo "PASS: $V on $h"
     done
@@ -109,6 +116,14 @@ verify)
     curl -fsS "$BASE/api/v1/manifest.minisig?channel=stable" -o "$tmp/m.json.minisig" || fail "no manifest signature"
     php "$ROOT/bin/release" verify "$tmp/m.json" --pubkey="$ROOT/keys/minisign.pub" | grep -q "^PASS" || fail "the live manifest's signature"
     grep -q "\"version\": \"$V\"" "$tmp/m.json" || fail "the live manifest is not $V"
+    # every file of ours the live manifests name answers 200 (the bundle above all: without it "code" fails)
+    for c in stable beta main; do
+        curl -fsS "$BASE/api/v1/manifest?channel=$c" -o "$tmp/manifest-$c.json" || fail "no $c manifest"
+    done
+    for rel in $(php "$ROOT/bin/release" check-served "$tmp" --manifests="$tmp" --list | cut -d' ' -f2 | sort -u); do
+        code=$(curl -s -o /dev/null -I -w '%{http_code}' "$BASE/$rel" || true)
+        [ "$code" = 200 ] || fail "$BASE/$rel answers $code, and the live manifest names it"
+    done
     curl -fsS "$BASE/dl/exp-install-$V.phar" -o "$tmp/p.phar" || fail "no phar"
     cmp -s "$tmp/p.phar" "$OUT/dl/exp-install-$V.phar" || fail "the live phar is not the release's"
     # install.ps1 from its route (a short cache), never an unversioned name under the immutable dl/
