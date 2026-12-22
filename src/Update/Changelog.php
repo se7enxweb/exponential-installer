@@ -11,8 +11,11 @@ namespace Exponential\Installer\Update;
  */
 final class Changelog
 {
-    /** @return array<string,list<string>> newest version first, at most $versions versions and $perVersion lines each */
-    public static function highlights(string $markdown, int $versions = 10, int $perVersion = 8, int $width = 160): array
+    /**
+     * @param ?string $upTo only this version and the ones before it (a manifest never names a later one)
+     * @return array<string,list<string>> newest version first, at most $versions versions and $perVersion lines each
+     */
+    public static function highlights(string $markdown, int $versions = 10, int $perVersion = 8, int $width = 160, ?string $upTo = null): array
     {
         // first the entries, each with its version (null outside a released version's section)
         $entries = [];
@@ -36,6 +39,9 @@ final class Changelog
         }
         $out = [];
         foreach ($entries as [$v, $text]) {
+            if ($upTo !== null && version_compare($v, $upTo, '>')) {
+                continue;
+            }
             if (!isset($out[$v]) && count($out) >= $versions) {
                 break;
             }

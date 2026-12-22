@@ -21,6 +21,10 @@ leaves its own journal, and the plan repeated the systemd unit, the paths, the f
 packages, the database, the folder and its process sweep for each of them; identical items are now merged (the
 newest run's item stays, a path or folder named by an older run only is kept).
 
+Updated: bin/release manifest takes the changelog highlights of the ten versions up to the release it signs. It took
+the newest ten of the whole changelog and then dropped the later ones, so a manifest for an older version could lose
+its own entry.
+
 ## 0.0.0.14
 
 Updated: exp-install uninstall stops what still runs inside the install folder before removing it. Every process

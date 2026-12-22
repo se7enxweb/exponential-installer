@@ -271,7 +271,7 @@ switch ($cmd) {
             'recipes' => $recipes,
         ];
         // the changelog highlights of this version and the ones before it (self-update shows those it skips over)
-        $highlights = array_filter(\Exponential\Installer\Update\Changelog::highlights((string) @file_get_contents("$root/CHANGELOG.md")), fn ($v) => version_compare((string) $v, $version, '<='), ARRAY_FILTER_USE_KEY);
+        $highlights = \Exponential\Installer\Update\Changelog::highlights((string) @file_get_contents("$root/CHANGELOG.md"), upTo: $version);
         if ($highlights !== []) {
             $manifest['highlights'] = $highlights;
         }

@@ -224,6 +224,8 @@ final class UpdateCheckTest extends TestCase
         $h = Changelog::highlights($md, 2);
         self::assertSame(['0.0.0.7' => ['Added: The update notice: once a day the signed manifest is asked', 'Updated: self-update shows this'], '0.0.0.6' => ['Removed: an old thing']], $h);
         self::assertSame(1, count(Changelog::highlights($md, 10, 1)['0.0.0.7']));
+        // the window ends at the given version: the versions after it neither show nor take a place
+        self::assertSame(['0.0.0.6', '0.0.0.5'], array_keys(Changelog::highlights($md, 2, upTo: '0.0.0.6')));
         self::assertSame(20, strlen(Changelog::sentence('Added: ' . str_repeat('x', 100), 20)));
     }
 
