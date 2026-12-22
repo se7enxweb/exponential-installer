@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.17
+
 Added: one Exponential bundle per PHP band. Exponential requires se7enxweb/exponential-php-floor, whose releases
 differ by PHP (1.2 for PHP 8.1 to 8.3, 1.3 for 8.4 and later), so the one bundle resolved for PHP 8.1 gave a site on
 PHP 8.4 or 8.5 the package set of 8.1 to 8.3. A release now builds a bundle for each band, and the signed manifests
