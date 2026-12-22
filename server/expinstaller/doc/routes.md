@@ -116,3 +116,33 @@ front gave up (504 after a minute and more) and the one-liner hung at "checking 
    trust). A missing recipe is nginx's 404. The module's abuse limits no longer hold back these files; nginx's
    per-client connection limit does.
 5. Undo: remove the locations, put the rewrites back, `nginx -t`, reload.
+
+## Releasing: the Cloudflare purge and the server extension (since 0.0.0.15)
+
+install.exponential.earth is behind Cloudflare's cache, so a new `/installer.sh` (and the other unversioned
+addresses) reached visitors only after the edge copies were purged by hand, and `bin/publish-release verify` failed
+until then. The release now does both remaining steps itself:
+
+1. `bin/publish-release publish <version> --served=<published folder> <host ...>` purges, after the manifests have
+   switched on every host, the edge copies of `/installer.sh`, `/install.ps1`, `/installer.bat` (with their
+   `.sha256`), `/minisign.pub`, the static `/manifest-*`, `/recipes/`, `/api/v1/manifest*`, `/api/v1/recipes/` and
+   the `/expinstaller/script/` routes, as prefixes (every query and channel goes with them). It calls
+   `xsh network:cloudflare:purge --if-configured <host> <paths>`: xcf on the load balancer node, IPv4, the token never
+   leaves xcf, every purge logged. `/dl/` is versioned and immutable and is never purged. `verify` purges the same
+   way before it fetches, so it passes without a manual purge.
+   - `--purge=auto` (the default, or `EXP_RELEASE_PURGE`): purges when xsh is installed and the host is a configured
+     Cloudflare site; otherwise a PASS that does nothing. `--purge=dry-run` shows the request.
+     `--purge=none` or `--no-purge`: no purge, for an install without Cloudflare.
+   - On its own: `bin/publish-release purge <version> [--base=https://install.exponential.earth]`.
+2. `bin/publish-release deploy-extension <version> --site=<Exponential root> <host ...>` copies `server/expinstaller`
+   into `<site>/extension/expinstaller` (rsync, owner of the site's `extension/`, never removes a file) on this node
+   and every host given, clears the `ini`, `template-override`, `template-block` and `content` caches one id at a time,
+   and checks that `ezinfo.php` there says `<version>`, so the admin about page shows the release. Each node waits for
+   its load gate first (load1 under its `load=` in xsh's nodes.conf, up to 30 minutes).
+   For install.exponential.earth, from the canonical checkout on the cluster node:
+
+       bin/publish-release deploy-extension <version> --site=/var/www/vhosts/ezpublish.se7enx.com/doc/exponential.earth web
+
+3. Order of a release: `build`, `publish` (with its purge), `verify`, `deploy-extension`, then the tag and the GitHub
+   release. Check: `curl -s https://install.exponential.earth/installer.sh | grep -m1 VERSION` names the release, and
+   the about page row of expinstaller (admin, Setup, About) shows it.

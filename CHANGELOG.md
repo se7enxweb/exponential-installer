@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
+(/installer.sh, /install.ps1, /installer.bat, /minisign.pub, the manifests, the recipes and the script routes) after
+publish and before verify, through xsh network:cloudflare:purge (xcf, IPv4, the token stays in xcf), so verify passes
+without a manual purge. --purge=dry-run shows the request; --purge=none (or --no-purge, or EXP_RELEASE_PURGE=none)
+skips it for an install without Cloudflare; a host that is not a configured Cloudflare site is left alone. /dl/ is
+never purged. bin/publish-release purge runs it on its own.
+
+Added: bin/publish-release deploy-extension <version> --site=<root> [host ...] copies the server extension
+(server/expinstaller) into the install on each node behind its load gate, clears the ini, template-override,
+template-block and content caches one id at a time and checks that ezinfo.php says the release, so the about page
+shows the version that is live. The release steps (server/expinstaller/doc/routes.md) include it from now on.
+
+Updated: the uninstall plan lists each target once when the folder was installed into more than once. Every run
+leaves its own journal, and the plan repeated the systemd unit, the paths, the folders, the crontab line, the
+packages, the database, the folder and its process sweep for each of them; identical items are now merged (the
+newest run's item stays, a path or folder named by an older run only is kept).
+
 ## 0.0.0.14
 
 Updated: exp-install uninstall stops what still runs inside the install folder before removing it. Every process
