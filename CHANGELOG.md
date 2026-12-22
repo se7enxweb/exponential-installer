@@ -13,6 +13,14 @@ bin/resign-published --check runs only the check (for a frequent timer). Why: on
 at "code" with a 404, because a disk cleanup on the primary node had removed the bundle while the re-signed manifest
 still named it.
 
+Updated: The interface never slows a download or a wait down. Progress lines, heartbeats and full-screen frames
+share one budget (Support/UiBudget): a few times a second, and never more than a tenth of the time (a fifth for
+frames) however slow a frame is. Why: in a large terminal a full-screen frame took longer than the 0.2 s tick, so
+every pass of the download loop drew again and read only 8 KB in between; the bundle came in at about 60 KB/s
+while curl got 13-30 MB/s on the same line (2026-12-22). Measured with the full screen at 320x90: before 245 KB in
+45 s, after the whole 536 MB bundle in about 20 s. A download from a local stream wrapper other than file:// no longer
+needs an HTTP status.
+
 Added: install.exponential.earth/api/v1/telemetry is the one call-in address of every Exponential install and
 upgrade report: the setup wizard in a browser, the wizard with kickstart.ini, the kickstarter, the Exponential
 Installer, the Basic installer, xne and the CJW multisite installer. schema/telemetry.schema.json has a schema 2

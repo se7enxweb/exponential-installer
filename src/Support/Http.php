@@ -95,7 +95,8 @@ class Http
                 $status = (int) $m[1];
             }
         }
-        if ($status !== 200 && !str_starts_with($url, 'file://')) {
+        // a status exists only for http(s); file:// and other local wrappers have none
+        if ($status !== 200 && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
             fclose($in);
             throw new \RuntimeException("Download of $url answered $status");
         }
@@ -114,7 +115,8 @@ class Http
         $hash = hash_init('sha256');
         $start = microtime(true);
         $bytes = 0;
-        $lastTick = 0.0;
+        // the progress display gets a bounded share of the time: a slow frame must never slow the download itself
+        $budget = new UiBudget();
         while (!feof($in)) {
             Heartbeat::beat();
             $chunk = fread($in, 1 << 20);
@@ -124,9 +126,8 @@ class Http
             hash_update($hash, $chunk);
             fwrite($out, $chunk);
             $bytes += strlen($chunk);
-            if ($progress !== null && microtime(true) - $lastTick >= 0.2) {
-                $lastTick = microtime(true);
-                $progress($bytes, $total, $lastTick - $start);
+            if ($progress !== null && $budget->due()) {
+                $budget->run(static fn () => $progress($bytes, $total, microtime(true) - $start));
             }
         }
         fclose($in);

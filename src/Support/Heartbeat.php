@@ -16,7 +16,7 @@ namespace Exponential\Installer\Support;
 final class Heartbeat
 {
     private static ?\Closure $listener = null;
-    private static float $last = 0.0;
+    private static ?UiBudget $budget = null;
     private static bool $abort = false;
     private static bool $signals = false;
 
@@ -24,7 +24,7 @@ final class Heartbeat
     public static function listen(?\Closure $listener): void
     {
         self::$listener = $listener;
-        self::$last = 0.0;
+        self::$budget = new UiBudget();
     }
 
     public static function beat(): void
@@ -33,10 +33,9 @@ final class Heartbeat
             self::$abort = false;
             throw new Aborted();
         }
-        $now = microtime(true);
-        if (self::$listener !== null && $now - self::$last >= 0.2) {
-            self::$last = $now;
-            (self::$listener)();
+        // a few times per second, and never more than a tenth of the time however slow the listener draws
+        if (self::$listener !== null) {
+            (self::$budget ??= new UiBudget())->run(self::$listener);
         }
     }
 
