@@ -85,10 +85,13 @@ endlocal & exit /b %EXP_BAT_RC%
 :fetch
 del /f /q "%EXP_BAT_PS1%" >nul 2>&1
 if exist "%EXP_BAT_CURL%" goto :fetch_curl
-"%EXP_BAT_PS%" -NoProfile -NonInteractive -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; $w = New-Object Net.WebClient; $w.Headers.Add('User-Agent', 'exp-installer.bat/' + $env:EXP_BAT_VERSION + ' windows'); $w.DownloadFile($env:EXP_BAT_URL, $env:EXP_BAT_PS1)" >nul 2>&1
+"%EXP_BAT_PS%" -NoProfile -NonInteractive -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; $w = New-Object Net.WebClient; $w.Headers.Add('User-Agent', 'exp-installer.bat/' + $env:EXP_BAT_VERSION + ' windows'); if ($env:EXP_TELEMETRY_CHANNEL_INTERNAL -eq '1') { $w.Headers.Add('X-Exp-Internal', '1') }; $w.DownloadFile($env:EXP_BAT_URL, $env:EXP_BAT_PS1)" >nul 2>&1
 exit /b 0
 :fetch_curl
-"%EXP_BAT_CURL%" -fsSL -A "exp-installer.bat/%EXP_BAT_VERSION% windows" -o "%EXP_BAT_PS1%" "%EXP_BAT_URL%"
+rem our own automation (EXP_TELEMETRY_CHANNEL_INTERNAL=1) says so; "X-Exp-Internal:" alone is never sent by curl
+set "EXP_BAT_IH=X-Exp-Internal:"
+if "%EXP_TELEMETRY_CHANNEL_INTERNAL%"=="1" set "EXP_BAT_IH=X-Exp-Internal: 1"
+"%EXP_BAT_CURL%" -fsSL -A "exp-installer.bat/%EXP_BAT_VERSION% windows" -H "%EXP_BAT_IH%" -o "%EXP_BAT_PS1%" "%EXP_BAT_URL%"
 exit /b 0
 
 :sha256

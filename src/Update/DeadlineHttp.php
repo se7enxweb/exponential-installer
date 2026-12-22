@@ -14,9 +14,10 @@ final class DeadlineHttp extends Http
 {
     private float $deadline;
 
-    public function __construct(private string $agent, float $budget = UpdateCheck::TIMEOUT)
+    /** @param array<string,string> $headers sent with every request */
+    public function __construct(private string $agent, float $budget = UpdateCheck::TIMEOUT, private array $always = [])
     {
-        parent::__construct($agent, $budget);
+        parent::__construct($agent, $budget, $always);
         $this->deadline = microtime(true) + $budget;
     }
 
@@ -29,7 +30,7 @@ final class DeadlineHttp extends Http
         $old = ini_get('default_socket_timeout');
         ini_set('default_socket_timeout', (string) max(1, (int) ceil($left)));
         try {
-            return (new Http($this->agent, $left))->request($method, $url, $body, $headers, $options + ['follow' => true]);
+            return (new Http($this->agent, $left, $this->always))->request($method, $url, $body, $headers, $options + ['follow' => true]);
         } finally {
             ini_set('default_socket_timeout', (string) $old);
         }

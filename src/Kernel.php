@@ -17,6 +17,7 @@ use Exponential\Installer\Support\Http;
 use Exponential\Installer\Support\ProcessRunner;
 use Exponential\Installer\Support\SymfonyProcessRunner;
 use Exponential\Installer\Telemetry\Reporter;
+use Exponential\Installer\Telemetry\Settings;
 use Exponential\Installer\Update\DeadlineHttp;
 use Exponential\Installer\Update\UpdateCheck;
 
@@ -71,7 +72,18 @@ final class Kernel
     public function http(string $channel = 'stable'): Http
     {
         $f = $this->facts();
-        return $this->http ??= new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), $channel));
+        return $this->http ??= new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), $channel), 30.0, $this->requestHeaders());
+    }
+
+    /**
+     * The headers of every request to the servers: X-Exp-Internal: 1 when this run is our own automation
+     * (EXP_TELEMETRY_CHANNEL_INTERNAL=1), so the server keeps its downloads out of the public figures.
+     *
+     * @return array<string,string>
+     */
+    public function requestHeaders(): array
+    {
+        return Settings::internal($this->env) ? ['X-Exp-Internal' => '1'] : [];
     }
 
     public function manifestUrl(): string
@@ -94,7 +106,7 @@ final class Kernel
     {
         $base = preg_replace('#/api/v1/manifest.*$#', '', $this->manifestUrl()) ?? '';
         $f = $this->facts();
-        $http = $this->http ?? new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), 'stable'), 5.0);
+        $http = $this->http ?? new Http(Version::userAgent((string) $f->get('os'), (string) $f->get('arch'), 'stable'), 5.0, $this->requestHeaders());
         return new Reporter($http, $base . '/api/v1/telemetry');
     }
 
@@ -124,7 +136,7 @@ final class Kernel
                 return $this->manifest->channel() === $channel ? $this->manifest : null;
             }
             $key = $this->env['EXP_INSTALL_PUBLIC_KEY_FILE'] ?? null;
-            $http = $this->updateHttp ?? new DeadlineHttp(Version::userAgent(PHP_OS_FAMILY, '', $channel));
+            $http = $this->updateHttp ?? new DeadlineHttp(Version::userAgent(PHP_OS_FAMILY, '', $channel), UpdateCheck::TIMEOUT, $this->requestHeaders());
             return (new ManifestClient($http, $key ? (string) file_get_contents($key) : ManifestClient::publicKey(), null, $this->manifestUrl()))->fetch($channel);
         };
         return new UpdateCheck($this->configHome() . '/update-check.json', $current, $channel, $fetch, $this->clock);

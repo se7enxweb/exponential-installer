@@ -293,7 +293,7 @@ exp-install --yes --json > result.json
 | `EXP_INSTALL_NO_UPDATE_CHECK=1` | never check for a newer exp-install |
 | `EXP_INSTALL_TELEMETRY` | `0` or `1`: anonymous install results off or on |
 | `EXP_SETUP_TELEMETRY=0`, `DO_NOT_TRACK=1` | never send install results (win over everything else; the installed Exponential is told too) |
-| `EXP_TELEMETRY_CHANNEL_INTERNAL=1` | our own test and demo runs: counted on a line of their own, never in the public figures |
+| `EXP_TELEMETRY_CHANNEL_INTERNAL=1` | our own test and demo runs: counted on a line of their own, never in the public figures; every request (installer.sh, install.ps1, installer.bat and the launcher) carries `X-Exp-Internal: 1`, so the downloads are left out too |
 | `NO_COLOR` | no colour |
 
 ## Commands
