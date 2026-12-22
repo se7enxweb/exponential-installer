@@ -148,6 +148,11 @@ until then. The release now does both remaining steps itself:
    `--served` and `--site` are resolved to their real path first: rsync 3.4 and later refuses a destination path
    that runs through a symbolic link (`doc/exponential.earth` is one), with "Too many levels of symbolic links".
 
-3. Order of a release: `build`, `publish` (with its purge), `verify`, `deploy-extension`, then the tag and the GitHub
+3. The bundle `build` takes (`--bundle`) comes from `bin/release bundle --out=<file> --channel=main`. It resolves for
+   PHP 8.1, the lowest PHP the installer supports, and its lock holds the exponential-php-floor release of that
+   range (PHP 8.1 to 8.3), so Composer must run on a PHP of that range as well:
+   `--composer="/opt/plesk/php/8.1/bin/php /usr/local/psa/var/modules/composer/composer.phar"` on nas (the
+   `composer` on PATH there is a shell wrapper, not the phar). Heavy: build it on nas, niced.
+4. Order of a release: `build`, `publish` (with its purge), `verify`, `deploy-extension`, then the tag and the GitHub
    release. Check: `curl -s https://install.exponential.earth/installer.sh | grep -m1 VERSION` names the release, and
    the about page row of expinstaller (admin, Setup, About) shows it.

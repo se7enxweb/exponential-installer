@@ -295,6 +295,9 @@ switch ($cmd) {
         // The bundle must run on the lowest PHP the version supports, whatever PHP builds it: resolve for that PHP
         // (config.platform), then drop the pin and refresh only the lock's hash, so the site's composer.json stays as
         // shipped and a later composer update of the site resolves for the site's own PHP.
+        // Exponential 6.0.15 and later require se7enxweb/exponential-php-floor, one release per PHP range (1.2 for
+        // PHP 8.1 to 8.3, 1.3 for 8.4 and later): the lock then holds the floor's range, and the last two steps refuse
+        // a Composer that runs on a PHP outside it. Give --composer="<php of that range> <composer.phar>" there.
         $floor = (string) ($opts['php-floor'] ?? \Exponential\Installer\Manifest\ExponentialVersions::phpFloor($version));
         $dir = escapeshellarg("$work/exponential");
         $composer = (string) ($opts['composer'] ?? 'composer');
@@ -309,6 +312,11 @@ switch ($cmd) {
         ];
         foreach ($steps as $cmd) {
             if ($cmd === 'fixups') {
+                // a --composer that is not Composer (a shell wrapper run by php prints itself and exits 0) stops here
+                if (!is_file("$work/exponential/composer.json")) {
+                    fwrite(STDERR, "FAIL: create-project left no $work/exponential/composer.json: check --composer\n");
+                    exit(1);
+                }
                 // the root package's version, as the installer gives it (packages that require the kernel resolve)
                 $root = \Exponential\Installer\Step\Action\ComposerCreateProject::rootVersion((string) file_get_contents("$work/exponential/composer.json"), $version);
                 if ($root !== '') {
