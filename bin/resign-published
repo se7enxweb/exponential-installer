@@ -2,18 +2,63 @@
 # The weekly re-sign on the build host: every manifest-<channel>.json in the published folder gets new issued and
 # expires dates and a new signature (bin/release resign), then the folder's manifests go to the other nodes.
 #   bin/resign-published <published folder> <secret key file> [ssh host ...]
+#   bin/resign-published --check <published folder> [ssh host ...]
+#
+# Both forms check that every dl/ file the manifests name is in the folder with the manifest's size and sha256, here
+# and on every host given (size there). A missing or different file is a FAIL line and exit 1, so the unit fails
+# and the alerting sees it. The re-sign itself still happens: an expired manifest would stop every install, and
+# the files are the problem, not the signature. Nothing here ever removes a file.
 set -eu
-DIR=${1:?published folder}
-KEY=${2:?secret key file}
-shift 2
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-OWNER=$(stat -c '%U:%G' "$DIR")
-for m in "$DIR"/manifest-*.json; do
-    [ -f "$m" ] || continue
-    php "$ROOT/bin/release" resign "$m" --key="$KEY"
-    chown "$OWNER" "$m" "$m.minisig"
-done
+CHECK_ONLY=0
+if [ "${1:-}" = "--check" ]; then
+    CHECK_ONLY=1
+    shift
+fi
+DIR=${1:?published folder}
+shift
+if [ "$CHECK_ONLY" = 0 ]; then
+    KEY=${1:?secret key file}
+    shift
+fi
+OK=1
+
+check_here() {
+    php "$ROOT/bin/release" check-served "$DIR" || OK=0
+}
+
+# presence and size on another node (it serves the same manifests, copied just before)
+check_host() {
+    list=$(php "$ROOT/bin/release" check-served "$DIR" --list) || { OK=0; return; }
+    missing=$(printf '%s\n' "$list" | ssh -o BatchMode=yes "$1" "cd '$DIR' && while read -r size rel; do
+        if [ ! -f \"\$rel\" ]; then echo \"MISSING \$rel\";
+        elif [ \"\$size\" != - ] && [ \"\$(stat -c %s \"\$rel\")\" != \"\$size\" ]; then echo \"SIZE \$rel\"; fi
+    done") || { echo "FAIL: $1: cannot check $DIR"; OK=0; return; }
+    if [ -n "$missing" ]; then
+        printf '%s\n' "$missing" | sed "s/^/FAIL: $1: /"
+        OK=0
+    else
+        echo "PASS: every file the manifests name is on $1"
+    fi
+}
+
+if [ "$CHECK_ONLY" = 0 ]; then
+    OWNER=$(stat -c '%U:%G' "$DIR")
+    for m in "$DIR"/manifest-*.json; do
+        [ -f "$m" ] || continue
+        php "$ROOT/bin/release" resign "$m" --key="$KEY"
+        chown "$OWNER" "$m" "$m.minisig"
+    done
+fi
+check_here
 for host in "$@"; do
-    rsync -a "$DIR"/manifest-*.json "$DIR"/manifest-*.json.minisig "$host:$DIR/"
-    echo "PASS: manifests copied to $host"
+    if [ "$CHECK_ONLY" = 0 ]; then
+        rsync -a "$DIR"/manifest-*.json "$DIR"/manifest-*.json.minisig "$host:$DIR/"
+        echo "PASS: manifests copied to $host"
+    fi
+    check_host "$host"
 done
+if [ "$OK" = 0 ]; then
+    echo "FAIL: a manifest names a file that is not served; copy it from the release folder (build/release-<V>/dl/) or another node, never re-point the manifest by hand"
+    exit 1
+fi

@@ -16,6 +16,10 @@ declare(strict_types=1);
  *                         [--days=7] [--recipes-url=URL]   writes DIR/manifest-<C>.json and .minisig, with the
  *                         CHANGELOG.md highlights of the last versions up to this one
  *   bin/release resign <manifest.json> --key=FILE [--days=7]   new issued/expires, new signature (weekly timer)
+ *   bin/release check-served <published folder> [--manifests=DIR] [--no-hash] [--list]
+ *                         every dl/ file the manifests (manifest-*.json in DIR, default the folder) name must be in
+ *                         the folder with the manifest's size and sha256; exit 1 and one line per problem otherwise.
+ *                         --list prints "<size> <path>" for each named file instead (for a check on another host)
  *   bin/release sign <file> --key=FILE --comment=TEXT
  *   bin/release verify <file> --pubkey=FILE
  *
@@ -358,6 +362,40 @@ switch ($cmd) {
         rename($file . '.part', $file);
         rename($file . '.minisig.part', $file . '.minisig');
         echo "PASS: $file re-signed (expires {$manifest['expires']})\n";
+        exit(0);
+
+    case 'check-served':
+        // a manifest must never name a file the folder does not have (bin/publish-release, bin/resign-published)
+        $folder = rtrim($pos[0] ?? '', '/');
+        $dir = rtrim((string) ($opts['manifests'] ?? $folder), '/');
+        $files = glob("$dir/manifest-*.json") ?: [];
+        if ($folder === '' || !is_dir($folder) || $files === []) {
+            fwrite(STDERR, "FAIL: no manifest-*.json in $dir or no folder $folder\n");
+            exit(2);
+        }
+        $named = [];
+        foreach ($files as $f) {
+            $m = json_decode((string) file_get_contents($f), true);
+            if (!is_array($m)) {
+                fwrite(STDERR, "FAIL: $f is not a manifest\n");
+                exit(1);
+            }
+            $named += \Exponential\Installer\Manifest\ServedFiles::named($m);
+        }
+        if (isset($opts['list'])) {
+            foreach ($named as $rel => $want) {
+                echo ($want['size'] ?? '-') . " $rel\n";
+            }
+            exit(0);
+        }
+        $problems = \Exponential\Installer\Manifest\ServedFiles::problems($folder, $named, !isset($opts['no-hash']));
+        foreach ($problems as $p) {
+            echo "FAIL: $p\n";
+        }
+        if ($problems !== []) {
+            exit(1);
+        }
+        echo 'PASS: ' . count($named) . " files named by the manifests in $dir are in $folder\n";
         exit(0);
 
     case 'sign':
