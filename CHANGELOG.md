@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.13
+
 Updated: When the prebuilt Exponential bundle named by the signed manifest cannot be downloaded (a 404, a broken
 connection), the "code" step gets Exponential with Composer instead of failing, and the journal records
 bundle.fallback. A bundle whose sha256 does not match is still a failure, never worked around.
