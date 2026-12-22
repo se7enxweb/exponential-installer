@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Added: one Exponential bundle per PHP band. Exponential requires se7enxweb/exponential-php-floor, whose releases
+differ by PHP (1.2 for PHP 8.1 to 8.3, 1.3 for 8.4 and later), so the one bundle resolved for PHP 8.1 gave a site on
+PHP 8.4 or 8.5 the package set of 8.1 to 8.3. A release now builds a bundle for each band, and the signed manifests
+list them under "bundles" with their PHP range; the installer downloads the one whose range holds the PHP that runs
+the site (sha256 checked as before), and for a PHP outside every band says so and builds with Composer.
+artifacts.exponential-<channel> still names the PHP 8.1 band in its old form, so older installers install as before.
+
+Added: bin/release bundle --band=8.1|8.4 builds the bundle of one band (and stops when Composer runs on a PHP outside
+it); bin/release bundle-check <file> --band=<min> holds a bundle to its band: its platform check must accept the
+band's lowest PHP and, above 8.1, demand it. bin/publish-release build takes the further bands with
+--bundles=8.4:<file> and runs that check on every bundle before anything is built.
+
+Updated: PHP 8.6 is a proven PHP of dev-main (the 6.0.15 line): exp-install versions and the version check name 8.1
+to 8.6, the about pages say PHP 8.6, and CI installs the quickstart on the runner's own PHP 8.5 and 8.6 (stock 128M
+memory_limit) from the bundle of PHP 8.4 and later, which a new CI job builds.
+
+Updated: the installer's own PHP steps (exp:install, console steps, the INI cache clear) run with
+-d memory_limit=1024M when the site's PHP is configured lower, and the output says so; php.ini is not changed. Why: the
+0.0.0.16 proof on a stock PHP 8.1 CLI (memory_limit 128M) passed only after the limit was raised by hand.
+
 ## 0.0.0.16
 
 Updated: the Exponential bundle the manifests name is rebuilt from the current Exponential main (0.0.0.13 to

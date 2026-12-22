@@ -49,8 +49,15 @@ geändert hat:
 ## Geschwindigkeit
 
 `dev-main` installiert aus einem vorgefertigten Bündel, wenn das Manifest des Kanals eines nennt (das Ergebnis von
-`composer create-project`, aufgelöst für PHP 8.1, läuft also auf jedem unterstützten PHP). Andere Versionen lösen mit
-Composer auf; die CI misst 13 bis 40 Sekunden je Version auf einem CI-Runner.
+`composer create-project`). Seit 0.0.0.17 gibt es ein Bündel je PHP-Band, denn Exponential verlangt
+`se7enxweb/exponential-php-floor`, dessen Releases sich je PHP unterscheiden: eines aufgelöst für PHP 8.1 (für PHP 8.1
+bis 8.3) und eines aufgelöst für PHP 8.4 (für PHP 8.4 und neuer). Der Installer lädt das Bündel, dessen Band das PHP
+der Site enthält (sha256 geprüft wie immer); für ein PHP außerhalb aller Bänder sagt er das und baut mit Composer.
+Andere Versionen lösen mit Composer auf; die CI misst 13 bis 40 Sekunden je Version auf einem CI-Runner.
+
+Die eigenen PHP-Schritte des Installers (exp:install, Konsolenschritte, Cache-Leerungen) brauchen mehr Speicher als
+die 128M eines PHP-CLI im Auslieferungszustand. Ist das PHP der Site niedriger als 1024M eingestellt, laufen sie mit
+`-d memory_limit=1024M`, und die Ausgabe sagt das; die php.ini bleibt unverändert.
 
 ## Ältere Installationen aktualisieren
 

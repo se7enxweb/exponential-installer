@@ -122,7 +122,8 @@ RWRfgXxCXQTVxZnU/l+RJ8JTt4dqwH+xMFeYt/3Z5KeFDynqOmwCLwhz
 
 Without any answers, the quickstart installs a complete site and proves it works:
 
-- **Exponential dev-main** (the 6.0.15 line), from a prebuilt bundle when the manifest lists one, else with Composer;
+- **Exponential dev-main** (the 6.0.15 line), from a prebuilt bundle when the manifest lists one for the PHP that
+  runs the site (one bundle for PHP 8.1 to 8.3, one for PHP 8.4 and later), else with Composer;
 - **SQLite**, or a local MySQL/MariaDB or PostgreSQL if one runs and you choose it;
 - the **7x multisite site package** (`sevenx_multisite`) with demo content, and Smarty templates switched on;
 - served by **Exponential Velocity**, or Apache or nginx with PHP-FPM, or PHP's own server where nothing else can run
@@ -388,7 +389,7 @@ Details: [docs/en/updating.md](docs/en/updating.md).
 - **Signed manifest.** Each channel has a manifest signed with the release key (minisign, Ed25519). The bootstrap
   verifies it with `minisign` when installed, else with PHP's sodium extension. The manifest expires after a week, so
   an old copy cannot be replayed forever.
-- **Checksums for everything else.** The exp-install phar, the static PHP builds and the Exponential bundle are
+- **Checksums for everything else.** The exp-install phar, the static PHP builds and the Exponential bundles are
   checked against the sha256 values in the signed manifest. The static PHP builds and PHP for Windows are also pinned
   by sha256 in the scripts themselves.
 - **Fail closed.** Any signature or checksum mismatch stops with exit 3 before anything is installed.
@@ -456,9 +457,9 @@ install passes only when the front page answers 200 and the administrator login 
 
 | Area | What CI proves |
 |---|---|
-| Code | lint and unit tests (with TUI snapshots) on PHP 8.1, 8.2, 8.3, 8.4 and 8.5; PHPStan level 5; coverage |
+| Code | lint and unit tests (with TUI snapshots) on PHP 8.1, 8.2, 8.3, 8.4, 8.5 and 8.6; PHPStan level 5; coverage |
 | Bootstrap | `installer.sh` under shellcheck, dash, busybox ash and `bash --posix`; minisign interoperability both ways |
-| Quickstart | fresh Debian 12, Ubuntu 24.04, Rocky Linux 9, AlmaLinux 9 and Alpine 3.20 containers with the static PHP; a host with its own PHP; the bundle on Ubuntu 22.04's PHP 8.1; macOS |
+| Quickstart | fresh Debian 12, Ubuntu 24.04, Rocky Linux 9, AlmaLinux 9 and Alpine 3.20 containers with the static PHP; a host with its own PHP; the bundle of PHP 8.1 to 8.3 on Ubuntu 22.04's PHP 8.1; the bundle of PHP 8.4 and later on the runner's own PHP 8.5 and 8.6 with a stock 128M memory_limit; macOS |
 | Exponential versions | every release from 6.0.0 to 6.0.14 and dev-main, each on static PHP 8.5 and on system PHP 8.1 |
 | Site packages | every site package of the wizard's index, by quickstart and by custom install |
 | Web stacks | Apache, nginx, Caddy + FrankenPHP and OpenLiteSpeed on Debian, Ubuntu and Rocky Linux with 6.0.14 and dev-main |
