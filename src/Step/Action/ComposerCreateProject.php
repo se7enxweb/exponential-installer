@@ -66,7 +66,14 @@ final class ComposerCreateProject extends BaseAction
         $bundle = $artifacts['exponential-' . (string) ($with['version'] ?? '')] ?? $artifacts['exponential-' . ($context->vars['channel'] ?? 'stable')] ?? null;
         if (is_array($bundle) && ($with['bundle'] ?? true) && $with['package'] === 'se7enxweb/exponential' && !is_file("$path/composer.json")
             && ($bundle['version'] ?? '') === (string) ($with['version'] ?? '')) {
-            return $this->fromBundle($bundle, $path, $context);
+            try {
+                return $this->fromBundle($bundle, $path, $context);
+            } catch (BundleUnavailable $e) {
+                // the bundle is only the fast path: when it cannot be fetched (a 404, a broken connection), Composer
+                // builds the same installation. A checksum mismatch is never retried this way: it stays a failure.
+                $context->line('the Exponential bundle is not available (' . $e->getMessage() . '); getting Exponential with Composer instead');
+                $context->journal->log('bundle.fallback', ['url' => $bundle['url'] ?? '', 'reason' => $e->getMessage()]);
+            }
         }
         $composer = $this->composerCommand($context);
         $prefer = '--prefer-' . ($with['prefer'] ?? 'dist');
@@ -97,7 +104,7 @@ final class ComposerCreateProject extends BaseAction
         }
         $verb = is_file("$path/composer.lock") ? 'install' : 'update';
         $this->exec($context, [...$composer, $verb, '--no-interaction', '--no-progress', $prefer, ...($noDev ? ['--no-dev'] : [])], ErrorClass::COMPOSER, $path, $env, 1800);
-        $json = json_decode((string) file_get_contents("$path/composer.json"), true);
+        $json = json_decode((string) @file_get_contents("$path/composer.json"), true);
         if (is_array($json) && !empty($json['scripts']['post-create-project-cmd'])) {
             $this->exec($context, [...$composer, 'run-script', 'post-create-project-cmd', '--no-interaction', ...($noDev ? ['--no-dev'] : [])], ErrorClass::COMPOSER, $path, $env, 600);
         }
@@ -186,7 +193,8 @@ final class ComposerCreateProject extends BaseAction
             } catch (\Exponential\Installer\Support\ChecksumMismatch $e) {
                 throw new StepFailed($e->getMessage(), ErrorClass::CHECKSUM);
             } catch (\RuntimeException $e) {
-                throw new StepFailed($e->getMessage(), ErrorClass::NETWORK);
+                @unlink($file . '.part');
+                throw new BundleUnavailable($e->getMessage(), 0, $e);
             }
         }
         if (!is_dir($path)) {

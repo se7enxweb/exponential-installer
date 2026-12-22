@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Updated: When the prebuilt Exponential bundle named by the signed manifest cannot be downloaded (a 404, a broken
+connection), the "code" step gets Exponential with Composer instead of failing, and the journal records
+bundle.fallback. A bundle whose sha256 does not match is still a failure, never worked around.
+Added: bin/release check-served checks that every dl/ file the manifests name (the bundle, the phar, the PHP builds)
+is in the published folder with the manifest's size and sha256. bin/publish-release publish switches the manifests
+only after it passes, here and on every host, and verify checks that each of those files answers 200 on the live
+site. bin/resign-published runs it on every re-sign, here and on the other nodes, and fails when a file is missing;
+bin/resign-published --check runs only the check (for a frequent timer). Why: on 2026-12-22 every quickstart failed
+at "code" with a 404, because a disk cleanup on the primary node had removed the bundle while the re-signed manifest
+still named it.
+
 Added: install.exponential.earth/api/v1/telemetry is the one call-in address of every Exponential install and
 upgrade report: the setup wizard in a browser, the wizard with kickstart.ini, the kickstarter, the Exponential
 Installer, the Basic installer, xne and the CJW multisite installer. schema/telemetry.schema.json has a schema 2
