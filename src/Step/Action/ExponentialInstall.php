@@ -106,7 +106,7 @@ final class ExponentialInstall extends BaseAction
         }
         $since = time() - 1;
         $tablesBefore = self::mysqlTables($with);
-        $argv = [$context->php(), $console, ...self::arguments($with, (bool) $context->facts->get('root'))];
+        $argv = [...$context->phpHeavy(), $console, ...self::arguments($with, (bool) $context->facts->get('root'))];
         if (!isset($with['crontab']) || $with['crontab'] !== false) {
             // the kernel adds a crontab line for this folder; uninstall removes the lines that name it
             $context->journal->log('created', ['kind' => 'crontab', 'match' => $path]);

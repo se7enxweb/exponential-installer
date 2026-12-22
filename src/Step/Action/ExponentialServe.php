@@ -92,7 +92,7 @@ final class ExponentialServe extends BaseAction
         if (!is_file($script)) {
             return;
         }
-        $context->runner->run([$context->php(), ...ExponentialInstall::QUIET_ERRORS, $script, '--clear-tag=ini', ...($context->facts->get('root') ? ['--allow-root-user'] : [])], $path, [], null, 120);
+        $context->runner->run([...$context->phpHeavy(), ...ExponentialInstall::QUIET_ERRORS, $script, '--clear-tag=ini', ...($context->facts->get('root') ? ['--allow-root-user'] : [])], $path, [], null, 120);
     }
 
     /** The override's text with the installer's own Port block for $group replaced (pure, tested); null takes it out. */
