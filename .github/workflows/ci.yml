@@ -109,6 +109,8 @@ jobs:
         run: SHELL_UNDER_TEST='busybox sh' sh tests/sh/installer_test.sh
       - name: bash --posix
         run: SHELL_UNDER_TEST='bash --posix' sh tests/sh/installer_test.sh
+      - name: publish-release purge and deploy-extension
+        run: sh tests/sh/publish_release_test.sh
 
   bundle:
     name: Exponential bundle for the fast path

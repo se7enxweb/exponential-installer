@@ -3,6 +3,8 @@
 #   bin/publish-release build   <version> --key=<secret key> --bundle=<exponential bundle tar.gz>
 #   bin/publish-release publish <version> --served=<published folder> [--owner=user:group] [host ...]
 #   bin/publish-release verify  <version> --base=<https://install.exponential.earth>
+#   bin/publish-release purge   <version> [--base=...] [--purge=auto|dry-run|none]
+#   bin/publish-release deploy-extension <version> --site=<Exponential root> [--site-owner=user:group] [host ...]
 #
 # build   checks that src/Version.php, ezinfo.php and extension.xml carry <version>, that the tree is clean and that
 #         no tag v<version> exists yet (a pushed tag is permanent), then writes build/release-<version>/: the phar,
@@ -17,12 +19,24 @@
 #         sums, the signature, the five-minute cache of the scripts at the module and the short addresses (/installer.sh,
 #         /install.ps1, /installer.bat), that an unknown script name is 404 and that every dl/ file the live
 #         manifests name (the bundle, the phar, the PHP builds) answers 200.
+# purge   drops the Cloudflare edge copies of every unversioned address publish changes (/installer.sh, /install.ps1,
+#         /installer.bat, their .sha256, /minisign.pub, the static manifests, /recipes/, /api/v1/manifest*, /api/v1/recipes/,
+#         the /expinstaller/script/ routes) through `xsh network:cloudflare:purge --if-configured` (xcf on cloud, IPv4, the
+#         token never leaves xcf). publish runs it after the manifests switch, verify before it fetches. --purge=auto
+#         (default; EXP_RELEASE_PURGE overrides) purges when xsh is installed and the host is a configured Cloudflare
+#         site, and is a PASS that does nothing otherwise; --purge=dry-run shows the request; --purge=none (or
+#         --no-purge) skips it, for an install without Cloudflare. dl/ is versioned and immutable and is never purged.
+# deploy-extension copies server/expinstaller (the server extension: module, classes, ezinfo.php, extension.xml) into
+#         <site>/extension/expinstaller here and on every host given (rsync, adds and replaces, never removes), then
+#         clears the ini, template-override, template-block and content caches of that install (bin/php/ezcache.php,
+#         one --clear-id at a time) and checks that ezinfo.php there says <version>. Each host waits for its load gate
+#         first (load1 under the node's load= in xsh's nodes.conf; none known = no wait; up to 30 minutes).
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-CMD=${1:?build, publish or verify}
+CMD=${1:?build, publish, verify, purge or deploy-extension}
 V=${2:?version}
 shift 2
-KEY="" BUNDLE="" SERVED="" OWNER="" BASE="https://install.exponential.earth"
+KEY="" BUNDLE="" SERVED="" OWNER="" BASE="https://install.exponential.earth" PURGE=${EXP_RELEASE_PURGE:-auto} SITE="" SITE_OWNER=""
 HOSTS=""
 for a in "$@"; do
     case "$a" in
@@ -31,12 +45,35 @@ for a in "$@"; do
         --served=*) SERVED=${a#--served=} ;;
         --owner=*) OWNER=${a#--owner=} ;;
         --base=*) BASE=${a#--base=} ;;
+        --purge=*) PURGE=${a#--purge=} ;;
+        --no-purge) PURGE=none ;;
+        --site=*) SITE=${a#--site=} ;;
+        --site-owner=*) SITE_OWNER=${a#--site-owner=} ;;
         -*) echo "FAIL: unknown option $a"; exit 2 ;;
         *) HOSTS="$HOSTS $a" ;;
     esac
 done
 OUT="$ROOT/build/release-$V"
 fail() { echo "FAIL: $*"; exit 1; }
+case "$PURGE" in auto|dry-run|none) ;; *) fail "--purge=auto, dry-run or none, not $PURGE" ;; esac
+
+# the unversioned addresses whose edge copies a release replaces (prefixes: every query and channel goes with them)
+PURGE_PATHS="/installer.sh /install.ps1 /installer.bat /minisign.pub /manifest- /recipes/ /api/v1/manifest /api/v1/recipes/ /expinstaller/script/"
+purge() {
+    [ "$PURGE" != none ] || { echo "SKIP: Cloudflare purge (--purge=none)"; return 0; }
+    command -v xsh >/dev/null 2>&1 || { echo "SKIP: Cloudflare purge (no xsh on this host)"; return 0; }
+    host=${BASE#*://}
+    host=${host%%/*}
+    dry=""
+    [ "$PURGE" != dry-run ] || dry=--dry-run
+    # shellcheck disable=SC2086
+    xsh network:cloudflare:purge $dry --if-configured --from="publish-release $V" "$host" $PURGE_PATHS || fail "the Cloudflare purge of $host"
+    if [ -z "$dry" ]; then
+        logger -t 7x-change "publish-release $V: purged Cloudflare's copies of $host:$PURGE_PATHS" 2>/dev/null || true
+        # an edge that answered just before the purge may hand out its copy for a moment longer
+        sleep 5
+    fi
+}
 
 case "$CMD" in
 build)
@@ -105,9 +142,51 @@ publish)
         rsync -a --chown="$OWNER" "$OUT"/manifest-*.json "$OUT"/manifest-*.json.minisig "$h:$SERVED/"
         echo "PASS: $V on $h"
     done
+    purge
+    ;;
+purge)
+    purge
+    ;;
+deploy-extension)
+    # the load gate: a changing step runs on a node only while its load1 is under that node's limit (xsh nodes.conf)
+    gate() {
+        for conf in ${EXP_NODES_CONF:-/etc/xsh/nodes.conf /opt/sevenx/pkg/gnus/spkg/xsh/etc/nodes.conf}; do [ -r "$conf" ] && break; done
+        tries=0
+        while :; do
+            if [ "$1" = local ]; then facts="$(hostname -s) $(cut -d' ' -f1 /proc/loadavg)"; else facts=$(ssh -o BatchMode=yes "$1" 'echo "$(hostname -s) $(cut -d" " -f1 /proc/loadavg)"') || fail "cannot reach $1"; fi
+            node=${facts% *} load=${facts#* }
+            limit=$( [ -r "$conf" ] && awk -v n="$node" '$1 == n { for (i = 2; i <= NF; i++) if ($i ~ /^load=/) { sub(/^load=/, "", $i); print $i } }' "$conf" || true )
+            [ -n "$limit" ] || return 0
+            awk -v l="$load" -v m="$limit" 'BEGIN { exit !(l < m) }' && return 0
+            tries=$((tries + 1))
+            [ "$tries" -le 60 ] || fail "the load gate of $node stayed closed for 30 minutes (load1 $load, limit $limit)"
+            echo "WAIT: $node load1 $load is not under $limit"
+            sleep 30
+        done
+    }
+    [ -n "$SITE" ] && [ -d "$SITE/extension" ] && [ -f "$SITE/bin/php/ezcache.php" ] || fail "--site=<Exponential root> is required (with extension/ and bin/php/ezcache.php)"
+    grep -q "\"$V\"" "$ROOT/server/expinstaller/ezinfo.php" || fail "server/expinstaller/ezinfo.php does not say $V: check out the release"
+    grep -q "<version>$V</version>" "$ROOT/server/expinstaller/extension.xml" || fail "server/expinstaller/extension.xml does not say $V"
+    [ -n "$SITE_OWNER" ] || SITE_OWNER=$(stat -c '%U:%G' "$SITE/extension")
+    clear="ini template-override template-block content"
+    for h in local $HOSTS; do
+        gate "$h"
+        if [ "$h" = local ]; then
+            rsync -a --chown="$SITE_OWNER" "$ROOT/server/expinstaller/" "$SITE/extension/expinstaller/"
+            for c in $clear; do (cd "$SITE" && php bin/php/ezcache.php --clear-id=$c --allow-root-user -q) || fail "ezcache --clear-id=$c in $SITE"; done
+            grep -q "\"$V\"" "$SITE/extension/expinstaller/ezinfo.php" || fail "$SITE/extension/expinstaller/ezinfo.php does not say $V"
+        else
+            rsync -a --chown="$SITE_OWNER" "$ROOT/server/expinstaller/" "$h:$SITE/extension/expinstaller/"
+            ssh -o BatchMode=yes "$h" "cd '$SITE' && for c in $clear; do php bin/php/ezcache.php --clear-id=\$c --allow-root-user -q || exit 1; done && grep -q '\"$V\"' extension/expinstaller/ezinfo.php" \
+                || fail "the extension on $h does not say $V (or its cache clear failed)"
+        fi
+        logger -t 7x-change "publish-release $V: server extension expinstaller deployed to $SITE on $h" 2>/dev/null || true
+        echo "PASS: expinstaller $V in $SITE on $h"
+    done
     ;;
 verify)
     [ -d "$OUT" ] || fail "no $OUT"
+    purge
     tmp="$OUT/verify"
     mkdir -p "$tmp"
     curl -fsS "$BASE/installer.sh" -o "$tmp/installer.sh" || fail "no $BASE/installer.sh"
