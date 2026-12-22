@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.0.0.15
+
 Updated: bin/publish-release purges Cloudflare's edge copies of every unversioned address a release replaces
 (/installer.sh, /install.ps1, /installer.bat, /minisign.pub, the manifests, the recipes and the script routes) after
 publish and before verify, through xsh network:cloudflare:purge (xcf, IPv4, the token stays in xcf), so verify passes
@@ -18,6 +20,10 @@ Updated: the uninstall plan lists each target once when the folder was installed
 leaves its own journal, and the plan repeated the systemd unit, the paths, the folders, the crontab line, the
 packages, the database, the folder and its process sweep for each of them; identical items are now merged (the
 newest run's item stays, a path or folder named by an older run only is kept).
+
+Updated: bin/release manifest takes the changelog highlights of the ten versions up to the release it signs. It took
+the newest ten of the whole changelog and then dropped the later ones, so a manifest for an older version could lose
+its own entry.
 
 ## 0.0.0.14
 
