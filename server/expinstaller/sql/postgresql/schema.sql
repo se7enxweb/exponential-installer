@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS expinstaller_event (
   country CHAR(2) NOT NULL DEFAULT '',
   asn INT NOT NULL DEFAULT 0,
   ip_hash CHAR(64) NOT NULL,
-  referer_host VARCHAR(253) NOT NULL DEFAULT ''
+  referer_host VARCHAR(253) NOT NULL DEFAULT '',
+  -- 1: a request of our own automation ([Stats] InternalSources, X-Exp-Internal: 1), never in the public figures
+  internal SMALLINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS expinstaller_event_day_route ON expinstaller_event (day, route);

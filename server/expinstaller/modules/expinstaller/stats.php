@@ -1,7 +1,7 @@
 <?php
 /**
  * GET /api/v1/stats/<metric>?from=&to=: aggregates as JSON. installer/stats sees the public metrics; installer/admin
- * also sees security, hotlink, route_status, client, ttfb and error classes.
+ * also sees security, hotlink, route_status, client, ttfb, error classes and internal (the requests of our own automation by route).
  *
  * @copyright Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
  * @license GNU General Public License v2.0 (or any later version)
@@ -72,6 +72,6 @@ if ( $metric === 'summary' )
 $public = in_array( $metric, expInstallerStats::PUBLIC_METRICS, true );
 if ( !$public && !$isAdmin )
     expInstallerServer::finish( 403, 'application/json', json_encode( array( 'error' => 'expinstaller/admin needed for this metric' ) ) . "\n" );
-if ( !$public && !in_array( $metric, array( 'security', 'hotlink', 'route_status', 'client', 'ttfb', 'error_class', 'upgrade_path' ), true ) )
+if ( !$public && !in_array( $metric, array( 'security', 'hotlink', 'route_status', 'client', 'ttfb', 'error_class', 'upgrade_path', 'internal' ), true ) )
     expInstallerServer::finish( 404, 'application/json', json_encode( array( 'error' => 'unknown metric' ) ) . "\n" );
 expInstallerServer::json( array( 'metric' => $metric, 'from' => $from, 'to' => $to, 'rows' => $stats->series( $metric, $from, $to ) ), 200, 300 );

@@ -30,9 +30,14 @@ class expInstallerStats
 
     private $db;
 
-    public function __construct( expInstallerDb $db )
+    /** @var list<string> addresses and networks of our own automation ([Stats] InternalSources[]) */
+    private $internalSources;
+
+    /** @param list<string> $internalSources addresses or CIDR networks whose requests are our own (never public) */
+    public function __construct( expInstallerDb $db, array $internalSources = array() )
     {
         $this->db = $db;
+        $this->internalSources = array_values( array_filter( array_map( 'trim', $internalSources ), 'strlen' ) );
     }
 
     /** The day's salt (binary), made on first use. */
@@ -57,7 +62,9 @@ class expInstallerStats
 
     /**
      * One request. $e: route, status, bytes, ms, user_agent, recipe, version, referer, ip (hashed here, then dropped),
-     * country, asn, time.
+     * country, asn, time, internal (true: the client said it is our own automation, X-Exp-Internal: 1). A request
+     * from one of the internal sources is internal as well. Internal requests are stored but never counted in the
+     * public figures.
      *
      * @return string the ip hash (for the abuse checks of the same request)
      */
@@ -68,9 +75,10 @@ class expInstallerStats
         $hash = expInstallerRequest::ipHash( isset( $e['ip'] ) ? $e['ip'] : '', $this->salt( $day ) );
         $ua = expInstallerRequest::parseUserAgent( isset( $e['user_agent'] ) ? $e['user_agent'] : '' );
         $refererHost = isset( $e['referer'] ) ? strtolower( (string)parse_url( (string)$e['referer'], PHP_URL_HOST ) ) : '';
+        $internal = !empty( $e['internal'] ) || ( $this->internalSources && expInstallerRequest::inSources( isset( $e['ip'] ) ? $e['ip'] : '', $this->internalSources ) );
         $this->db->run(
-            'INSERT INTO expinstaller_event (created, day, route, status, bytes, ms, ms_bucket, client, installer_version, os, arch, php, channel, recipe, version, country, asn, ip_hash, referer_host) ' .
-            'VALUES (:created, :day, :route, :status, :bytes, :ms, :bucket, :client, :iv, :os, :arch, :php, :channel, :recipe, :version, :country, :asn, :hash, :ref)',
+            'INSERT INTO expinstaller_event (created, day, route, status, bytes, ms, ms_bucket, client, installer_version, os, arch, php, channel, recipe, version, country, asn, ip_hash, referer_host, internal) ' .
+            'VALUES (:created, :day, :route, :status, :bytes, :ms, :bucket, :client, :iv, :os, :arch, :php, :channel, :recipe, :version, :country, :asn, :hash, :ref, :internal)',
             array(
                 ':created' => $time, ':day' => $day, ':route' => substr( (string)$e['route'], 0, 24 ), ':status' => (int)( isset( $e['status'] ) ? $e['status'] : 200 ),
                 ':bytes' => (int)( isset( $e['bytes'] ) ? $e['bytes'] : 0 ), ':ms' => (int)( isset( $e['ms'] ) ? $e['ms'] : 0 ),
@@ -82,6 +90,7 @@ class expInstallerStats
                 ':country' => substr( preg_replace( '/[^A-Z]/', '', isset( $e['country'] ) ? (string)$e['country'] : '' ), 0, 2 ),
                 ':asn' => (int)( isset( $e['asn'] ) ? $e['asn'] : 0 ), ':hash' => $hash,
                 ':ref' => substr( preg_replace( '/[^a-z0-9.-]/', '', $refererHost ), 0, 253 ),
+                ':internal' => $internal ? 1 : 0,
             )
         );
         return $hash;
@@ -114,8 +123,16 @@ class expInstallerStats
         $buckets = array();
         foreach ( $events as $ev )
         {
+            $internal = !empty( $ev['internal'] );
+            if ( $internal )
+            {
+                // our own automation: its own admin line by route, never in a public metric or the funnel
+                $this->add( $buckets, 'internal', array( 'route' => (string)$ev['route'] ), $ev['ip_hash'] );
+            }
             foreach ( self::$metrics as $metric => $cols )
             {
+                if ( $internal && in_array( $metric, self::PUBLIC_METRICS, true ) )
+                    continue;
                 if ( $metric === 'hotlink' && ( $ev['referer_host'] === '' || !in_array( $ev['route'], array( 'launcher', 'php', 'bundle' ), true ) ) )
                     continue;
                 if ( $metric === 'recipe' && $ev['recipe'] === '' )
@@ -126,7 +143,7 @@ class expInstallerStats
                 $this->add( $buckets, $metric, $dims, $ev['ip_hash'] );
             }
             $funnel = array( 'installer.sh' => '1-script', 'install.ps1' => '1-script', 'installer.bat' => '1-script', 'manifest' => '2-manifest', 'launcher' => '3-launcher' );
-            if ( isset( $funnel[$ev['route']] ) && (int)$ev['status'] < 400 )
+            if ( !$internal && isset( $funnel[$ev['route']] ) && (int)$ev['status'] < 400 )
                 $this->add( $buckets, 'funnel', array( 'stage' => $funnel[$ev['route']] ), $ev['ip_hash'] );
         }
         foreach ( $this->db->rows( 'SELECT * FROM expinstaller_report WHERE day = :day', array( ':day' => $day ) ) as $r )

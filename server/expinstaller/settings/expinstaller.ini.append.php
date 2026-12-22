@@ -20,6 +20,13 @@ PrivacyNodeID=
 # raw rows (events, reports, security events) and the daily salts are deleted after this many days;
 # aggregates stay forever
 RetentionDays=30
+# The hosts of your own automation (release proofs, CI, monitors): addresses or CIDR networks, IPv4 or IPv6. Their
+# requests are stored as internal and never counted in the public figures (the admin metric "internal" shows them).
+# A client can also mark its own requests with the header X-Exp-Internal: 1 (the installer sends it when
+# EXP_TELEMETRY_CHANNEL_INTERNAL=1). Keep the real list in the installation's private settings override, e.g.
+# InternalSources[]=192.0.2.10
+# InternalSources[]=2001:db8:1::/64
+InternalSources[]
 
 [Runs]
 # The install and upgrade runs of every install path (POST /api/v1/telemetry, expInstallerRunStore)

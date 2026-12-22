@@ -89,6 +89,50 @@ final class ServerTest extends TestCase
         self::assertNotSame([], $s->series('route', '2026-11-01', '2026-11-01'), 'aggregates stay after the raw rows are gone');
     }
 
+    public function testInternalSourcesMatchAddressesAndNetworks(): void
+    {
+        $sources = ['192.0.2.10', '198.51.100.0/24', '2001:db8:1::/64', '203.0.113.128/25', 'not an address', '10.0.0.0/99'];
+        self::assertTrue(\expInstallerRequest::inSources('192.0.2.10', $sources));
+        self::assertFalse(\expInstallerRequest::inSources('192.0.2.11', $sources));
+        self::assertTrue(\expInstallerRequest::inSources('198.51.100.200', $sources));
+        self::assertTrue(\expInstallerRequest::inSources('2001:db8:1::dc4', $sources));
+        self::assertTrue(\expInstallerRequest::inSources('2001:DB8:1:0:a97:98ff:fe7e:630f', $sources));
+        self::assertFalse(\expInstallerRequest::inSources('2001:db8:2::1', $sources));
+        self::assertTrue(\expInstallerRequest::inSources('203.0.113.200', $sources));
+        self::assertFalse(\expInstallerRequest::inSources('203.0.113.100', $sources));
+        self::assertFalse(\expInstallerRequest::inSources('10.1.2.3', $sources), 'an invalid prefix never matches');
+        self::assertFalse(\expInstallerRequest::inSources('', $sources));
+        self::assertFalse(\expInstallerRequest::inSources('192.0.2.10', []));
+    }
+
+    public function testInternalRequestsStayOutOfThePublicFigures(): void
+    {
+        $s = new \expInstallerStats($this->db, ['198.51.100.0/24', '2001:db8:1::/64', ' ']);
+        $t = gmmktime(12, 0, 0, 11, 1, 2026);
+        $this->event($s, 'launcher', '203.0.113.9', $t, ['version' => '0.1.0']);
+        $this->event($s, 'installer.sh', '203.0.113.9', $t);
+        // our own automation: by its address (v4 and v6) or because it says so
+        $this->event($s, 'launcher', '198.51.100.5', $t, ['version' => '0.1.0']);
+        $this->event($s, 'launcher', '2001:db8:1::5', $t, ['version' => '0.1.0']);
+        $this->event($s, 'launcher', '203.0.113.10', $t, ['version' => '0.1.0', 'internal' => true]);
+        $this->event($s, 'installer.sh', '198.51.100.6', $t);
+        self::assertSame(4, (int) $this->db->rows('SELECT COUNT(*) AS n FROM expinstaller_event WHERE internal = 1')[0]['n']);
+        $s->aggregate('2026-11-01');
+        $funnel = array_column($s->totals('funnel', 'stage', '2026-11-01', '2026-11-01'), 'hits', 'key');
+        self::assertSame(1, $funnel['3-launcher']);
+        self::assertSame(1, $funnel['1-script']);
+        $route = array_column($s->totals('route', 'route', '2026-11-01', '2026-11-01'), 'hits', 'key');
+        self::assertSame(1, $route['launcher']);
+        self::assertSame(1, $route['installer.sh']);
+        self::assertSame(1, array_column($s->totals('launcher_version', 'version', '2026-11-01', '2026-11-01'), 'hits', 'key')['0.1.0']);
+        $internal = array_column($s->totals('internal', 'route', '2026-11-01', '2026-11-01'), 'hits', 'key');
+        self::assertSame(3, $internal['launcher']);
+        self::assertSame(1, $internal['installer.sh']);
+        self::assertNotContains('internal', \expInstallerStats::PUBLIC_METRICS);
+        // admin metrics still see every request
+        self::assertSame(6, array_sum(array_column($s->totals('route_status', 'route', '2026-11-01', '2026-11-01'), 'hits')));
+    }
+
     public function testAbuseThrottlesAndBlocksExpire(): void
     {
         $s = new \expInstallerStats($this->db);
