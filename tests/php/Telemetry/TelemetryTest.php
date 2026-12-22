@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Exponential\Installer\Tests\Telemetry;
 
+use Exponential\Installer\Kernel;
 use Exponential\Installer\Run\RunResult;
+use Exponential\Installer\Support\Http;
 use Exponential\Installer\Telemetry\ErrorClass;
 use Exponential\Installer\Telemetry\Payload;
 use Exponential\Installer\Telemetry\Settings;
@@ -101,6 +103,15 @@ final class TelemetryTest extends TestCase
         self::assertFalse(Settings::internal([]));
         unlink($file);
         rmdir(dirname($file));
+    }
+
+    public function testOwnAutomationMarksEveryRequestInternal(): void
+    {
+        self::assertSame(['X-Exp-Internal' => '1'], (new Kernel(['EXP_TELEMETRY_CHANNEL_INTERNAL' => '1']))->requestHeaders());
+        self::assertSame([], (new Kernel([]))->requestHeaders());
+        self::assertSame([], (new Kernel(['EXP_TELEMETRY_CHANNEL_INTERNAL' => '0']))->requestHeaders());
+        self::assertSame(['X-Exp-Internal' => '1'], (new Http('exp-install/test', 5.0, ['X-Exp-Internal' => '1']))->headers());
+        self::assertSame([], (new Http('exp-install/test'))->headers());
     }
 
     public function testOutcomeOfAnUpgradeValidates(): void

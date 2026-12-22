@@ -71,6 +71,39 @@ class expInstallerRequest
         return hash_hmac( 'sha256', $net, $salt );
     }
 
+    /**
+     * True when $ip is one of $sources: addresses or networks (CIDR, IPv4 or IPv6), as [Stats] InternalSources[]
+     * lists the hosts of our own automation. Invalid entries never match.
+     *
+     * @param list<string> $sources
+     */
+    public static function inSources( $ip, array $sources )
+    {
+        $bin = @inet_pton( trim( (string)$ip ) );
+        if ( $bin === false )
+            return false;
+        foreach ( $sources as $source )
+        {
+            $parts = explode( '/', trim( (string)$source ), 2 );
+            $net = @inet_pton( $parts[0] );
+            if ( $net === false || strlen( $net ) !== strlen( $bin ) )
+                continue;
+            $bits = isset( $parts[1] ) && ctype_digit( $parts[1] ) ? (int)$parts[1] : strlen( $net ) * 8;
+            if ( $bits > strlen( $net ) * 8 )
+                continue;
+            $bytes = intdiv( $bits, 8 );
+            if ( substr( $bin, 0, $bytes ) !== substr( $net, 0, $bytes ) )
+                continue;
+            $rest = $bits % 8;
+            if ( $rest === 0 )
+                return true;
+            $mask = ( 0xff << ( 8 - $rest ) ) & 0xff;
+            if ( ( ord( $bin[$bytes] ) & $mask ) === ( ord( $net[$bytes] ) & $mask ) )
+                return true;
+        }
+        return false;
+    }
+
     /** Country code from a MaxMind country database, '' when unknown. Needs the maxminddb reader or the extension. */
     public static function country( $ip, $database = '/usr/share/GeoIP/GeoLite2-Country.mmdb' )
     {

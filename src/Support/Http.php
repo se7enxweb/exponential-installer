@@ -6,11 +6,14 @@ namespace Exponential\Installer\Support;
 
 /**
  * A minimal HTTP client on PHP streams (no curl needed, the static PHP build has openssl). Every request carries
- * the installer's User-Agent, which the server parses for its counters: no other identifying data is sent.
+ * the installer's User-Agent, which the server parses for its counters: no other identifying data is sent. $headers
+ * go with every request too: X-Exp-Internal: 1 for our own automation (EXP_TELEMETRY_CHANNEL_INTERNAL=1), which keeps
+ * its requests out of the public figures.
  */
 class Http
 {
-    public function __construct(private string $userAgent, private float $timeout = 30.0)
+    /** @param array<string,string> $headers sent with every request */
+    public function __construct(private string $userAgent, private float $timeout = 30.0, private array $headers = [])
     {
         // the http:// wrapper's connect limit is default_socket_timeout ('timeout' below bounds each read)
         if ((int) ini_get('default_socket_timeout') > 20 || (int) ini_get('default_socket_timeout') <= 0) {
@@ -25,7 +28,7 @@ class Http
      */
     public function request(string $method, string $url, ?string $body = null, array $headers = [], array $options = []): array
     {
-        $headers += ['User-Agent' => $this->userAgent, 'Accept' => '*/*'];
+        $headers += ['User-Agent' => $this->userAgent, 'Accept' => '*/*'] + $this->headers;
         if (!empty($options['cookies'])) {
             $headers['Cookie'] = implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($options['cookies']), $options['cookies']));
         }
@@ -72,6 +75,12 @@ class Http
         return ['status' => $status, 'headers' => $parsed, 'body' => (string) $responseBody, 'ms' => $ms];
     }
 
+    /** @return array<string,string> the headers sent with every request */
+    public function headers(): array
+    {
+        return $this->headers;
+    }
+
     public function get(string $url, array $headers = []): array
     {
         return $this->request('GET', $url, null, $headers);
@@ -81,8 +90,9 @@ class Http
     public function download(string $url, string $target, string $sha256, ?\Closure $progress = null): void
     {
         // streamed in chunks: bundles are hundreds of MB, far above PHP's memory_limit
+        $h = ['User-Agent' => $this->userAgent] + $this->headers;
         $ctx = stream_context_create([
-            'http' => ['method' => 'GET', 'header' => 'User-Agent: ' . $this->userAgent, 'timeout' => $this->timeout, 'follow_location' => 1, 'max_redirects' => 5, 'ignore_errors' => true],
+            'http' => ['method' => 'GET', 'header' => implode("\r\n", array_map(fn ($k, $v) => "$k: $v", array_keys($h), $h)), 'timeout' => $this->timeout, 'follow_location' => 1, 'max_redirects' => 5, 'ignore_errors' => true],
             'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
         ]);
         $in = @fopen($url, 'rb', false, $ctx);

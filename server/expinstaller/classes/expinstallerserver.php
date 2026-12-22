@@ -29,9 +29,12 @@ class expInstallerServer
         return new expInstallerEzDb();
     }
 
+    /** The counters; requests from [Stats] InternalSources[] (our own automation, private settings) are internal. */
     public static function stats()
     {
-        return new expInstallerStats( self::db() );
+        $ini = self::ini();
+        $sources = $ini->hasVariable( 'Stats', 'InternalSources' ) ? $ini->variable( 'Stats', 'InternalSources' ) : array();
+        return new expInstallerStats( self::db(), is_array( $sources ) ? $sources : array() );
     }
 
     /** The install and upgrade runs of every install path ([Runs] of expinstaller.ini). */
@@ -111,6 +114,8 @@ class expInstallerServer
                 'route' => $route, 'status' => 200, 'user_agent' => isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '',
                 'referer' => isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : '', 'ip' => $ip, 'country' => $country, 'asn' => $asn,
                 'channel' => isset( $_GET['channel'] ) ? $_GET['channel'] : '',
+                // our own automation says so (EXP_TELEMETRY_CHANNEL_INTERNAL=1 where it runs); it only ever takes a request out of the public figures
+                'internal' => isset( $_SERVER['HTTP_X_EXP_INTERNAL'] ) && trim( (string)$_SERVER['HTTP_X_EXP_INTERNAL'] ) === '1',
             ) + $extra );
             $decision = self::abuse()->decide( $hash, $asn, $country, $route, strtolower( (string)parse_url( isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : '', PHP_URL_HOST ) ) );
         }

@@ -154,14 +154,27 @@ user_agent() {
     printf 'exp-install-sh/%s (%s; %s; php %s; sh; %s)' "$EXP_SH_VERSION" "$EXP_OS" "$EXP_ARCH" "${EXP_PHP_SHORT:-none}" "$EXP_CHANNEL"
 }
 
+# internal_header: "X-Exp-Internal: 1" for our own automation (EXP_TELEMETRY_CHANNEL_INTERNAL=1), which keeps its
+# requests out of the public figures; else "X-Exp-Internal:", which curl does not send (wget gets no header then)
+internal_header() {
+    if [ "${EXP_TELEMETRY_CHANNEL_INTERNAL:-}" = 1 ]; then printf 'X-Exp-Internal: 1'; else printf 'X-Exp-Internal:'; fi
+}
+
+# wget_internal: wget's --header option for internal_header, or nothing (used as ${_wih:+"$_wih"})
+wget_internal() {
+    if [ "${EXP_TELEMETRY_CHANNEL_INTERNAL:-}" = 1 ]; then printf -- '--header=X-Exp-Internal: 1'; fi
+}
+
 # fetch URL FILE
 fetch() {
     _ua=$(user_agent)
+    _ih=$(internal_header)
     if [ "$EXP_DL" = curl ]; then
-        curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -A "$_ua" -o "$2" "$1" 2>/dev/null \
-            || curl -fsSL --retry 2 -A "$_ua" -o "$2" "$1"
+        curl --proto '=https' --tlsv1.2 -fsSL --retry 2 -A "$_ua" -H "$_ih" -o "$2" "$1" 2>/dev/null \
+            || curl -fsSL --retry 2 -A "$_ua" -H "$_ih" -o "$2" "$1"
     else
-        wget -q -U "$_ua" -O "$2" "$1"
+        _wih=$(wget_internal)
+        wget -q -U "$_ua" ${_wih:+"$_wih"} -O "$2" "$1"
     fi
 }
 
@@ -177,9 +190,10 @@ human_bytes() {
 remote_size() {
     _ua=$(user_agent)
     if [ "$EXP_DL" = curl ]; then
-        curl -fsSLI -A "$_ua" "$1" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
+        curl -fsSLI -A "$_ua" -H "$(internal_header)" "$1" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
     else
-        wget -q -S --spider -U "$_ua" "$1" 2>&1 | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
+        _wih=$(wget_internal)
+        wget -q -S --spider -U "$_ua" ${_wih:+"$_wih"} "$1" 2>&1 | tr -d '\r' | awk 'tolower($1)=="content-length:" {n=$2} END {print n+0}'
     fi
 }
 
@@ -321,9 +335,10 @@ activity_stop() {
 post_json() {
     _ua=$(user_agent)
     if [ "$EXP_DL" = curl ]; then
-        curl -fsS -m 5 -A "$_ua" -H 'Content-Type: application/json' --data "$2" "$1" >/dev/null 2>&1 || true
+        curl -fsS -m 5 -A "$_ua" -H "$(internal_header)" -H 'Content-Type: application/json' --data "$2" "$1" >/dev/null 2>&1 || true
     else
-        wget -q -T 5 -U "$_ua" --header='Content-Type: application/json' --post-data="$2" -O /dev/null "$1" >/dev/null 2>&1 || true
+        _wih=$(wget_internal)
+        wget -q -T 5 -U "$_ua" ${_wih:+"$_wih"} --header='Content-Type: application/json' --post-data="$2" -O /dev/null "$1" >/dev/null 2>&1 || true
     fi
 }
 

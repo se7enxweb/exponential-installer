@@ -11,7 +11,7 @@ checks that the front page answers and that the administrator can log in before 
 curl -fsSL https://install.exponential.earth/installer.sh | sh
 ```
 
-> **Status: released and live.** The current version is **0.0.0.17**
+> **Status: released and live.** The current version is **0.0.0.18**
 > ([release notes](https://github.com/se7enxweb/exponential-installer/releases/latest),
 > [changelog](CHANGELOG.md)). It is served from [install.exponential.earth](https://install.exponential.earth/), and
 > every download it makes is checked against a [minisign](https://jedisct1.github.io/minisign/)-signed manifest.
@@ -293,7 +293,7 @@ exp-install --yes --json > result.json
 | `EXP_INSTALL_NO_UPDATE_CHECK=1` | never check for a newer exp-install |
 | `EXP_INSTALL_TELEMETRY` | `0` or `1`: anonymous install results off or on |
 | `EXP_SETUP_TELEMETRY=0`, `DO_NOT_TRACK=1` | never send install results (win over everything else; the installed Exponential is told too) |
-| `EXP_TELEMETRY_CHANNEL_INTERNAL=1` | our own test and demo runs: counted on a line of their own, never in the public figures |
+| `EXP_TELEMETRY_CHANNEL_INTERNAL=1` | our own test and demo runs: counted on a line of their own, never in the public figures; every request (installer.sh, install.ps1, installer.bat and the launcher) carries `X-Exp-Internal: 1`, so the downloads are left out too |
 | `NO_COLOR` | no colour |
 
 ## Commands

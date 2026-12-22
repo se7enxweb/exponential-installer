@@ -90,6 +90,8 @@ function Get-Download([string]$Url, [string]$OutFile, [string]$Label = '') {
     try {
         $req = [Net.WebRequest]::Create($Url)
         $req.UserAgent = "exp-install.ps1/$ExpPs1Version (windows; x86_64; $ExpChannel)"
+        # our own automation (EXP_TELEMETRY_CHANNEL_INTERNAL=1): kept out of the public figures
+        if ($env:EXP_TELEMETRY_CHANNEL_INTERNAL -eq '1') { $req.Headers.Add('X-Exp-Internal', '1') }
         $resp = $req.GetResponse()
         $total = [long]$resp.ContentLength
         if ($Label -and -not $script:ExpLive) { Say ("downloading $Label" + $(if ($total -gt 0) { " ($(Format-Bytes $total))" } else { '' })) }

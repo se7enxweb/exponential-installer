@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.0.0.18
+
+Added: requests of your own automation stay out of the public statistics. Every request event of the server extension
+has an internal flag, set when the request comes from an address or network listed in [Stats] InternalSources[] of
+expinstaller.ini (keep the real list in the installation's private settings override) or carries X-Exp-Internal: 1.
+Internal requests are stored and counted in the admin metric "internal" by route, but never in a public metric or the
+install funnel. extension/expinstaller/bin/expinstaller_tables.php adds the column to existing tables.
+
+Updated: with EXP_TELEMETRY_CHANNEL_INTERNAL=1 every request of installer.sh, install.ps1, installer.bat and the
+launcher carries X-Exp-Internal: 1, so the downloads of our own test and demo runs are left out of the public figures
+as their install reports already were.
+
 ## 0.0.0.17
 
 Added: one Exponential bundle per PHP band. Exponential requires se7enxweb/exponential-php-floor, whose releases
