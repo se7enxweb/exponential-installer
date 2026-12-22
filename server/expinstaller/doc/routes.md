@@ -1,39 +1,39 @@
 # Clean routes of install.exponential.earth
 
-The front nginx maps the clean paths to the module expinstaller of the siteaccess install.exponential.earth
-(Plesk: the vhost's "additional nginx directives", vhost_nginx.conf, above the block vcc manages):
+The front nginx sends the files the installer fetches itself, from the published folder (`var/expinstaller`), and
+maps the other clean paths to the module expinstaller of the siteaccess install.exponential.earth (Plesk: the
+vhost's "additional nginx directives", vhost_nginx.conf, above the block vcc manages). The static part is
+[nginx-static-routes.conf](nginx-static-routes.conf): each of its requests is mirrored to the module view named in the
+table, which counts the hit as before (route, channel, recipe) and whose answer is thrown away.
 
-| Path | Module view |
-|---|---|
-| `/installer.sh` | `/expinstaller/script` |
-| `/install.ps1` | `/expinstaller/script/ps1` |
-| `/installer.bat` | `/expinstaller/script/bat` |
-| any other `/expinstaller/script/<name>` | 404 (never another script) |
-| `/minisign.pub` | `/expinstaller/key` |
-| `/api/v1/manifest` | `/expinstaller/manifest` |
-| `/api/v1/manifest.minisig` | `/expinstaller/manifest/minisig` |
-| `/api/v1/channels` | `/expinstaller/channels` |
-| `/api/v1/versions` | `/expinstaller/versions` |
-| `/api/v1/recipes/<name>` | `/expinstaller/recipe/<name>` |
-| `/api/v1/checksums` | `/expinstaller/checksums` |
-| `/api/v1/report` | `/expinstaller/report` |
-| `/api/v1/telemetry` | `/expinstaller/telemetry` (every install path; schema 1 and 2) |
-| `/schema/telemetry.schema.json` | `/expinstaller/schema/telemetry` |
-| `/api/v1/stats/<metric>` | `/expinstaller/stats/<metric>` |
-| `/dl/<file>`, `/dl/php/<file>` | sent by nginx itself (sendfile); each request mirrored to `/expinstaller/download/count?file=<file>`, which counts it |
+| Path | Sent by | Module view (serves or counts) |
+|---|---|---|
+| `/installer.sh` | nginx (`installer.sh`, `text/x-shellscript; charset=utf-8`, 300 s) | `/expinstaller/script` |
+| `/install.ps1` | nginx (`install.ps1`, `text/plain; charset=utf-8`, 300 s) | `/expinstaller/script/ps1` |
+| `/installer.bat` | nginx (`installer.bat`, `text/plain; charset=us-ascii`, 300 s, sent as `exp-installer.bat`) | `/expinstaller/script/bat` |
+| any other `/expinstaller/script/<name>` | module | 404 (never another script) |
+| `/minisign.pub` | nginx (`minisign.pub`, `text/plain; charset=utf-8`, 86400 s) | `/expinstaller/key` |
+| `/api/v1/manifest` | nginx (`manifest-<channel>.json`, `application/json`, 60 s) | `/expinstaller/manifest` |
+| `/api/v1/manifest.minisig` | nginx (`manifest-<channel>.json.minisig`, `text/plain`, 60 s) | `/expinstaller/manifest/minisig` |
+| `/api/v1/channels` | module | `/expinstaller/channels` |
+| `/api/v1/versions` | module | `/expinstaller/versions` |
+| `/api/v1/recipes/<name>` | nginx (`recipes/<name>.yaml`, `application/yaml; charset=utf-8`, 300 s) | `/expinstaller/recipe/<name>` |
+| `/api/v1/checksums` | module | `/expinstaller/checksums` |
+| `/api/v1/report` | module | `/expinstaller/report` |
+| `/api/v1/telemetry` | module | `/expinstaller/telemetry` (every install path; schema 1 and 2) |
+| `/schema/telemetry.schema.json` | module | `/expinstaller/schema/telemetry` |
+| `/api/v1/stats/<metric>` | module | `/expinstaller/stats/<metric>` |
+| `/dl/<file>`, `/dl/php/<file>` | nginx (sendfile) | each request mirrored to `/expinstaller/download/count?file=<file>`, which counts it |
 
 ```nginx
-rewrite ^/installer\.sh$ /expinstaller/script last;
-rewrite ^/minisign\.pub$ /expinstaller/key last;
-rewrite ^/api/v1/manifest\.minisig$ /expinstaller/manifest/minisig last;
-rewrite ^/api/v1/manifest$ /expinstaller/manifest last;
+# installer.sh, install.ps1, installer.bat, minisign.pub, the manifest, its signature and the recipes: the locations
+# of nginx-static-routes.conf (never also a rewrite: a server-level rewrite runs before any location)
 rewrite ^/api/v1/channels$ /expinstaller/channels last;
 rewrite ^/api/v1/versions$ /expinstaller/versions last;
 rewrite ^/api/v1/checksums$ /expinstaller/checksums last;
 rewrite ^/api/v1/report$ /expinstaller/report last;
 rewrite ^/api/v1/telemetry$ /expinstaller/telemetry last;
 rewrite ^/schema/([a-z-]+)\.schema\.json$ /expinstaller/schema/$1 last;
-rewrite ^/api/v1/recipes/([a-z0-9-]+)$ /expinstaller/recipe/$1 last;
 rewrite ^/api/v1/stats/([a-z_]+)$ /expinstaller/stats/$1 last;
 # /dl/: sent by nginx (sendfile), counted by a mirrored request to the module
 location ~ ^/dl/(?<expi_dl>[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?)$ {
@@ -97,3 +97,22 @@ The cmd and PowerShell one-liners:
    with `content-disposition: attachment; filename="exp-installer.bat"`, and each body's sha256 equals its line in
    `SHA256SUMS`. `bin/publish-release verify <version>` compares `/installer.bat` and `/install.ps1` with the release.
 4. Undo: remove the lines, reload nginx.
+
+## Static files (since 2026-12-22)
+
+Why: on 2026-12-22, under a load of about 50 on the primary node, `/api/v1/manifest` waited on a busy PHP until the
+front gave up (504 after a minute and more) and the one-liner hung at "checking the signed manifest", while `/dl/`
+(already sent by nginx) stayed fast. Every file the installer fetches is now sent the same way.
+
+1. Put [nginx-static-routes.conf](nginx-static-routes.conf) in the vhost's additional nginx directives on every node
+   that serves the site, with `@EXP_ROOT@` and `@VC_PORT@` filled in, and take out the rewrites of the same paths
+   (`installer.sh`, `install.ps1`, `installer.bat`, `minisign.pub`, `manifest`, `manifest.minisig`, `recipes/`).
+2. `nginx -t`, then a graceful reload (`systemctl reload nginx`).
+3. Check: each path answers 200 with the content type and Cache-Control in the table above, its body equals the
+   published file byte for byte, `?channel=beta`/`main` give those manifests and anything else the stable one, and
+   the counts on the module's statistics keep growing for each route.
+4. What changes: nginx's own ETag (modification time and size) instead of the sha256, and no `X-Content-Sha256`
+   header on these paths (the launchers never read either; the signed manifest and the pinned sha256s are what they
+   trust). A missing recipe is nginx's 404. The module's abuse limits no longer hold back these files; nginx's
+   per-client connection limit does.
+5. Undo: remove the locations, put the rewrites back, `nginx -t`, reload.

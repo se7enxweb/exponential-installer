@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Added: server/expinstaller/doc/nginx-static-routes.conf, the vhost directives that let nginx send installer.sh,
+install.ps1, installer.bat, minisign.pub, the signed manifests, their signatures and the server recipes straight
+from the published folder, with the same content types and cache times as the module. Each request is mirrored to
+the module view that served it before, so every hit is still counted. Why: under heavy load on the primary node the
+manifest waited on a busy PHP until the front answered 504, and the one-liner hung at "checking the signed manifest".
+
 ## 0.0.0.13
 
 Updated: When the prebuilt Exponential bundle named by the signed manifest cannot be downloaded (a 404, a broken
