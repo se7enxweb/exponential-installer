@@ -351,7 +351,7 @@ switch ($cmd) {
             $floor = (string) ($opts['php-floor'] ?? \Exponential\Installer\Manifest\ExponentialVersions::phpFloor($version));
         }
         // Composer resolves (and the floor release checks) for the PHP Composer itself runs on: with --band it must be in it
-        $composerPhp = preg_match('/PHP version (\d+\.\d+(\.\d+)?)/', (string) shell_exec(($opts['composer'] ?? 'composer') . ' --version 2>/dev/null'), $cm) ? $cm[1] : '';
+        $composerPhp = preg_match('/PHP version (\d+\.\d+(\.\d+)?)/', (string) shell_exec(($opts['composer'] ?? 'composer') . ' --version 2>&1'), $cm) ? $cm[1] : '';
         foreach (BundleBands::BANDS as [$lo, $hi]) {
             if (isset($opts['band']) && $lo === $floor && $composerPhp !== '' && !BundleBands::contains(['php_min' => $lo, 'php_max' => $hi], $composerPhp)) {
                 fwrite(STDERR, "FAIL: Composer runs on PHP $composerPhp, outside the band " . BundleBands::label($lo, $hi) . ': give --composer="<php of the band> <composer.phar>"' . "\n");
