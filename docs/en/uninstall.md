@@ -13,7 +13,8 @@ undoes it newest first:
    background after an install. Each is asked to end (TERM), and killed (KILL) only when it is still there after
    5 seconds. The plan names each one with its pid; the uninstall itself and the shell that started it are never
    touched. Checked again right before the folder goes;
-3. the cronjob timer: `systemctl disable --now`, its unit files removed, `systemctl daemon-reload`;
+3. the cronjob timer: `systemctl disable --now`, its unit files removed, `systemctl daemon-reload`, and
+   `systemctl reset-failed` so no stopped job stays listed as a failed unit;
 4. crontab lines that name the install folder;
 5. what Exponential Velocity created on its first start (its Debian-style tree such as `/etc/vc` and `/var/lib/vc`,
    and its certificate folder): exactly the paths that appeared then, files first, folders only when empty;

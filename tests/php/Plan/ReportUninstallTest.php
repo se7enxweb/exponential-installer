@@ -225,4 +225,15 @@ final class ReportUninstallTest extends TestCase
         self::assertSame(['/etc/vc', '/etc/vc/sites-available', '/etc/vc/vc.conf'], $paths, 'every path once, none lost');
         self::assertSame($kinds, array_column(Uninstaller::plan($site, $r->data, $run(['/etc/vc/sites-available'])), 'kind'), 'the same plan as one run');
     }
+
+    public function testARemovedUnitIsResetSoNoFailedUnitIsLeftListed(): void
+    {
+        $runner = new \Exponential\Installer\Tests\FakeRunner();
+        $e = ['event' => 'created', 'kind' => 'systemd.unit', 'unit' => 'exp-cron-1234abcd.timer', 'files' => ['/nonexistent/exp-cron-1234abcd.timer', '/nonexistent/exp-cron-1234abcd.service', '/etc/passwd']];
+        self::assertSame(['exp-cron-1234abcd.timer', 'exp-cron-1234abcd.service'], Uninstaller::unitNames($e));
+        self::assertSame('', (new Uninstaller($runner))->apply(['kind' => 'systemd', 'what' => '', 'native' => '', 'data' => $e]));
+        self::assertContains(['systemctl', 'reset-failed', 'exp-cron-1234abcd.timer', 'exp-cron-1234abcd.service'], $runner->calls);
+        $plan = Uninstaller::plan($this->dir . '/site', $this->report()->data, [$e]);
+        self::assertStringContainsString('systemctl reset-failed exp-cron-1234abcd.timer exp-cron-1234abcd.service', implode("\n", array_column($plan, 'native')));
+    }
 }

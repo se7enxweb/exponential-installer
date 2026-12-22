@@ -217,7 +217,7 @@ final class Uninstaller
                     if ($fresh('systemd', [$unit]) === []) {
                         break;
                     }
-                    $items[] = ['kind' => 'systemd', 'what' => "the systemd unit $unit", 'native' => "systemctl disable --now $unit; rm -f " . implode(' ', $e['files'] ?? []) . '; systemctl daemon-reload', 'data' => $e];
+                    $items[] = ['kind' => 'systemd', 'what' => "the systemd unit $unit", 'native' => "systemctl disable --now $unit; rm -f " . implode(' ', $e['files'] ?? []) . '; systemctl daemon-reload; systemctl reset-failed ' . implode(' ', self::unitNames($e)), 'data' => $e];
                     break;
                 case 'crontab':
                     $m = (string) $e['match'];
@@ -327,6 +327,20 @@ final class Uninstaller
     }
 
     /** Roots outside an install that a step may have created paths in (Velocity's tree, its certificate folder). */
+    /**
+     * The units of a journaled systemd.unit event: the unit and every unit file it wrote (a timer and its service).
+     * @param array<string,mixed> $e
+     * @return list<string>
+     */
+    public static function unitNames(array $e): array
+    {
+        $names = [(string) ($e['unit'] ?? '')];
+        foreach ((array) ($e['files'] ?? []) as $f) {
+            $names[] = basename((string) $f);
+        }
+        return array_values(array_unique(array_filter($names, fn (string $n) => preg_match('/^exp-[A-Za-z0-9@._-]+\.(service|timer|socket|path)$/', $n) === 1)));
+    }
+
     public static function underAllowedRoot(string $path, array $roots): bool
     {
         foreach ($roots as $root) {
@@ -498,6 +512,8 @@ final class Uninstaller
                     }
                 }
                 $this->runner->run(['systemctl', 'daemon-reload'], null, [], null, 60);
+                // a service stopped while it ran (the cron job) stays listed as "not-found failed" until it is reset
+                $this->runner->run(array_merge(['systemctl', 'reset-failed'], self::unitNames($d)), null, [], null, 60);
                 return '';
             case 'crontab':
                 $r = $this->runner->run(['crontab', '-l'], null, [], null, 30);
