@@ -11,9 +11,12 @@ shift 2 2>/dev/null || shift $#
 ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
+# The packages already in the image are brought up to date before the "before" snapshot: an image older than its
+# archive would otherwise see a package such as perl-base upgraded as a dependency of what the installer adds, which
+# no uninstall can (or should) take back, and the comparison would report it as a leftover.
 case "$IMAGE" in
     *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd nftables >/dev/null 2>&1'; STOP='httpd -k stop'; START='httpd -k start' ;;
-    *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null'; STOP='apache2ctl stop'; START='apache2ctl start' ;;
+    *) PREP='apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables >/dev/null'; STOP='apache2ctl stop'; START='apache2ctl start' ;;
 esac
 LOG=$(mktemp)
 # shellcheck disable=SC2016
