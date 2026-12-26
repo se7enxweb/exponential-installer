@@ -15,9 +15,12 @@ shift 4 2>/dev/null || shift $#
 ENGINE=${EXP_E2E_ENGINE:-docker}
 P=/srv/exponential
 PORT=${EXP_E2E_PORT:-8087}
+# The packages already in the image are brought up to date before the "before" snapshot: an image older than its
+# archive would otherwise see a package such as perl-base upgraded as a dependency of what the installer adds, which
+# no uninstall can (or should) take back, and the comparison would report it as a leftover.
 case "$IMAGE" in
     *rocky*|*alma*|*fedora*) PREP='dnf install -y -q --allowerasing curl ca-certificates findutils procps-ng diffutils systemd nftables > /root/prep.log 2>&1 || { cat /root/prep.log; exit 1; }' ;;
-    *) PREP='{ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables; } > /root/prep.log 2>&1 || { cat /root/prep.log; exit 1; }' ;;
+    *) PREP='{ apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates procps nftables; } > /root/prep.log 2>&1 || { cat /root/prep.log; exit 1; }' ;;
 esac
 # the Server header the new stack sends (Velocity's is its brand; it is told apart by not being the old one's)
 case "$TO" in
